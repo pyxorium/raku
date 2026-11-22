@@ -114,7 +114,7 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
   // SG4: the current account's "Show my character in games" (on unless turned off; per account).
   const characterRow = (cur) => (character && cur ? h('div', { class: 'acct-autoplay acct-character' },
     h('span', { class: 'acct-autoplay-words' }, h('span', {}, 'Show my character in games'),
-      h('span', { class: 'small' }, 'Games that ask get your rpg.actor character and handle.')),
+      h('span', { class: 'small' }, 'Games you play learn which account is playing (its handle) and get your rpg.actor character. Off: they hear that no one is signed in.')),
     switchButton({ get on() { return character.isOn(cur.did); }, set: (on) => { reason = null; character.set(cur.did, on); } }, 'Show my character in games')) : null);
   const reasonLine = () => (reason && MENU_REASONS[reason] ? h('p', { class: 'small acct-reason', role: 'status' }, h('b', {}, MENU_REASONS[reason])) : null);
   const aboutRow = () => (onAbout ? h('button', { type: 'button', class: 'acct-about', onclick: () => { toggle(false); onAbout(); } }, icon('info', 16), 'About Raku: privacy and safety') : null);

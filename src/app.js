@@ -67,7 +67,7 @@ import { createPrefetcher } from './prefetch.js';
 import { readSaveMessage, gamesForTile, runningTile, canSaveMessage, statusMessage as saveStatusMessage, resultMessage, decideWrite, decideOpen, createSaveBudget } from './game-saves.js';
 import { createGameSaver } from './game-save-ui.js';
 import { GAME_SAVE_LIMITS } from './config.js';
-import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, createCharacters, createCharacterSwitch, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
+import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterSwitch, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
 
 export function mountRaku(root, { mothership, resolver, moderation, files, shelf, auth, storage = null, session = null, returned = null, keepForReturn = () => {}, loc = globalThis.location, hist = globalThis.history, tableDeps = {}, install = null,
   // Tile files (claude/tile-files-plan.md): each picked or dropped .tile is read in a worker of its own, off this page.
@@ -1642,21 +1642,41 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // Signing in, switching accounts or turning the switch on hands every open game that said hello the character again.
   // Like a tile's way messages, these are answered, not logged on the Messages panel (its pill would sit on the game's
   // own button). Nothing a game sends can write anywhere.
+  // The Game Host Kit (claude/raku-kit-round-notes.md, RK1 to RK9): every hello is answered first with what Raku offers
+  // (host, the same whoever is signed in: RK5), then who's playing (player, again whenever it changes), then the
+  // character or "ready", then can-save for a game at its own address. A game may ask Raku to show someone
+  // (open-profile, RK4): Raku's link message, with the posts' "Open in" choices, opened only by the person's click.
   const sendGame = (pane, msg) => { try { pane.frame?.contentWindow?.postMessage(msg, '*'); } catch { /* the tile has gone */ } };
   function sendGameStatus(pane, state) { sendGame(pane, spriteStatusMessage(state)); }
+  // Who's playing (the kit's player message): the current account when its switch is on, else no one (HK5).
+  // force: tell the game even when nothing has changed since it was last told (its hello).
+  function tellPlayer(pane, force = false) {
+    const g = pane.spriteGame;
+    if (!g || g.attempt !== pane.attempt || !pane.frame) return;
+    const a = auth.current();
+    const m = playerMessage(a, !!a && character.isOn(a.did));
+    const key = playerKey(m);
+    if (!force && g.player === key) return;
+    g.player = key;
+    sendGame(pane, m);
+  }
   function fromSpriteGame(pane, msg) {
     if (msg.kind === 'hello') {
-      // (a tile saying hello again within one load keeps its allowance)
-      if (!pane.spriteGame || pane.spriteGame.attempt !== pane.attempt) pane.spriteGame = { attempt: pane.attempt, budget: createAnswerBudget(), last: null };
+      // (a tile saying hello again within one load keeps its allowances: characters here, saves in gameSaveFor; only a
+      // new load, pane.attempt, starts afresh: RK3)
+      if (!pane.spriteGame || pane.spriteGame.attempt !== pane.attempt) pane.spriteGame = { attempt: pane.attempt, budget: createAnswerBudget(), last: null, player: null, profiles: null };
       // Its handshake (data-ready) may already have shown the Messages pill, over the game's own button: when that's all
       // it has sent, the pill goes again.
       if (pane.panel && pane.onlyReady) pane.panel.button.hidden = true;
+      sendGame(pane, hostMessage());
+      tellPlayer(pane, true);
       feedGame(pane, true);
       // A game that may save its own records here (CJ2-14: an addition a host can leave out) is told so.
       const games = runningGames(pane);
       if (games.length) sendGame(pane, canSaveMessage(games));
       return;
     }
+    if (msg.kind === 'profile') { showProfile(pane, msg.did); return; }
     // The game's button (SG2 to SG4): Raku has no search box, so the game's "Search for your handle…" goes at once,
     // and the account menu opens: sign in, turn the switch on, or choose another account.
     sendGameStatus(pane, 'cancelled');
@@ -1696,11 +1716,27 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     try { c = await characters.forAccount(did); } catch { if (still()) sendGameStatus(pane, 'error'); return; }
     if (!still()) return;
     if (!c) { sendGameStatus(pane, 'no-sprite'); return; }
-    sendGame(pane, spriteMessage({ image: new Blob([c.bytes], { type: 'image/png' }), ...c.sizes, handle }));
+    sendGame(pane, spriteMessage({ image: new Blob([c.bytes], { type: 'image/png' }), ...c.sizes, handle, did, from: c.from, entry: c.entry }));
+  }
+  // A game's open-profile (RK4): only from a game that has said hello in this load, at most one every profileGapMs; the
+  // person's handle (checked against the DID, or the DID when it doesn't check out in time) in Raku's link message.
+  async function showProfile(pane, did) {
+    const g = pane.spriteGame;
+    if (!g || g.attempt !== pane.attempt || !pane.frame) return;
+    if (!g.profiles) g.profiles = createOpenGate({ gapMs: GAME_SAVE_LIMITS.profileGapMs });
+    if (!g.profiles.take()) return;
+    const mine = pane.attempt;
+    const handle = await Promise.race([resolver.checkedHandle(did).catch(() => null), new Promise((r) => setTimeout(() => r(null), RENDER.handleMs))]);
+    if (mine !== pane.attempt || pane.spriteGame !== g) return;
+    const title = pane.post ? (pane.trail && pane.trail.here ? pane.trail.here.name : 'A game') : pane.title;
+    const who = handle ? `@${handle}` : 'a player';
+    const shown = () => linkMessage.show({ profile: { actor: handle || did }, from: `"${title}" asked to show ${who}'s profile.` });
+    if (!pane.post) { shown(); return; }
+    leaveFullscreen().then(shown);                                  // (PG7: out of the post's full screen first)
   }
   const feedAllGames = () => {
-    for (const p of panes.values()) if (p.spriteGame) feedGame(p);
-    if (playing && playing.spriteGame) feedGame(playing);          // (a game in a tile post, PG1)
+    for (const p of panes.values()) if (p.spriteGame) { tellPlayer(p); feedGame(p); }
+    if (playing && playing.spriteGame) { tellPlayer(playing); feedGame(playing); }          // (a game in a tile post, PG1)
   };
   // A pane's game states, gone with its tile (a tab's clearPane does the same; a post's frame ends: endPost, runInPost).
   function endGame(pane) {

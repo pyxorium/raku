@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   readSaveMessage, gamesForTile, runningTile, canSaveMessage, statusMessage, resultMessage, decideWrite, decideOpen, createSaveBudget, describeRun,
+  depthOver, recordShapeOk,
 } from '../src/game-saves.js';
 import { UP, DOWN } from '../src/renderers.js';
 import { GAME_SAVES, GAME_SAVE_LIMITS, rakuSet, savesName } from '../src/config.js';
@@ -147,4 +148,31 @@ test('"Always" for a game is kept per account and game, and listed with the tabl
   assert.deepEqual(a.alwaysList().map((e) => e.tableId).sort(), ['cosmicjunkyard', 'sevenup']);
   a.remove('did:plc:aaaaaaaaaaaaaaaaaaaaaaaa');
   assert.deepEqual(a.alwaysList(), []);
+});
+
+// ---------- the Game Host Kit's stress-round rules (claude/raku-kit-round-notes.md, RK3) ----------
+
+const deep = (n) => { let v = { score: 1 }; for (let i = 1; i < n; i += 1) v = { a: v }; return v; };
+
+test('a record over 64 KB, or nested deeper than 32, is refused as invalid before the game’s own check (RK3)', () => {
+  assert.equal(GAME_SAVE_LIMITS.recordChars, 64 * 1024);
+  assert.equal(GAME_SAVE_LIMITS.recordDepth, 32);
+  assert.equal(recordShapeOk(SENT), true);
+  assert.equal(recordShapeOk(deep(32)), true);
+  assert.equal(recordShapeOk(deep(33)), false);
+  assert.equal(recordShapeOk(deep(40)), false);
+  assert.equal(recordShapeOk(deep(2000)), false);                     // without overflowing the stack
+  assert.equal(recordShapeOk({ pad: 'x'.repeat(70 * 1024) }), false);
+  assert.equal(recordShapeOk({ pad: 'x'.repeat(60 * 1024) }), true);
+  const loop = { score: 1 }; loop.self = loop;                          // a window message can carry a loop
+  assert.equal(recordShapeOk(loop), false);
+  for (const bad of [null, 'a string', [1, 2], 7]) assert.equal(recordShapeOk(bad), false);
+  // through decideWrite: invalid, with the reason, before recordFrom ever sees it
+  const big = decideWrite(write({ record: { ...SENT, pad: 'x'.repeat(70 * 1024) } }), RUNNING, { now: NOW });
+  assert.deepEqual(big, { error: 'invalid', problem: 'too big or too deep' });
+  assert.equal(decideWrite(write({ record: deep(2000) }), RUNNING, { now: NOW }).problem, 'too big or too deep');
+  // the order: another tile is still not-allowed first, whatever the record
+  assert.equal(decideWrite(write({ record: deep(2000) }), { ...RUNNING, rkey: 'other' }, { now: NOW }).error, 'not-allowed');
+  assert.equal(depthOver({ a: [{ b: 1 }] }, 2), true);
+  assert.equal(depthOver({ a: [{ b: 1 }] }, 3), false);
 });

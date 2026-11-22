@@ -13,6 +13,19 @@
 // character in games" is on (SG4), else with "ready", which shows the game's button; the button opens Raku's account
 // menu (SG2, SG3). The character comes from rpg.actor's Compendium tile (SG1), read again only when it has changed
 // (SG6), else from the account's own actor.rpg.sprite record. Nothing here writes anywhere.
+//
+// The Game Host Kit's version 1 (https://tangled.org/colorado.atprotocol.space/game-host-kit, PROTOCOL.md;
+// claude/raku-kit-round-notes.md, RK1 to RK9) adds, all optional for games:
+//   Raku → tile   { kind: "host", v: 1, offers: [...] }          first, answering every hello: what Raku does (RK5:
+//                                                                 the same whether or not anyone is signed in)
+//   Raku → tile   { kind: "player", v: 1, did, handle }          after it, and again whenever it changes; did: null
+//                                                                 when no one is signed in or "Show my character in
+//                                                                 games" is off for the account (HK5)
+//   Raku → tile   sprite gains did, from ("compendium" | "record") and entry (the character's entry as its source has
+//                 it, untouched: HK6)
+//   tile → Raku   { kind: "open-profile", did }                  "show this person": Raku's link message, with the
+//                                                                 posts' "Open in" choices (RK4)
+// A hello may name a later version (v 2 or more): Raku still answers with its own (v 1), as the kit says.
 
 import { UP, DOWN } from './renderers.js';
 import { fetchJson, fetchLimited, NetError } from './net.js';
@@ -20,25 +33,57 @@ import { SPRITE_GAMES } from './config.js';
 import { rawCid } from './tables/pinned.js';
 
 export const STATES = Object.freeze(['ready', 'loading', 'no-sprite', 'error', 'cancelled']);
+/** The kit's protocol version Raku speaks, and what it offers every game (RK5: whoever is signed in). */
+export const KIT_VERSION = 1;
+export const OFFERS = Object.freeze(['player', 'character', 'save', 'open-record', 'open-profile']);
 
-/** A message from a tile, read: { kind: 'hello' } or { kind: 'request' }, or null when it isn't one of these. */
+/** A DID as the kit takes it (its host helper's own test). */
+export const isDid = (s) => typeof s === 'string' && s.length <= 2048 && /^did:[a-z]+:[A-Za-z0-9._:%-]+$/.test(s);
+
+/**
+ * A message from a tile, read: { kind: 'hello' }, { kind: 'request' } or { kind: 'profile', did }, or null when it isn't
+ * one of these (an open-profile without a proper DID is nothing).
+ */
 export function readSpriteGameMessage(d) {
   if (!d || d.action !== UP || !d.payload || typeof d.payload !== 'object' || Array.isArray(d.payload)) return null;
   const p = d.payload;
-  if (p.kind === 'hello' && p.v === 1) return { kind: 'hello' };
+  if (p.kind === 'hello' && Number.isInteger(p.v) && p.v >= 1) return { kind: 'hello' };
   if (p.kind === 'sprite-request') return { kind: 'request' };
+  if (p.kind === 'open-profile' && isDid(p.did)) return { kind: 'profile', did: p.did };
   return null;
 }
+
+/** The first answer to every hello (the kit's host message). */
+export const hostMessage = () => ({ action: DOWN, payload: { kind: 'host', v: KIT_VERSION, offers: [...OFFERS] } });
+
+/**
+ * Who's playing, as a game hears it: the account when one is signed in and its switch is on (SG4), else no one (HK5).
+ * account: { did, handle } | null.
+ */
+export function playerMessage(account, on) {
+  if (!account || !on || !isDid(account.did)) return { action: DOWN, payload: { kind: 'player', v: KIT_VERSION, did: null } };
+  const handle = typeof account.handle === 'string' && account.handle ? account.handle : null;
+  return { action: DOWN, payload: { kind: 'player', v: KIT_VERSION, did: account.did, handle } };
+}
+/** What a game was last told about who's playing (so it hears again only on a change). */
+export const playerKey = (m) => `${m.payload.did || ''}|${m.payload.handle || ''}`;
 
 export function statusMessage(state) {
   if (!STATES.includes(state)) throw new Error(`not a sprite status: ${state}`);
   return { action: DOWN, payload: { kind: 'sprite-status', state } };
 }
 
-/** The character, as Cosmic Junkyard takes it. image: a Blob (or a data:image/… string). */
-export function spriteMessage({ image, frameWidth, frameHeight, sheetWidth, sheetHeight, handle = null }) {
+/**
+ * The character, as Cosmic Junkyard takes it, plus the kit's did, from and entry (HK6). image: a Blob (or a
+ * data:image/… string). entry: the character's entry as its source has it (the Compendium's catalog, or the account's
+ * own record), passed on untouched.
+ */
+export function spriteMessage({ image, frameWidth, frameHeight, sheetWidth, sheetHeight, handle = null, did = null, from = null, entry = null }) {
   const payload = { kind: 'sprite', v: 1, image, frameWidth, frameHeight, sheetWidth, sheetHeight };
   if (typeof handle === 'string' && handle) payload.handle = handle;
+  if (isDid(did)) payload.did = did;
+  if (from === 'compendium' || from === 'record') payload.from = from;
+  if (entry && typeof entry === 'object' && !Array.isArray(entry)) payload.entry = entry;
   return { action: DOWN, payload };
 }
 
@@ -77,8 +122,8 @@ export function spriteSizes(layout, png, maxSide = SPRITE_GAMES.maxSide) {
 }
 
 /**
- * An account's entry in the Compendium's catalog → { cid, path, layout, stale } or null when it has none (not there,
- * no sprite, its picture unavailable).
+ * An account's entry in the Compendium's catalog → { cid, path, layout, stale, entry } or null when it has none (not
+ * there, no sprite, its picture unavailable). entry: the catalog's own entry for the account, untouched (HK6).
  */
 export function catalogEntry(catalog, did) {
   const list = catalog && Array.isArray(catalog.records) ? catalog.records : [];
@@ -86,7 +131,7 @@ export function catalogEntry(catalog, did) {
   const a = r && r.sprite && r.sprite.asset;
   if (!a || typeof a.cid !== 'string' || typeof a.path !== 'string' || !a.path) return null;
   const layout = (r.sprite && r.sprite.geometry) || r.geometry || null;
-  return { cid: a.cid, path: a.path.startsWith('/') ? a.path : `/${a.path}`, layout, stale: r.stale === true };
+  return { cid: a.cid, path: a.path.startsWith('/') ? a.path : `/${a.path}`, layout, stale: r.stale === true, entry: r };
 }
 
 /** A catalog Raku can read: rpg.actor's sprite-compendium schema with its list of characters. */
@@ -157,7 +202,7 @@ export function createCompendium({ resolver, fetchImpl = globalThis.fetch, now =
       { timeoutMs: limits.lookupMs, maxBytes: limits.spriteBytes, fetchImpl });
     if (!got.ok) throw new NetError('upstream', "The character's picture couldn't be downloaded from the Compendium.");
     if ((await rawCid(got.bytes)) !== cid) throw new NetError('changed', "The character's picture didn't match the Compendium.");
-    return { bytes: got.bytes, layout: e.layout, from: 'compendium' };
+    return { bytes: got.bytes, layout: e.layout, from: 'compendium', entry: e.entry };
   }
 
   return { catalog, spriteFor, get kept() { return kept; } };
@@ -180,12 +225,12 @@ export async function ownSprite({ resolver, did, fetchImpl = globalThis.fetch, l
   if (!got.ok) throw new NetError('upstream', "Your character's picture couldn't be downloaded.");
   if ((await rawCid(got.bytes)) !== cid) throw new NetError('changed', "Your character's picture didn't match its record.");
   const layout = { columns: v.columns, rows: v.rows, frameWidth: v.frameWidth, frameHeight: v.frameHeight };
-  return { bytes: got.bytes, layout, from: 'record' };
+  return { bytes: got.bytes, layout, from: 'record', entry: v };
 }
 
 /**
  * createCharacters({ resolver, fetchImpl }) → { forAccount(did) }: the character a game gets, checked:
- *   { bytes (a PNG), sizes, from: 'compendium' | 'record' } | null (none anywhere). Throws when it can't be read.
+ *   { bytes (a PNG), sizes, from: 'compendium' | 'record', entry } | null (none anywhere). Throws when it can't be read.
  */
 export function createCharacters({ resolver, fetchImpl = globalThis.fetch, now, compendium = null, limits = SPRITE_GAMES }) {
   const comp = compendium || createCompendium({ resolver, fetchImpl, now, limits });
@@ -194,7 +239,7 @@ export function createCharacters({ resolver, fetchImpl = globalThis.fetch, now, 
     const png = pngSize(s.bytes);
     const sizes = png && spriteSizes(s.layout, png, limits.maxSide);
     if (!sizes) throw new NetError('not-a-sprite', "That character's picture isn't a sprite sheet Raku can hand over.");
-    return { bytes: s.bytes, sizes, from: s.from };
+    return { bytes: s.bytes, sizes, from: s.from, entry: s.entry ?? null };
   }
   async function forAccount(did) {
     let s = null;

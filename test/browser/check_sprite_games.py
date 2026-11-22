@@ -266,7 +266,7 @@ try:
         page.fill('.addr', 'raku:about'); page.press('.addr', 'Enter')
         about = wait_for(lambda: page.inner_text('.pane.front .about'), 10) or ''
         check('the About page names rpg.actor, the switch kept in the browser, and what a game gets',
-              'rpg.actor' in about and 'Compendium' in about and 'Show my character in games' in about and 'gets your rpg.actor character and handle' in about)
+              'rpg.actor' in about and 'Compendium' in about and 'Show my character in games' in about and 'gets your rpg.actor character' in about and 'learns which account is playing' in about)
         check('no errors on the page (signed in)', not errs, str(errs))
         ctx.close()
         b.close()

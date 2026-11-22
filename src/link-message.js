@@ -9,11 +9,16 @@
 
 import { h } from './cards.js';
 import { icon } from './icons.js';
-import { POST_APPS, POST_APP_KEY, postApp, postLink, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink } from './config.js';
+import { POST_APPS, POST_APP_KEY, postApp, postLink, profileLink, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink } from './config.js';
 
-// The two "Open in" menus: one for posts (stage 6b, Q98), one for records and collections that aren't tiles (open
-// links, OL4). Each remembers its own choice in this browser.
-function menuFor({ post, record }, storage) {
+// The "Open in" menus: one for posts (stage 6b, Q98), one for records and collections that aren't tiles (open links,
+// OL4). Each remembers its own choice in this browser. A person's profile (a game's open-profile, the Game Host Kit:
+// claude/raku-kit-round-notes.md RK4) uses the posts' apps and shares their remembered choice.
+function menuFor({ post, record, profile }, storage) {
+  if (profile) return {
+    apps: POST_APPS, key: POST_APP_KEY, app: postApp(storage), label: 'Open profiles in',
+    note: 'Remembered for posts and profiles in this browser.', link: (a) => profileLink(a, profile.actor), names: '.post-app-name',
+  };
   if (post) return {
     apps: POST_APPS, key: POST_APP_KEY, app: postApp(storage), label: 'Open posts in',
     note: 'Remembered for posts in this browser.', link: (a) => postLink(a, post.actor, post.rkey), names: '.post-app-name',
@@ -36,7 +41,7 @@ export function safeLink(url) {
 
 /**
  * createLinkMessage(holder, { open, storage }) → { show({ url, from } | { post: { actor, rkey }, from } |
- *   { record: { uri }, from }), close() };
+ *   { record: { uri }, from } | { profile: { actor }, from }), close() };
  * open(url) is a new window by default. For a post (stage 6b, Q98), the message carries "Open in [app ▾]": the
  * app that shows posts (Bluesky by default), remembered in this browser; switching it updates the address shown,
  * and every "Open post in …" on the page (elements with class post-app-name).
@@ -56,11 +61,12 @@ export function createLinkMessage(holder, { open = (url) => globalThis.open(url,
 
   /**
    * Shows the message. `from` is a short line saying what's asking (optional). A post ({ actor, rkey }) or a record
-   * ({ uri }: an at:// address of a record or collection that isn't a tile) carries an "Open in" menu.
+   * ({ uri }: an at:// address of a record or collection that isn't a tile) or a profile ({ actor }: a handle or DID)
+   * carries an "Open in" menu.
    * → false if the address isn't openable.
    */
-  function show({ url = null, post = null, record = null, from = '' }) {
-    const menu = menuFor({ post, record }, storage);
+  function show({ url = null, post = null, record = null, profile = null, from = '' }) {
+    const menu = menuFor({ post, record, profile }, storage);
     let u = safeLink(menu ? menu.link(menu.app) : url);
     close();
     if (!u) return false;

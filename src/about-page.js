@@ -36,7 +36,7 @@ export const MESSAGES_LINE = 'A tile can only talk to Raku. If it sends anything
 /** Sprite games (claude/raku-sprite-games-plan.md, SG4, SG8): what a game that asks is handed. */
 // Game saves (claude/cosmic-junkyard-v2-plan.md, CJ2-10): what a game may ask Raku to write.
 export const SAVES_LINE = 'A game can ask Raku to save a record of its own kind to your account (Cosmic Junkyard: a run). Raku shows what it will save and asks first, unless you chose “Always” for that game; the game never gets your sign-in.';
-export const GAMES_LINE = 'A game that asks gets your rpg.actor character and handle while you’re signed in, unless you turn off “Show my character in games” in the account menu.';
+export const GAMES_LINE = 'A game you play learns which account is playing (its handle) and gets your rpg.actor character while you’re signed in, unless you turn off “Show my character in games” in the account menu: then it hears that no one is signed in.';
 
 /** Play here (Nov 2026): when a tile runs on Discover. */
 // "You don't need an account" (since WP11, Nov 2026: one sign-in, tile posts; the promise word for word).

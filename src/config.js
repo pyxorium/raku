@@ -525,6 +525,8 @@ export function postApp(storage = null) {
   return POST_APPS.find((a) => a.id === id) || POST_APPS[0];
 }
 export const postLink = (app, actor, rkey) => `https://${app.host}/profile/${actor}/post/${rkey}`;
+// A person's profile in the same apps (a game's open-profile, claude/raku-kit-round-notes.md RK4): the same choice.
+export const profileLink = (app, actor) => `https://${app.host}/profile/${actor}`;
 // Where a record or collection that isn't a tile (or a post) opens outside Raku (open links, OL1/OL4; PDSls by
 // default). Each explorer shows one at https://<host><prefix><at:// address> (seen in the owner's browser, Nov 5).
 // Kept apart from the post apps: its own choice, its own key.
@@ -603,7 +605,10 @@ export const SPRITE_GAMES = Object.freeze({
 // and the version running. Its collection is part of the "Raku" set (rakuSet below), so each new game means republishing
 // cafe.thunderbird.authRaku and signed-in people approving once more. The id names the game in "Always" (per account and
 // game, as the tables', CJ2-10). perLoad: saves a tile may ask for per load (one at a time); idChars: the longest id a
-// write-record may carry; openGapMs: "See it" requests closer together than this are ignored.
+// write-record may carry; openGapMs: "See it" requests closer together than this are ignored. recordChars and
+// recordDepth (the Game Host Kit's stress-round rules, claude/raku-kit-round-notes.md RK3): a record bigger than this as
+// JSON, or nested deeper, is refused as invalid before the game's own check and before anyone is asked. profileGapMs: a
+// game's "show this person" (open-profile, RK4) closer than this to its last is ignored.
 export const GAME_SAVES = Object.freeze({
   cosmicjunkyard: Object.freeze({
     id: 'cosmicjunkyard', name: 'Cosmic Junkyard', what: 'run', collection: COSMIC_JUNKYARD_RUN,
@@ -612,7 +617,7 @@ export const GAME_SAVES = Object.freeze({
     repo: 'https://github.com/pyxorium/cosmic-junkyard-tile',
   }),
 });
-export const GAME_SAVE_LIMITS = Object.freeze({ perLoad: 20, idChars: 64, openGapMs: 1000 });
+export const GAME_SAVE_LIMITS = Object.freeze({ perLoad: 20, idChars: 64, openGapMs: 1000, recordChars: 64 * 1024, recordDepth: 32, profileGapMs: 1000 });
 /** A table's or a game's name, by its id (the account menu's "Saves without asking"). */
 export const savesName = (id) => (TABLES[id] || GAME_SAVES[id])?.name || id;
 // Ways (claude/raku-ways-plan.md, RW1 to RW8): Raku carries travellers between tiles with ways, as the travel pages do

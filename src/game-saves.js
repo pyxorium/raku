@@ -71,6 +71,30 @@ export function resultMessage(id, result) {
   return { action: DOWN, payload: { kind: 'write-record-result', id, ok: false, error: result.error } };
 }
 
+/** How deeply objects and lists nest, past max (walked without recursion, so a very deep one can't overflow the stack). */
+export function depthOver(value, max) {
+  const stack = [[value, 1]];
+  while (stack.length) {
+    const [v, d] = stack.pop();
+    if (!v || typeof v !== 'object') continue;
+    if (d > max) return true;
+    for (const k of Object.keys(v)) stack.push([v[k], d + 1]);
+  }
+  return false;
+}
+
+/**
+ * The Game Host Kit's stress-round check (RK3), before anything else looks at a record: a plain object, at most
+ * recordDepth deep and recordChars long as JSON. → true when it passes. (The record Raku holds is already its own copy:
+ * a window message arrives as a copy, so the tile can't change it after sending; the game's recordFrom then builds the
+ * record Raku writes from it, field by field.)
+ */
+export function recordShapeOk(record, limits = GAME_SAVE_LIMITS) {
+  if (!isObj(record)) return false;
+  if (depthOver(record, limits.recordDepth)) return false;
+  try { return JSON.stringify(record).length <= limits.recordChars; } catch { return false; }
+}
+
 /**
  * A tile's write-record, decided: { game, record } (the record Raku would write) or { error } ('not-allowed' |
  * 'invalid'). running: the tile actually running in the tab, { did, rkey, cid } (cid: its record's version).
@@ -80,6 +104,7 @@ export function decideWrite(msg, running, { now = new Date() } = {}) {
   const game = running && gamesForTile(running.did, running.rkey).find((g) => g.collection === msg.collection);
   if (!game || typeof running.cid !== 'string') return { error: 'not-allowed' };
   if (msg.action !== 'create') return { error: 'invalid' };
+  if (!recordShapeOk(msg.record)) return { error: 'invalid', problem: 'too big or too deep' };
   const made = game.recordFrom(msg.record, { game: { uri: `at://${running.did}/${TILES}/${running.rkey}`, cid: running.cid }, now });
   if (made.problem) return { error: 'invalid', problem: made.problem };
   return { game, record: made.record };

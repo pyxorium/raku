@@ -961,6 +961,43 @@ expanded or not, also Autoplay) is answered as in a tab; the game itself is unch
   alone), `src/style.css` (`.rk-dialog.rk-wide`, `.rk-bar-over .chrome`). Unit tests: `test/game-saves.test.mjs`.
   Browser: `test/browser/check_play_here_games.py` (below).
 
+## The Game Host Kit (Nov 2026): who's playing, the whole character, a profile
+
+Planned in `claude/raku-kit-round-notes.md` (RK1 to RK9). Raku speaks the
+[Game Host Kit](https://tangled.org/colorado.atprotocol.space/game-host-kit)'s version 1, the messages Cosmic Junkyard
+already used written down plus a few optional additions, in its own code (RK2: not the kit's host helper, for now; the
+kit's `PROTOCOL.md` and `CHECKLIST.md` are the spec this follows). Still on `@dasl/tile-loader` 2 and our own loading
+server (RK1). Every addition is one a game can ignore, so Cosmic Junkyard is unchanged.
+
+- **What Raku offers** (RK5): every hello is answered first with `{ kind: "host", v: 1, offers: ["player", "character",
+  "save", "open-record", "open-profile"] }`, the same whether or not anyone is signed in (what's possible right now
+  travels in the other messages). A hello naming a later version (v 2 or more) is answered too, with Raku's own.
+- **Who's playing** (HK5): then `{ kind: "player", v: 1, did, handle }`, or `did: null` when no one is signed in or
+  "Show my character in games" is off for the account, and again whenever that changes (signing in or out, another
+  account, the switch), only on a change.
+- **The character** (HK6): the `sprite` message gains `did`, `from` (`"compendium"` or `"record"`) and `entry`, the
+  character's entry as its source has it (the Compendium catalog's entry, or the account's own `actor.rpg.sprite`
+  record), passed on untouched, so stats and anything rpg.actor adds reach games without Raku changing.
+- **Showing a person** (RK4): a game's `{ kind: "open-profile", did }` (a proper DID only, from a game that has said
+  hello in this load, at most one a second) opens Raku's link message at the person's profile, by their checked handle
+  (or the DID), with the posts' "Open in" choices and their remembered choice ("Open profiles in"). It opens only on a
+  click in Raku's own dialog.
+- **The kit's stress-round rules** (RK3): saying hello again keeps the load's allowances (6 characters, 20 saves, one at
+  a time, the records written); only a new load (reloading the tile) starts afresh. A `write-record` over 64 KB as JSON
+  or nested deeper than 32 levels is refused as `invalid` before the game's own check and before anyone is asked
+  (`recordShapeOk`; the record Raku holds is already its own copy, as a window message arrives copied).
+- **Saving stays per game** (RK9): only Cosmic Junkyard saves. The kit's demo tile (published from
+  colorado.atprotocol.space, RK7) hears `can-save` without its collection, hides Save and says this page doesn't save
+  its scores. Saving for any game is a later round (`claude/raku-kit-round-notes.md`, "Later").
+- **Wording:** the account menu's switch line and the About page's games line now say a game learns which account is
+  playing (its handle) as well as getting the character, and hears that no one is signed in with the switch off.
+- Files: `src/sprite-games.js` (`KIT_VERSION`, `OFFERS`, `isDid`, `hostMessage`, `playerMessage`, `playerKey`; the
+  hello's version; `open-profile`; `spriteMessage`'s `did`, `from`, `entry`; the entry from `catalogEntry` and
+  `ownSprite`), `src/app.js` (`tellPlayer`, `showProfile`, the hello's order, `feedAllGames`), `src/game-saves.js`
+  (`depthOver`, `recordShapeOk`), `src/link-message.js` (`{ profile }`), `src/config.js` (`profileLink`;
+  `GAME_SAVE_LIMITS.recordChars`, `recordDepth`, `profileGapMs`), `src/account-menu.js`, `src/about-page.js`. Unit
+  tests: `test/sprite-games.test.mjs`, `test/game-saves.test.mjs`. Browser: `test/browser/check_kit_games.py` (below).
+
 ## Tile files (Nov 2026): opening a .tile file
 
 Planned in `claude/tile-files-plan.md` (part 1, the Foundry slice). A tile saved as a file, a `.tile` "CARball" as the
@@ -1072,7 +1109,7 @@ and open http://127.0.0.1:5181/.
 | `src/link-message.js` | the link message: where a link goes, Open / Cancel |
 | `src/renderers.js` | renderer tiles: what a renderer is handed, what it may ask for (tp-data) |
 | `src/ways.js` | ways: reading a tile's `/ways.json`, signposts, places and doors; the way messages; test signposts |
-| `src/sprite-games.js` | sprite games: a game's messages, the character from rpg.actor's Compendium or the account's own record, the switch |
+| `src/sprite-games.js` | sprite games and the Game Host Kit: a game's messages (host, player, the character with its entry, open-profile), the character from rpg.actor's Compendium or the account's own record, the switch |
 | `src/game-saves.js`, `src/game-save-ui.js`, `src/games/` | game saves: which tile may save what, the tile running in a tab or a tile post, the record checked and filled in, Raku's prompt (in a tab, or over the window for a tile post); each game's record check (a copy from the game's repo) |
 | `src/about-page.js` | the About page: what Raku keeps, who it talks to, how tiles are kept in their box, installing Raku |
 | `src/app-shell.js` | stage 9: installed or not, the service worker's registration, the update rule, the install offer, the tabs in the title bar |
@@ -1141,6 +1178,17 @@ closing only the menu; from Full screen, full screen left first; the prompt over
 saving nothing); the game's own post in Full screen (a save leaves full screen for the prompt; Always; the next save
 without a prompt, still in full screen); signed out (the button opens the menu to sign in). Two real runs at
 once (about 45 seconds).
+
+`check_kit_games.py` (43 checks, Nov 2026: the Game Host Kit) runs as `check_sprite_games.py` does (the real tile
+loader, the loader replica, the bundle made by the check itself), with a fourth argument, the Game Host Kit's folder
+(`C:\thunderbird-cafe\game-host-kit`: its `examples\tile\` is the demo tile, run exactly as published) and Cosmic
+Junkyard's `tile\` folder third: signed out (host, player as no one, "ready"; Save hidden and the demo's note; a v 2
+hello), signed in (the player, the character with did, from and the whole entry, its stats drawn), "My profile" (the
+link message, "Open profiles in", Blacksky sharing the posts' choice, Cancel, nothing opened; bad DIDs ignored; one a
+second), the switch and another account (each change told once; the own record as the entry), ten hellos more (no more
+characters than the load has left) and a reload (afresh), and Cosmic Junkyard (its character, can-save, a record 40
+deep and one over 64 KB refused as invalid with no prompt). It listens inside the tile on the same `data.js`, so it
+sees exactly what a game hears.
 
 `check_tile_files.py` (29 checks, Nov 2026: tile files) sets itself up as `check_renderer.py` does (a copy of Raku
 bundled with the stand-in sign-in, and the reader's worker bundled beside it as Vite builds it; `servers.mjs` and the

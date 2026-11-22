@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   readSpriteGameMessage, statusMessage, spriteMessage, pngSize, spriteSizes, catalogEntry, isCatalog,
   createCompendium, ownSprite, createCharacters, createCharacterSwitch, createAnswerBudget, answerHello, answerRequest,
+  hostMessage, playerMessage, playerKey, isDid, OFFERS, KIT_VERSION,
 } from '../src/sprite-games.js';
 import { UP, DOWN } from '../src/renderers.js';
 import { SPRITE_GAMES, SIGNIN_PROMISE } from '../src/config.js';
@@ -66,10 +67,12 @@ async function world({ inCatalog = true, playerRecord = true } = {}) {
   return state;
 }
 
-test('a game’s messages: the hello (v 1) and the button; anything else is not one (SG7)', () => {
+test('a game’s messages: the hello (any version from 1: the kit) and the button; anything else is not one (SG7)', () => {
   assert.deepEqual(readSpriteGameMessage({ action: UP, payload: { kind: 'hello', v: 1 } }), { kind: 'hello' });
   assert.deepEqual(readSpriteGameMessage({ action: UP, payload: { kind: 'sprite-request' } }), { kind: 'request' });
-  assert.equal(readSpriteGameMessage({ action: UP, payload: { kind: 'hello', v: 2 } }), null);
+  // a game speaking a later version of the kit is still answered (Raku says its own version in host)
+  assert.deepEqual(readSpriteGameMessage({ action: UP, payload: { kind: 'hello', v: 2 } }), { kind: 'hello' });
+  for (const v of [0, -1, 1.5, '1', null]) assert.equal(readSpriteGameMessage({ action: UP, payload: { kind: 'hello', v } }), null, String(v));
   assert.equal(readSpriteGameMessage({ action: UP, payload: { kind: 'hello' } }), null);
   assert.equal(readSpriteGameMessage({ action: DOWN, payload: { kind: 'hello', v: 1 } }), null);
   assert.equal(readSpriteGameMessage({ action: UP, payload: { get: 'at://x' } }), null);
@@ -112,7 +115,8 @@ test('an account in the catalog: its picture’s path and layout; not there, or 
   ] };
   assert.equal(isCatalog(cat), true);
   assert.equal(isCatalog({ schema: 'something/1', records: [] }), false);
-  assert.deepEqual(catalogEntry(cat, PLAYER), { cid: 'bafkreia', path: '/sprites/a.png', layout: { columns: 3, rows: 4 }, stale: true });
+  assert.deepEqual(catalogEntry(cat, PLAYER), { cid: 'bafkreia', path: '/sprites/a.png', layout: { columns: 3, rows: 4 }, stale: true, entry: cat.records[0] });
+  assert.equal(catalogEntry(cat, PLAYER).entry, cat.records[0]);          // the catalog's own entry, not a copy or a pick
   assert.equal(catalogEntry(cat, OTHER), null);
   assert.equal(catalogEntry(cat, 'did:plc:cccccccccccccccccccccccc'), null);
   assert.equal(catalogEntry(null, PLAYER), null);
@@ -169,6 +173,8 @@ test('the character comes from the Compendium first (SG1), checked against its C
   const chars = createCharacters({ resolver: w.resolver, fetchImpl: w.fetchImpl });
   const c = await chars.forAccount(PLAYER);
   assert.equal(c.from, 'compendium');
+  assert.equal(c.entry.did, PLAYER);                    // the whole Compendium entry (HK6)
+  assert.ok(c.entry.sprite && c.entry.sprite.asset);
   assert.deepEqual(c.sizes, { frameWidth: 48, frameHeight: 48, sheetWidth: 144, sheetHeight: 192 });
   assert.deepEqual([...c.bytes], [...w.sheet]);
   assert.equal(w.asked.some((x) => x.startsWith('pds.fakepds.net')), false);
@@ -179,6 +185,7 @@ test('not in the Compendium: the account’s own actor.rpg.sprite record (SG1); 
   const c = await createCharacters({ resolver: w.resolver, fetchImpl: w.fetchImpl }).forAccount(PLAYER);
   assert.equal(c.from, 'record');
   assert.deepEqual([...c.bytes], [...w.own]);
+  assert.ok(c.entry && c.entry.spriteSheet, 'the record itself is the entry (HK6)');
   const w2 = await world({ inCatalog: false, playerRecord: false });
   assert.equal(await createCharacters({ resolver: w2.resolver, fetchImpl: w2.fetchImpl }).forAccount(PLAYER), null);
   assert.equal(await ownSprite({ resolver: w2.resolver, did: PLAYER, fetchImpl: w2.fetchImpl }), null);
@@ -238,4 +245,47 @@ test('what a hello and the button lead to (SG2 to SG4)', () => {
 
 test('the sign-in promise says only what Raku does, the character included (SG5)', () => {
   assert.equal(SIGNIN_PROMISE, 'Signing in lets Raku save your match results and game runs, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart tile posts.');
+});
+
+// ---------- the Game Host Kit's additions (claude/raku-kit-round-notes.md, RK1 to RK9) ----------
+
+test('host: version 1 and the same offers whoever is signed in (RK5)', () => {
+  assert.equal(KIT_VERSION, 1);
+  assert.deepEqual(hostMessage(), { action: DOWN, payload: { kind: 'host', v: 1, offers: ['player', 'character', 'save', 'open-record', 'open-profile'] } });
+  const m = hostMessage();
+  m.payload.offers.push('x');                            // each message its own list
+  assert.deepEqual(hostMessage().payload.offers, [...OFFERS]);
+});
+
+test('player: the account with its switch on; no one when signed out or the switch is off (HK5)', () => {
+  const a = { did: PLAYER, handle: 'player.test' };
+  assert.deepEqual(playerMessage(a, true), { action: DOWN, payload: { kind: 'player', v: 1, did: PLAYER, handle: 'player.test' } });
+  assert.deepEqual(playerMessage(a, false), { action: DOWN, payload: { kind: 'player', v: 1, did: null } });
+  assert.deepEqual(playerMessage(null, true), { action: DOWN, payload: { kind: 'player', v: 1, did: null } });
+  assert.equal(playerMessage({ did: PLAYER }, true).payload.handle, null);
+  assert.equal(playerMessage({ did: 'not a did', handle: 'x.test' }, true).payload.did, null);
+  // told again only on a change: the DID or the handle
+  assert.equal(playerKey(playerMessage(a, true)), playerKey(playerMessage({ ...a }, true)));
+  assert.notEqual(playerKey(playerMessage(a, true)), playerKey(playerMessage({ ...a, handle: 'new.test' }, true)));
+  assert.notEqual(playerKey(playerMessage(a, true)), playerKey(playerMessage(a, false)));
+  assert.equal(playerKey(playerMessage(null, true)), playerKey(playerMessage(a, false)));
+});
+
+test('the character carries did, from and the entry untouched (HK6); odd values are left out', () => {
+  const entry = { did: PLAYER, stats: { hp: 12 }, somethingNew: [1, 2] };
+  const m = spriteMessage({ image: 'x', frameWidth: 1, frameHeight: 1, sheetWidth: 1, sheetHeight: 1, handle: 'p.test', did: PLAYER, from: 'compendium', entry });
+  assert.equal(m.payload.did, PLAYER);
+  assert.equal(m.payload.from, 'compendium');
+  assert.equal(m.payload.entry, entry);
+  const odd = spriteMessage({ image: 'x', frameWidth: 1, frameHeight: 1, sheetWidth: 1, sheetHeight: 1, did: 'nope', from: 'elsewhere', entry: [1] }).payload;
+  assert.equal('did' in odd || 'from' in odd || 'entry' in odd, false);
+});
+
+test('open-profile: only with a proper DID (RK3, RK4)', () => {
+  assert.deepEqual(readSpriteGameMessage({ action: UP, payload: { kind: 'open-profile', did: PLAYER } }), { kind: 'profile', did: PLAYER });
+  assert.deepEqual(readSpriteGameMessage({ action: UP, payload: { kind: 'open-profile', did: 'did:web:example.com' } }), { kind: 'profile', did: 'did:web:example.com' });
+  for (const did of ['https://bsky.app/profile/x', 'player.test', '', null, 'did:plc:' + 'a'.repeat(2050), 'did:plc:a b', 'javascript:alert(1)']) {
+    assert.equal(readSpriteGameMessage({ action: UP, payload: { kind: 'open-profile', did } }), null, String(did).slice(0, 40));
+  }
+  assert.equal(isDid(PLAYER), true);
 });
