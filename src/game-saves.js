@@ -17,9 +17,13 @@
 
 import { UP, DOWN } from './renderers.js';
 import { GAME_SAVES, GAME_SAVE_LIMITS } from './config.js';
+import { fetchJson } from './net.js';
 
 export const SAVE_STATES = Object.freeze(['asking', 'saving']);
 export const SAVE_ERRORS = Object.freeze(['declined', 'not-allowed', 'invalid', 'failed']);
+// A game with an engine (Prism) is also checked by running it (engine-runner.js, between decideWrite and the prompt), and
+// a game with oncePer (Prism's daily game, P8) is saved once per key per account: Raku looks in the account's own repo
+// first (savedBefore), when it knows which account will save.
 const TILES = 'ing.dasl.masl';
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -58,6 +62,52 @@ export function runningTile(pane) {
   }
   const k = pane.keep;
   return k && k.kind === 'tile' && typeof k.cid === 'string' ? { did: k.did, rkey: k.rkey, cid: k.cid } : null;
+}
+
+/**
+ * Where the tile running in a pane came from, for fetching its files again (a game's engine: engine-runner.js):
+ * { did, pds, manifest } of the version running, or null. A tab: what it started (pane.saveSource); a tile post: the
+ * place it is at now.
+ */
+export function runningSource(pane) {
+  if (!pane) return null;
+  if (pane.post) {
+    const here = pane.trail && pane.trail.here;
+    return here && here.d && here.d.manifest && typeof here.pds === 'string' ? { did: here.did, pds: here.pds, manifest: here.d.manifest } : null;
+  }
+  const s = pane.saveSource;
+  return s && s.tile && typeof s.pds === 'string' ? { did: s.did, pds: s.pds, manifest: s.tile } : null;
+}
+
+/**
+ * Has this account already saved a record of this game with this once-key (Prism: a daily game for that day, P8)? Reads
+ * the account's own repo (listRecords, newest first), a page at a time, until it finds one, reaches records older
+ * than game.onceSince(key) would allow, or runs out. → { found: uri } | { found: null } | { unknown: true } (couldn't
+ * tell: Raku then doesn't save).
+ */
+export async function savedBefore({ pds, did, game, key, fetchImpl = globalThis.fetch, limits = GAME_SAVE_LIMITS }) {
+  const since = game.onceSince ? game.onceSince(key) : -Infinity;
+  let cursor = null;
+  for (let page = 0; page < limits.oncePages; page++) {
+    let url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${encodeURIComponent(game.collection)}&limit=${limits.oncePageSize}`;
+    if (cursor) url += `&cursor=${encodeURIComponent(cursor)}`;
+    let r;
+    try { r = await fetchJson(url, { timeoutMs: limits.onceMs, maxBytes: limits.onceBytes, fetchImpl }); } catch { return { unknown: true }; }
+    if (!r.ok || !r.json || !Array.isArray(r.json.records)) return { unknown: true };
+    let older = false;
+    for (const rec of r.json.records) {
+      const v = rec && rec.value;
+      if (!v || typeof v !== 'object') continue;
+      let k = null;
+      try { k = game.oncePer(v); } catch { k = null; }
+      if (k === key) return { found: typeof rec.uri === 'string' ? rec.uri : '' };
+      const at = Date.parse(v.createdAt);
+      if (Number.isFinite(at) && at < since) older = true;
+    }
+    cursor = typeof r.json.cursor === 'string' && r.json.cursor ? r.json.cursor : null;
+    if (older || !cursor || r.json.records.length === 0) return { found: null };
+  }
+  return { unknown: true };
 }
 
 export const canSaveMessage = (games) => ({ action: DOWN, payload: { kind: 'can-save', collections: games.map((g) => g.collection) } });
@@ -126,6 +176,9 @@ export function createSaveBudget(max = GAME_SAVE_LIMITS.perLoad) {
     get left() { return left; },
   };
 }
+
+/** What the dialog says a game's record holds: its own words (game.describe), else a run's (Cosmic Junkyard's). */
+export const describeRecord = (game, record) => (game && game.describe ? game.describe(record) : describeRun(record));
 
 /** What the dialog says a run's record holds (the words, CJ2-10). */
 export function describeRun(record) {

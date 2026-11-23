@@ -998,6 +998,46 @@ server (RK1). Every addition is one a game can ignore, so Cosmic Junkyard is unc
   `GAME_SAVE_LIMITS.recordChars`, `recordDepth`, `profileGapMs`), `src/account-menu.js`, `src/about-page.js`. Unit
   tests: `test/sprite-games.test.mjs`, `test/game-saves.test.mjs`. Browser: `test/browser/check_kit_games.py` (below).
 
+## Prism (Nov 2026): a game checked by running its own engine
+
+Planned in `claude/prism-tile-plan.md` (P2 to P9, P14; stage 4). [Prism](https://github.com/pyxorium/prism-tile), a
+dice puzzle tile published from thunderbird.cafe (`at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n2ww7ntilcx6`),
+saves its finished games to the player's account as `cafe.thunderbird.prism.game` records, as Cosmic Junkyard saves
+runs. The difference: its rules are a small WebAssembly engine (`/engine.wasm` in the tile), and Raku checks a game by
+running that engine, the first time Raku runs a tile's wasm.
+
+- **Which engine** (P7): `GAME_SAVES.prism.engine.approved` lists the engines Raku accepts, by CID (today one:
+  `bafkreierrxyrejorlhz5svmjoytchpk7cdcxifubhplz44lhj6u4l6uhra`). The tile's look can change freely (the engine's CID
+  stays the same); a rules change means a new engine, so its CID added here and Raku pushed. A Prism whose engine isn't
+  listed can't save (`not-allowed`; the engine is never fetched for checking).
+- **The check, before anyone is asked** (P3, P6; `src/engine-runner.js`): the engine file the running version of the
+  tile lists, fetched from the tile's own account (the same file store the tile loaded from), at most 64 KB, its bytes
+  hashed to that CID; then run in a worker of its own (`src/engine-worker.js`: no imports, at most 1 MB of memory to
+  start, ended after one second): the record's moves replayed on the game's dice (from the day, or the seed) must give
+  exactly its board and score, a finished game. Anything else is `invalid`, with the reason in Raku's console. The
+  record Raku writes gains `engine`: the CID it was checked with.
+- **The record** (`src/games/prism-game.js`): the game's own fields only (`mode`, `day` or `seed`, `moves`, `board`,
+  `filled`, `empty`, `rainbowRows`, `score`), checked exactly against the lexicon; Raku adds `$type`, `game` (the
+  address and version running), `engine` and `createdAt`. A **daily** game carries its day, never a seed, and only
+  today's or yesterday's America/Denver day saves (P14); **free play** carries its seed, never a day (P9).
+- **One daily game a day** (P8): when Raku knows which account will save, it looks in that account's own repo
+  (`listRecords`, newest first, stopping once records are older than the day) and doesn't save a second daily game for
+  the same day: "Not saved", saying why, the game told `not-allowed`. If it can't tell, it doesn't save (Try again).
+  Free play saves any number of times.
+- **The prompt:** labelled "Prism · daily, Nov 22" or "Prism · free play", saying what the record holds; otherwise
+  Cosmic Junkyard's (Allow once, Always, another account, approving "Raku" again for a sign-in from before Prism).
+- **"Raku" gains the collection:** `lexicons/cafe.thunderbird.authRaku.json` lists `cafe.thunderbird.prism.game`, so
+  the set is republished (`npm run publish-lexicons`) and committed (`lexicons-published.json`) before Raku is pushed;
+  people signed in before approve "Raku" once more, the first time they save a Prism game.
+- Copies from pyxorium/prism-tile, unchanged below their first lines: `src/games/prism-engine.js` (its
+  `engine/engine.js`) and `src/games/prism-record.js` (its `tile/prism-record.js`); a test compares them when the
+  prism-tile folder sits beside Raku's. Files: `src/engine-runner.js`, `src/engine-worker.js`, `src/games/prism-game.js`,
+  `src/config.js` (`GAME_SAVES.prism`, `GAME_SAVE_LIMITS.once…`), `src/game-saves.js` (`runningSource`, `savedBefore`,
+  `describeRecord`), `src/game-save-ui.js` (`vet`, the label, "Not saved"), `src/app.js` (`fromGameSave`, `vetSave`,
+  `makeEngineWorker`). Unit tests: `test/prism-saves.test.mjs` (with `test/fixtures/prism/`: the approved engine, an
+  engine whose rainbow row is worth 4, one that never ends, and a Node stand-in for the worker). Browser:
+  `test/browser/check_prism_saves.py` (below).
+
 ## Tile files (Nov 2026): opening a .tile file
 
 Planned in `claude/tile-files-plan.md` (part 1, the Foundry slice). A tile saved as a file, a `.tile` "CARball" as the
@@ -1111,6 +1151,7 @@ and open http://127.0.0.1:5181/.
 | `src/ways.js` | ways: reading a tile's `/ways.json`, signposts, places and doors; the way messages; test signposts |
 | `src/sprite-games.js` | sprite games and the Game Host Kit: a game's messages (host, player, the character with its entry, open-profile), the character from rpg.actor's Compendium or the account's own record, the switch |
 | `src/game-saves.js`, `src/game-save-ui.js`, `src/games/` | game saves: which tile may save what, the tile running in a tab or a tile post, the record checked and filled in, Raku's prompt (in a tab, or over the window for a tile post); each game's record check (a copy from the game's repo) |
+| `src/engine-runner.js`, `src/engine-worker.js` | Prism (Nov 2026): a saved game checked by running the game's own engine: only an approved engine by CID, fetched and hashed, run in a worker with a time limit |
 | `src/about-page.js` | the About page: what Raku keeps, who it talks to, how tiles are kept in their box, installing Raku |
 | `src/app-shell.js` | stage 9: installed or not, the service worker's registration, the update rule, the install offer, the tabs in the title bar |
 | `src/room-tab.js`, `src/room-words.js` | rooms step 1: the room tab hosting rooms-lab's room (the join screen, invites, one room at a time, the rejoin after a reload); the words and links, tested in Node |
@@ -1178,6 +1219,17 @@ closing only the menu; from Full screen, full screen left first; the prompt over
 saving nothing); the game's own post in Full screen (a save leaves full screen for the prompt; Always; the next save
 without a prompt, still in full screen); signed out (the button opens the menu to sign in). Two real runs at
 once (about 45 seconds).
+
+`check_prism_saves.py` (56 checks, Nov 2026: Prism) runs as `check_game_saves.py` does, with pyxorium/prism-tile's
+folder as its third argument (every file of its `tile\` folder, run as published): signed in, can-save; today's daily
+game played by clicking, Save, the engine fetched by its CID and the game replayed in it before the prompt; the label and
+words; Allow once, the record (its game, its engine, exactly the lexicon's fields) replaying through prism-tile's own
+`engine.js` and `checkRecord`; a second daily game the same day ("Not saved", the account's repo read, nothing written,
+not-allowed); free play twice (labelled, saved both times); a changed score and a free play game claiming to be daily
+(invalid, no prompt); a copy at another address (no can-save, not-allowed); Cosmic Junkyard's can-save unchanged; a
+version whose engine isn't approved (not-allowed, never fetched); a sign-in from before Prism (approved again in the
+small window); Prism in a tile post (Play here: the prompt over the window, the record naming the version the post
+plays). The engine's worker is bundled beside Raku's page, as Vite builds it.
 
 `check_kit_games.py` (43 checks, Nov 2026: the Game Host Kit) runs as `check_sprite_games.py` does (the real tile
 loader, the loader replica, the bundle made by the check itself), with a fourth argument, the Game Host Kit's folder

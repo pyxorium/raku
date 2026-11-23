@@ -9,13 +9,13 @@ const A = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa', B = 'did:plc:bbbbbbbbbbbbbbbbbbbbb
 // The grant Bluesky handed back in the probe (claude/raku-write-posts-plan.md, "Build", Nov 8 2026), on two servers.
 // The grant Bluesky handed back in the Nov 8 probe, with hearts' collection added as the set has it since Nov 11 (HT2), and
 // Cosmic Junkyard's runs since Nov 19 (claude/cosmic-junkyard-v2-plan.md).
-const PROBE = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.cosmicjunkyard.run rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=* atproto';
+const PROBE = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=* atproto';
 
 test('the permission (WP3): one set, "Raku", for every sign-in', () => {
   assert.equal(fullScope(), 'atproto include:cafe.thunderbird.authRaku');
   assert.equal(RAKU_SCOPE, fullScope());
   assert.deepEqual(rakuSet(), {
-    repo: ['cafe.thunderbird.sevenup.match', 'cafe.thunderbird.daisy.match', 'cafe.thunderbird.daisy.lounge', 'cafe.thunderbird.tile.post', 'cafe.thunderbird.tile.like', 'cafe.thunderbird.cosmicjunkyard.run'],
+    repo: ['cafe.thunderbird.sevenup.match', 'cafe.thunderbird.daisy.match', 'cafe.thunderbird.daisy.lounge', 'cafe.thunderbird.tile.post', 'cafe.thunderbird.tile.like', 'cafe.thunderbird.cosmicjunkyard.run', 'cafe.thunderbird.prism.game'],
     rpc: ['cafe.thunderbird.daisy.lounge.enter', 'cafe.thunderbird.rooms.join'],
   });
 });
@@ -24,13 +24,19 @@ test("reading a grant: every form a server writes, the probe's grouped form too"
   assert.ok(coversRaku(PROBE));
   assert.ok(coversTable(PROBE, TABLES.sevenup) && coversTable(PROBE, TABLES.daisy) && coversLounge(PROBE, TABLES.daisy) && coversRooms(PROBE) && coversPosts(PROBE));
   assert.ok(coversRaku(RAKU_SCOPE), 'the set by name, before a server expands it');
-  assert.ok(coversRaku('atproto repo:cafe.thunderbird.sevenup.match repo:cafe.thunderbird.daisy.match repo:cafe.thunderbird.daisy.lounge?action=create&action=delete repo:cafe.thunderbird.tile.post repo:cafe.thunderbird.tile.like repo:cafe.thunderbird.cosmicjunkyard.run rpc:cafe.thunderbird.daisy.lounge.enter?aud=did:web:relay.daisy.thunderbird.cafe%23daisy_relay rpc:cafe.thunderbird.rooms.join?aud=*'), 'the colon forms');
+  assert.ok(coversRaku('atproto repo:cafe.thunderbird.sevenup.match repo:cafe.thunderbird.daisy.match repo:cafe.thunderbird.daisy.lounge?action=create&action=delete repo:cafe.thunderbird.tile.post repo:cafe.thunderbird.tile.like repo:cafe.thunderbird.cosmicjunkyard.run repo:cafe.thunderbird.prism.game rpc:cafe.thunderbird.daisy.lounge.enter?aud=did:web:relay.daisy.thunderbird.cafe%23daisy_relay rpc:cafe.thunderbird.rooms.join?aud=*'), 'the colon forms');
   assert.ok(coversRaku('atproto repo:* rpc:*?aud=*'), 'wildcards');
   assert.ok(coversRaku('atproto transition:generic'), 'an old-style wide grant');
   assert.ok(!coversRaku('atproto include:cafe.thunderbird.daisy.authPlay'), 'a sign-in from before WP5');
   assert.ok(!coversRaku(PROBE.replace('&collection=cafe.thunderbird.tile.post', '')), 'no tile posts');
   assert.ok(!coversRaku(PROBE.replace('&collection=cafe.thunderbird.tile.like', '')), 'a sign-in from before hearts (HT14)');
   assert.ok(!coversRaku(PROBE.replace('&collection=cafe.thunderbird.cosmicjunkyard.run', '')), 'a sign-in from before game runs');
+  // Prism (claude/prism-tile-plan.md, P2): a sign-in from before Prism joined "Raku" still saves Cosmic Junkyard runs, but
+  // not Prism games (one short Authorize first, as for game runs)
+  const beforePrism = PROBE.replace('&collection=cafe.thunderbird.prism.game', '');
+  assert.ok(!coversRaku(beforePrism), 'a sign-in from before Prism');
+  assert.ok(!coversGame(beforePrism, GAME_SAVES.prism) && coversGame(PROBE, GAME_SAVES.prism));
+  assert.ok(coversGame(beforePrism, GAME_SAVES.cosmicjunkyard), 'Cosmic Junkyard still saves with a sign-in from before Prism');
   assert.ok(!coversGame(PROBE.replace('&collection=cafe.thunderbird.cosmicjunkyard.run', ''), GAME_SAVES.cosmicjunkyard) && coversGame(PROBE, GAME_SAVES.cosmicjunkyard));
   assert.ok(coversPosts(PROBE.replace('&collection=cafe.thunderbird.cosmicjunkyard.run', '')) && coversHearts(PROBE.replace('&collection=cafe.thunderbird.cosmicjunkyard.run', '')), 'posts and hearts still work for a sign-in from before game runs');
   assert.ok(!coversPosts(PROBE.replace('&collection=cafe.thunderbird.tile.post', '')));

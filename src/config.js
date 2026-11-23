@@ -1,5 +1,6 @@
 // Raku: every setting in one place.
 import { RUN_COLLECTION as COSMIC_JUNKYARD_RUN, hostRecord as cosmicJunkyardRun } from './games/cosmicjunkyard-run.js';
+import { PRISM_COLLECTION, hostRecord as prismGame, describeGame as describePrismGame, label as prismLabel, oncePer as prismOncePer, onceSince as prismOnceSince, onceTaken as prismOnceTaken } from './games/prism-game.js';
 //
 // Raku's own address lives here and only here (SITE.origin): public/CNAME, the
 // sign-in description (oauth.json, written from oauthMetadata() below by vite.config.js on build) and
@@ -616,8 +617,27 @@ export const GAME_SAVES = Object.freeze({
     recordFrom: cosmicJunkyardRun,
     repo: 'https://github.com/pyxorium/cosmic-junkyard-tile',
   }),
+  // Prism (claude/prism-tile-plan.md, P2 to P9, P14): a game record checked by running the game's own engine
+  // (engine-runner.js): only an engine Raku lists here by CID (P7; the tile's engine.wasm, built from engine/prism.c in
+  // pyxorium/prism-tile), at most maxBytes, in a worker for at most timeoutMs. A new engine (a rules change) means adding
+  // its CID here and pushing Raku. A daily game is saved once per day per account (oncePer, P8: Raku looks in the
+  // player's own repo first); free play any number of times, labelled (P9).
+  prism: Object.freeze({
+    id: 'prism', name: 'Prism', what: 'game', collection: PRISM_COLLECTION,
+    tile: Object.freeze({ did: 'did:plc:6vxjigxrqizmbo56gojxico3', rkey: '3n2ww7ntilcx6' }),
+    recordFrom: prismGame,
+    engine: Object.freeze({ path: '/engine.wasm', maxBytes: 64 * 1024, timeoutMs: 1000,
+      approved: Object.freeze(['bafkreierrxyrejorlhz5svmjoytchpk7cdcxifubhplz44lhj6u4l6uhra']) }),
+    oncePer: prismOncePer, onceSince: prismOnceSince, onceTaken: prismOnceTaken,
+    describe: describePrismGame,
+    label: prismLabel,
+    repo: 'https://github.com/pyxorium/prism-tile',
+  }),
 });
-export const GAME_SAVE_LIMITS = Object.freeze({ perLoad: 20, idChars: 64, openGapMs: 1000, recordChars: 64 * 1024, recordDepth: 32, profileGapMs: 1000 });
+// oncePages, oncePageSize, onceMs, onceBytes: how far Raku reads an account's records of a game to see whether today's
+// daily game is already saved (P8; past that it doesn't save, rather than guess).
+export const GAME_SAVE_LIMITS = Object.freeze({ perLoad: 20, idChars: 64, openGapMs: 1000, recordChars: 64 * 1024, recordDepth: 32, profileGapMs: 1000,
+  oncePages: 10, oncePageSize: 100, onceMs: 10000, onceBytes: 2 * 1024 * 1024 });
 /** A table's or a game's name, by its id (the account menu's "Saves without asking"). */
 export const savesName = (id) => (TABLES[id] || GAME_SAVES[id])?.name || id;
 // Ways (claude/raku-ways-plan.md, RW1 to RW8): Raku carries travellers between tiles with ways, as the travel pages do

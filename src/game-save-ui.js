@@ -13,18 +13,21 @@
 // host: where the prompt goes (a tab's pane); wide: over Raku's whole window instead (a game in a tile post, PG2:
 // claude/raku-play-here-games-plan.md), the post dimmed behind with the rest of the page; onClosed(): after it closes;
 // beforeOpen(): just before it opens (a tile post in full screen leaves it, PG7). Always (no prompt) calls neither.
+// vet(account, game, record): just before writing, once Raku knows which account saves (Prism's daily game, once a day
+// per account, P8): → null to go ahead, { refuse: words } (the box says why; the game is told not-allowed), or
+// { retry: words } (Raku couldn't tell: the box says so and Save can be tried again; Always: failed).
 import { SIGNIN_PROMISE, recordLink } from './config.js';
 import { SignInNeeded } from './auth.js';
 import { h } from './cards.js';
 import { openDialog, signInForm, blockedBox } from './signin-ui.js';
 import { newTid } from './tables/daisy-shared/tid.js';
-import { describeRun } from './game-saves.js';
+import { describeRecord } from './game-saves.js';
 
 const at = (hd) => `@${hd}`;
 
-export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {}, onClosed = () => {}, say = () => {}, newKey = () => newTid() }) {
+export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {}, onClosed = () => {}, say = () => {}, newKey = () => newTid(), vet = async () => null }) {
   let dialog = null;
-  let job = null;                       // { game, record, tell, done }
+  let job = null;                       // { game, record, tell, done, refused }
 
   const details = (record) => h('details', { class: 'rk-record' }, h('summary', {}, 'What will be saved'), h('pre', {}, JSON.stringify(record, null, 2)));
   const actions = (...b) => h('div', { class: 'actions' }, ...b);
@@ -34,7 +37,7 @@ export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {
     if (!dialog || dialog.closed) {
       beforeOpen();
       dialog = openDialog(host, { label: `Save this ${job.game.name} ${job.game.what}`, cls: wide ? 'rk-wide' : '',
-        onClose: () => { const j = job; job = null; if (j && !j.done) { j.done = true; j.tell('declined'); } onClosed(); } });
+        onClose: () => { const j = job; job = null; if (j && !j.done) { j.done = true; j.tell(j.refused || 'declined'); } onClosed(); } });
     }
     dialog.body.replaceChildren(...build().filter(Boolean));
     dialog.body.querySelector('button.primary, input:not([readonly])')?.focus();
@@ -44,7 +47,7 @@ export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {
   /** A game asked to save this record (already decided by game-saves.js). */
   async function request({ game, record, tell }) {
     if (job && !job.done) { tell('failed'); return; }          // (one at a time: game-saves' budget already sees to it)
-    job = { game, record, tell, done: false };
+    job = { game, record, tell, done: false, refused: null };
     let cur = auth.current();
     // Just after Raku opened, the current account's sign-in may still be coming back: wait for it, so the prompt knows
     // whether this game is already allowed.
@@ -123,7 +126,8 @@ export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {
     show(() => [
       h('h2', {}, `Save this ${game.what} to ${at(account.handle)}?`),
       notice ? h('p', { class: 'rk-notice' }, notice) : null,
-      h('p', {}, `This adds a public record to ${at(account.handle)}'s account (a ${game.name} ${game.what} record and nothing else). ${describeRun(record)}`),
+      game.label ? h('p', { class: 'rk-game-label' }, h('strong', {}, game.label(record))) : null,
+      h('p', {}, `This adds a public record to ${at(account.handle)}'s account (a ${game.name} ${game.what} record and nothing else). ${describeRecord(game, record)}`),
       covered ? null : h('p', { class: 'rk-ask' }, 'This sign-in needs “Raku” approved again: a small window from your account server opens when you save.'),
       details(record),
       h('p', { class: 'rk-other' }, h('button', { type: 'button', class: 'linkish', onclick: () => choose(account) }, others.length ? 'Use another account' : 'Use another account (sign in)')),
@@ -150,6 +154,25 @@ export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {
     j.tell('saving');
     if (status) status.textContent = 'Saving…';
     setBusy(true);
+    let verdict = null;
+    try { verdict = await vet(account, game, record); } catch { verdict = { retry: `Raku couldn't check ${at(account.handle)}'s saved ${game.name} ${game.what}s. Try again.` }; }
+    if (job !== j) return;
+    if (verdict && verdict.refuse) {
+      j.refused = 'not-allowed';
+      if (auto || !dialog || dialog.closed) { finish('not-allowed'); say(verdict.refuse); return; }
+      j.tell('asking');
+      show(() => [h('h2', {}, `Not saved`), h('p', { class: 'rk-refused' }, verdict.refuse),
+        h('p', { class: 'rk-other' }, h('button', { type: 'button', class: 'linkish', onclick: () => { j.refused = null; choose(account); } }, 'Use another account')),
+        actions(btn('Close', () => dialog.close(), 'primary'))]);
+      return;
+    }
+    if (verdict && verdict.retry) {
+      setBusy(false);
+      if (auto || !dialog || dialog.closed) { finish('failed'); say(verdict.retry); return; }
+      j.tell('asking');
+      if (status) status.textContent = verdict.retry;
+      return;
+    }
     try {
       const { uri } = await auth.putRecord(account.did, { collection: game.collection, rkey: newKey(), record });
       if (job !== j) return;

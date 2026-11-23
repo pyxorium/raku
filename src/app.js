@@ -64,14 +64,17 @@ import { setLeaveWarning } from './signin-ui.js';
 import { isInstalled } from './app-shell.js';
 import { playVerdict, createOneAtATime, wayPlan, createTrail, tabFor, createAutoplaySetting } from './play-here.js';
 import { createPrefetcher } from './prefetch.js';
-import { readSaveMessage, gamesForTile, runningTile, canSaveMessage, statusMessage as saveStatusMessage, resultMessage, decideWrite, decideOpen, createSaveBudget } from './game-saves.js';
+import { readSaveMessage, gamesForTile, runningTile, runningSource, canSaveMessage, statusMessage as saveStatusMessage, resultMessage, decideWrite, decideOpen, createSaveBudget, savedBefore } from './game-saves.js';
+import { checkWithEngine } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
 import { GAME_SAVE_LIMITS } from './config.js';
 import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterSwitch, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
 
 export function mountRaku(root, { mothership, resolver, moderation, files, shelf, auth, storage = null, session = null, returned = null, keepForReturn = () => {}, loc = globalThis.location, hist = globalThis.history, tableDeps = {}, install = null,
   // Tile files (claude/tile-files-plan.md): each picked or dropped .tile is read in a worker of its own, off this page.
-  makeTileFileWorker = () => new Worker(new URL('./tile-file-worker.js', import.meta.url), { type: 'module' }) }) {
+  makeTileFileWorker = () => new Worker(new URL('./tile-file-worker.js', import.meta.url), { type: 'module' }),
+  // Game engines (claude/prism-tile-plan.md, P3): a saved game replayed in the game's own engine, each in a worker of its own.
+  makeEngineWorker = () => new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' }) }) {
   // Preparing a tile while its card shows (claude/raku-prepare-tiles-plan.md): the early downloads (prefetch.js), asked
   // for by the cards (cards.js prepareCard) and by the Places renderer's { get } (answerGet).
   const prefetch = createPrefetcher({ files, resolver, moderation });
@@ -1760,11 +1763,22 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         // A tile post's game (PG2): the prompt over Raku's window, not in the post's small slot; when it closes, the
         // keys back to the tile (its ring, PH4), unless the post has stopped or moved on meanwhile.
         saver: pane.post
-          ? createGameSaver({ auth, host: stage, wide: true, say, beforeOpen: () => { leaveFullscreen(); },        // (PG7)
+          ? createGameSaver({ auth, host: stage, wide: true, say, vet: vetSave, beforeOpen: () => { leaveFullscreen(); },        // (PG7)
               onClosed: () => { if (playing === pane) focusPost(pane); } })
-          : createGameSaver({ auth, host: pane.el, say }) };
+          : createGameSaver({ auth, host: pane.el, say, vet: vetSave }) };
     }
     return pane.gameSave;
+  }
+  // Once per key per account (Prism's daily game, P8): just before writing, a look in the account's own repo.
+  async function vetSave(account, game, record) {
+    const key = game.oncePer ? game.oncePer(record) : null;
+    if (key === null) return null;
+    let pds;
+    try { pds = (await resolver.account(account.did)).pds; } catch { pds = null; }
+    const r = pds ? await savedBefore({ pds, did: account.did, game, key }) : { unknown: true };
+    if (r.unknown) return { retry: `Raku couldn't check whether @${account.handle} already saved this ${game.name} ${game.what}. Try again.` };
+    if (r.found !== null) return { refuse: game.onceTaken(account.handle, record) };
+    return null;
   }
   function fromGameSave(pane, msg) {
     const mine = pane.attempt;
@@ -1786,12 +1800,27 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
     const g = gameSaveFor(pane);
     if (!g.budget.start(msg.id)) { reply(resultMessage(msg.id, { ok: false, error: 'failed' })); return; }
-    g.saver.request({ game: decided.game, record: decided.record, tell: (state, extra) => {
+    const ask = (record) => g.saver.request({ game: decided.game, record, tell: (state, extra) => {
       if (state === 'asking' || state === 'saving') { reply(saveStatusMessage(msg.id, state)); return; }
       g.budget.end();
       if (state === 'saved') { g.written.add(extra.uri); reply(resultMessage(msg.id, { ok: true, uri: extra.uri, handle: extra.handle })); }
-      else reply(resultMessage(msg.id, { ok: false, error: state === 'declined' ? 'declined' : 'failed' }));
+      else reply(resultMessage(msg.id, { ok: false, error: ['declined', 'not-allowed'].includes(state) ? state : 'failed' }));
     } });
+    if (!decided.game.engine) { ask(decided.record); return; }
+    // A game with an engine (Prism, P3): replayed in its own engine first, off Raku's page, before anyone is asked.
+    checkWithEngine(decided.game, decided.record, runningSource(pane), { files, makeWorker: makeEngineWorker }).then((r) => {
+      if (mine !== pane.attempt || g !== pane.gameSave) return;        // (the tile went meanwhile)
+      if (!r.record) {
+        console.warn(`[raku] a ${decided.game.name} ${decided.game.what} was refused (${r.problem})`);
+        g.budget.end();
+        reply(resultMessage(msg.id, { ok: false, error: r.error || 'invalid' }));
+        return;
+      }
+      ask(r.record);
+    }).catch((err) => {
+      console.error('[raku] checking a game with its engine failed', err);
+      if (mine === pane.attempt && g === pane.gameSave) { g.budget.end(); reply(resultMessage(msg.id, { ok: false, error: 'failed' })); }
+    });
   }
 
   // Messages from ordinary tiles (tiles-protocol-up-…): logged on their tab's panel. Raku doesn't answer

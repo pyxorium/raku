@@ -8,7 +8,7 @@
       "title": "Raku",
       "detail": "Lets Raku save your match results and game runs, show you in rooms and game lounges, post tiles from your account, and heart tile posts.",
       "permissions": [
-        { "type": "permission", "resource": "repo", "collection": ["cafe.thunderbird.sevenup.match", "cafe.thunderbird.daisy.match", "cafe.thunderbird.daisy.lounge", "cafe.thunderbird.tile.post", "cafe.thunderbird.tile.like", "cafe.thunderbird.cosmicjunkyard.run"] },
+        { "type": "permission", "resource": "repo", "collection": ["cafe.thunderbird.sevenup.match", "cafe.thunderbird.daisy.match", "cafe.thunderbird.daisy.lounge", "cafe.thunderbird.tile.post", "cafe.thunderbird.tile.like", "cafe.thunderbird.cosmicjunkyard.run", "cafe.thunderbird.prism.game"] },
         { "type": "permission", "resource": "rpc", "lxm": ["cafe.thunderbird.daisy.lounge.enter", "cafe.thunderbird.rooms.join"], "aud": "*" }
       ]
     }
