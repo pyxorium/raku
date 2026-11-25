@@ -36,7 +36,7 @@ COMP = 'did:plc:kwgllf365cwmxbnxitx4pjdj'; COMP_RKEY = '3n2gvvgkkok2i'
 TILE = 'ing.dasl.masl'
 CJ_RKEY = '3mwvoqidyqd24'
 DEMO_RKEY = '3n2xkitdemotest'
-FULL = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*'
+FULL = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*'
 
 def raw_cid(data):
     mh = bytes([0x01, 0x55, 0x12, 0x20]) + hashlib.sha256(data).digest()

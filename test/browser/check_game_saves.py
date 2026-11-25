@@ -33,7 +33,7 @@ CJ_RKEY = '3mwvoqidyqd24'; CJ_CID = 'bafyreicosmicjunkyardversiontwo'
 COPY_RKEY = '3cosmiccopytest'
 RUN = 'cafe.thunderbird.cosmicjunkyard.run'
 GRANT = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like{} rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*'
-FULL = GRANT.format('&collection=' + RUN + '&collection=cafe.thunderbird.prism.game')   # (Prism's games joined "Raku" Nov 22)
+FULL = GRANT.format('&collection=' + RUN + '&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game')   # (Prism's games joined "Raku" Nov 22, Contagion's Nov 24)
 BEFORE = GRANT.format('')          # a sign-in from before game runs joined "Raku"
 
 def raw_cid(data):

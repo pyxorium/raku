@@ -38,7 +38,7 @@ GAME = 'cafe.thunderbird.prism.game'
 ENGINE_CID = 'bafkreierrxyrejorlhz5svmjoytchpk7cdcxifubhplz44lhj6u4l6uhra'
 FULL = ('repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match'
         '&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.cosmicjunkyard.run'
-        '&collection=cafe.thunderbird.prism.game rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*')
+        '&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*')
 BEFORE_PRISM = FULL.replace('&collection=cafe.thunderbird.prism.game', '')
 
 def raw_cid(data):

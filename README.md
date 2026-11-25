@@ -1038,6 +1038,47 @@ running that engine, the first time Raku runs a tile's wasm.
   engine whose rainbow row is worth 4, one that never ends, and a Node stand-in for the worker). Browser:
   `test/browser/check_prism_saves.py` (below).
 
+## Contagion (Nov 2026): a game that declares itself
+
+Planned in `claude/contagion-tile-plan.md` (CT1 to CT22; stage 4). [Contagion](https://github.com/pyxorium/contagion-tile),
+House Dice's push-your-luck dice game as a tile published from thunderbird.cafe
+(`at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n33t44ehtksx`), saves its finished games as
+`cafe.thunderbird.contagion.game` records. Unlike Prism, **Raku keeps no copy of its rules, record check or house
+rules**: the tile hands them over, and Raku approves them.
+
+- **The approved set** (CT12; `GAME_SAVES.contagion.declared.approved`): three files of the tile, together by their
+  CIDs: the declaration (`/declaration.json`, `bafkreicrfhdcr73nzby6z2xnvfz76q5kfyavhwoo3wu6kgokqbdw4frwqi`), the engine
+  (`bafkreifms2aawbaemihyu7jnvk6zmpv3iuxsqcsjozo7brvdk5j4t5vrta`) and the lexicon copy
+  (`bafkreihovgusssrmfxf7zjko2e36fpkrdr3m7r7zvccxd7hrvgdzdkrrwq`). The declaration's CID picks the set; the engine and
+  lexicon at the paths it names must be that set's. A page-only revision changes none of them; a version with any other
+  file can't save (`not-allowed`, never fetched).
+- **The declaration** (CT9; `checkDeclaration` in `src/games/declared-game.js`): no network; **identity none** (so Raku
+  tells the game neither who's playing nor their character: its host message offers only save and open-record,
+  `GAME_SAVES.contagion.tellsPlayer`); writes one record type, one per save, at most 4 KB; reads only the player's own
+  games of this kind, by Raku; the engine's limits and standard calls; the house rules as data; the statement shown
+  when asking. **It may only narrow Raku's own ceilings** (`RAKU_CEILINGS`: 64 KB, 1 MB, one second; at most one daily
+  game a day, today or yesterday), never widen them: a declaration asking for more is refused even if approved.
+- **The check, before anyone is asked** (`checkDeclared` in `src/engine-runner.js`): the three files fetched from the
+  tile's own account and hashed to their CIDs; the record's **shape** checked by one general checker driven by the
+  lexicon copy (`checkShape`: required fields, nothing unknown, types and limits, `#local` objects, strongRefs); the
+  **house rules** by the declaration (`checkHouseRules`: a daily game carries a day and never a seed, free play the
+  reverse; the day today's or yesterday's in America/Denver); then the engine asked **the standard question** in its
+  own worker (`standardCheck`, in `src/engine-worker.js`): the moves as their positions in the lexicon's list of move
+  words, `std_check_daily` or `std_check_free`; its full result must equal the record's own fields exactly. The record
+  gains `engine`.
+- **The prompt's words and once a day** come from the engine and the declaration (`rulesFor`): the label ("Contagion ·
+  daily, Nov 24"), the engine's own line, the statement ("No network. Saves one game record. Doesn't see your
+  account."), and one daily game a day per account, looked up in the account's own repo as for Prism.
+- **"Raku" gains the collection** (`lexicons/cafe.thunderbird.authRaku.json`): republish and commit
+  `lexicons-published.json` before pushing; people signed in before approve "Raku" once more on their first save.
+- A later round can lift this into a general path for any game with a declaration and an engine, and move Prism onto it.
+  Files: `src/games/declared-game.js`, `src/engine-runner.js` (`fetchDeclaredSet`, `askInWorker`, `checkDeclared`),
+  `src/engine-worker.js`, `src/config.js` (`GAME_SAVES.contagion`), `src/sprite-games.js` (`hostMessage({ blind })`),
+  `src/app.js` (`fromGameSave`, the hello). Unit tests: `test/contagion-saves.test.mjs` (with `test/fixtures/contagion/`:
+  the approved three files, an engine whose full set is worth 4, one that never ends, one asking for an import; a test
+  compares the three with contagion-tile's when that folder sits beside Raku's). Browser:
+  `test/browser/check_contagion_saves.py` (61 checks: `<work> <tiles-loading-server> <contagion-tile>`).
+
 ## Tile files (Nov 2026): opening a .tile file
 
 Planned in `claude/tile-files-plan.md` (part 1, the Foundry slice). A tile saved as a file, a `.tile` "CARball" as the

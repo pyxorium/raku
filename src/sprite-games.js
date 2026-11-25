@@ -53,8 +53,10 @@ export function readSpriteGameMessage(d) {
   return null;
 }
 
-/** The first answer to every hello (the kit's host message). */
-export const hostMessage = () => ({ action: DOWN, payload: { kind: 'host', v: KIT_VERSION, offers: [...OFFERS] } });
+/** The first answer to every hello (the kit's host message). blind: a game that is not told who is playing (a game that
+ *  declares identity none, claude/contagion-tile-plan.md, CT9): offered neither the player nor the character. */
+export const BLIND_OFFERS = Object.freeze(OFFERS.filter((o) => !['player', 'character', 'open-profile'].includes(o)));
+export const hostMessage = ({ blind = false } = {}) => ({ action: DOWN, payload: { kind: 'host', v: KIT_VERSION, offers: [...(blind ? BLIND_OFFERS : OFFERS)] } });
 
 /**
  * Who's playing, as a game hears it: the account when one is signed in and its switch is on (SG4), else no one (HK5).

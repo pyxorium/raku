@@ -1,5 +1,6 @@
 // Raku: every setting in one place.
 import { RUN_COLLECTION as COSMIC_JUNKYARD_RUN, hostRecord as cosmicJunkyardRun } from './games/cosmicjunkyard-run.js';
+import { hostRecordFor as declaredRecordFor } from './games/declared-game.js';
 import { PRISM_COLLECTION, hostRecord as prismGame, describeGame as describePrismGame, label as prismLabel, oncePer as prismOncePer, onceSince as prismOnceSince, onceTaken as prismOnceTaken } from './games/prism-game.js';
 //
 // Raku's own address lives here and only here (SITE.origin): public/CNAME, the
@@ -610,6 +611,7 @@ export const SPRITE_GAMES = Object.freeze({
 // recordDepth (the Game Host Kit's stress-round rules, claude/raku-kit-round-notes.md RK3): a record bigger than this as
 // JSON, or nested deeper, is refused as invalid before the game's own check and before anyone is asked. profileGapMs: a
 // game's "show this person" (open-profile, RK4) closer than this to its last is ignored.
+export const CONTAGION_COLLECTION = 'cafe.thunderbird.contagion.game';
 export const GAME_SAVES = Object.freeze({
   cosmicjunkyard: Object.freeze({
     id: 'cosmicjunkyard', name: 'Cosmic Junkyard', what: 'run', collection: COSMIC_JUNKYARD_RUN,
@@ -632,6 +634,24 @@ export const GAME_SAVES = Object.freeze({
     describe: describePrismGame,
     label: prismLabel,
     repo: 'https://github.com/pyxorium/prism-tile',
+  }),
+  // Contagion (claude/contagion-tile-plan.md, CT1 to CT22): the first game that declares itself (games/declared-game.js,
+  // engine-runner.js checkDeclared). Raku keeps no copy of its rules, record check or house rules: it approves the
+  // tile's declaration, engine and lexicon copy together, by their CIDs (CT12; a page-only revision of the tile changes
+  // none of them), and takes the rest from them. tellsPlayer false: the game declares identity none (CT9), so Raku tells
+  // it neither who is playing nor their character. A new declaration, engine or lexicon means a new approved set here.
+  contagion: Object.freeze({
+    id: 'contagion', name: 'Contagion', what: 'game', collection: CONTAGION_COLLECTION,
+    tile: Object.freeze({ did: 'did:plc:6vxjigxrqizmbo56gojxico3', rkey: '3n33t44ehtksx' }),
+    recordFrom: declaredRecordFor(CONTAGION_COLLECTION),
+    declared: Object.freeze({ declarationPath: '/declaration.json',
+      approved: Object.freeze([Object.freeze({
+        engine: 'bafkreifms2aawbaemihyu7jnvk6zmpv3iuxsqcsjozo7brvdk5j4t5vrta',
+        declaration: 'bafkreicrfhdcr73nzby6z2xnvfz76q5kfyavhwoo3wu6kgokqbdw4frwqi',
+        lexicon: 'bafkreihovgusssrmfxf7zjko2e36fpkrdr3m7r7zvccxd7hrvgdzdkrrwq',
+      })]) }),
+    tellsPlayer: false,
+    repo: 'https://github.com/pyxorium/contagion-tile',
   }),
 });
 // oncePages, oncePageSize, onceMs, onceBytes: how far Raku reads an account's records of a game to see whether today's

@@ -65,7 +65,7 @@ import { isInstalled } from './app-shell.js';
 import { playVerdict, createOneAtATime, wayPlan, createTrail, tabFor, createAutoplaySetting } from './play-here.js';
 import { createPrefetcher } from './prefetch.js';
 import { readSaveMessage, gamesForTile, runningTile, runningSource, canSaveMessage, statusMessage as saveStatusMessage, resultMessage, decideWrite, decideOpen, createSaveBudget, savedBefore } from './game-saves.js';
-import { checkWithEngine } from './engine-runner.js';
+import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
 import { GAME_SAVE_LIMITS } from './config.js';
 import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterSwitch, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
@@ -1655,7 +1655,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // force: tell the game even when nothing has changed since it was last told (its hello).
   function tellPlayer(pane, force = false) {
     const g = pane.spriteGame;
-    if (!g || g.attempt !== pane.attempt || !pane.frame) return;
+    if (!g || g.attempt !== pane.attempt || !pane.frame || g.blind) return;
     const a = auth.current();
     const m = playerMessage(a, !!a && character.isOn(a.did));
     const key = playerKey(m);
@@ -1671,14 +1671,18 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // Its handshake (data-ready) may already have shown the Messages pill, over the game's own button: when that's all
       // it has sent, the pill goes again.
       if (pane.panel && pane.onlyReady) pane.panel.button.hidden = true;
-      sendGame(pane, hostMessage());
+      // A game that isn't told who's playing (its declaration says identity none: Contagion, CT9): no player, no
+      // character, then or later (pane.spriteGame.blind); the rest as for any game.
+      const games = runningGames(pane);
+      pane.spriteGame.blind = games.some((gm) => gm.tellsPlayer === false);
+      sendGame(pane, hostMessage({ blind: pane.spriteGame.blind }));
       tellPlayer(pane, true);
       feedGame(pane, true);
       // A game that may save its own records here (CJ2-14: an addition a host can leave out) is told so.
-      const games = runningGames(pane);
       if (games.length) sendGame(pane, canSaveMessage(games));
       return;
     }
+    if (pane.spriteGame && pane.spriteGame.attempt === pane.attempt && pane.spriteGame.blind) return;      // (CT9: nothing about who's playing)
     if (msg.kind === 'profile') { showProfile(pane, msg.did); return; }
     // The game's button (SG2 to SG4): Raku has no search box, so the game's "Search for your handle…" goes at once,
     // and the account menu opens: sign in, turn the switch on, or choose another account.
@@ -1704,7 +1708,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // force: answer even when nothing has changed since this game's last answer (its hello).
   async function feedGame(pane, force = false) {
     const g = pane.spriteGame;
-    if (!g || g.attempt !== pane.attempt || !pane.frame) return;
+    if (!g || g.attempt !== pane.attempt || !pane.frame || g.blind) return;
     const a = auth.current();
     const on = !!a && character.isOn(a.did);
     const key = answerHello(a, on) === 'feed' ? a.did : 'ready';
@@ -1800,12 +1804,30 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
     const g = gameSaveFor(pane);
     if (!g.budget.start(msg.id)) { reply(resultMessage(msg.id, { ok: false, error: 'failed' })); return; }
-    const ask = (record) => g.saver.request({ game: decided.game, record, tell: (state, extra) => {
+    const ask = (record, game = decided.game) => g.saver.request({ game, record, tell: (state, extra) => {
       if (state === 'asking' || state === 'saving') { reply(saveStatusMessage(msg.id, state)); return; }
       g.budget.end();
       if (state === 'saved') { g.written.add(extra.uri); reply(resultMessage(msg.id, { ok: true, uri: extra.uri, handle: extra.handle })); }
       else reply(resultMessage(msg.id, { ok: false, error: ['declined', 'not-allowed'].includes(state) ? state : 'failed' }));
     } });
+    if (decided.game.declared) {
+      // A game that declares itself (Contagion, CT2): its approved declaration, lexicon and engine checked first, off
+      // Raku's page; the prompt's words and the once-a-day rule then come from them (rules).
+      checkDeclared(decided.game, decided.record, runningSource(pane), { files, makeWorker: makeEngineWorker }).then((r) => {
+        if (mine !== pane.attempt || g !== pane.gameSave) return;
+        if (!r.record) {
+          console.warn(`[raku] a ${decided.game.name} ${decided.game.what} was refused (${r.problem})`);
+          g.budget.end();
+          reply(resultMessage(msg.id, { ok: false, error: r.error || 'invalid' }));
+          return;
+        }
+        ask(r.record, { ...decided.game, ...r.rules });
+      }).catch((err) => {
+        console.error('[raku] checking a declared game failed', err);
+        if (mine === pane.attempt && g === pane.gameSave) { g.budget.end(); reply(resultMessage(msg.id, { ok: false, error: 'failed' })); }
+      });
+      return;
+    }
     if (!decided.game.engine) { ask(decided.record); return; }
     // A game with an engine (Prism, P3): replayed in its own engine first, off Raku's page, before anyone is asked.
     checkWithEngine(decided.game, decided.record, runningSource(pane), { files, makeWorker: makeEngineWorker }).then((r) => {

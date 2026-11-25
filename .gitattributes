@@ -1,0 +1,4 @@
+# Exact bytes: the approved files of a declared game are checked by their CIDs (test/contagion-saves.test.mjs), so git must
+# never change their line endings.
+test/fixtures/contagion/*.json -text
+test/fixtures/**/*.wasm binary
