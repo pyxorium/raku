@@ -480,6 +480,8 @@ export const RECENT = Object.freeze({
 // then "From your own files"; alphabetical inside each). Each card: a drawn mark (a letter in a glaze colour,
 // no logos: Q118 A), the name, the site, one line, and Open (a new tab: Raku's own list, so no link message).
 // Glazes are reused as makers are added (owner, Oct 22): only neighbours in a group must differ.
+// Atmochi (Ari Gonzalez's pet app; owner, Nov 26, claude/raku-make-atmochi-notes.md): first in "No code needed",
+// an "A" like ATMOSYNTH's but in its own soft pink glaze.
 // szzt (burrito.space, Oct 22: "yeah link it!"): a testbed implementation of the specs; tried by the owner (a page
 // published with szzt ran in Raku exactly as expected).
 export const MAKE = Object.freeze({
@@ -487,6 +489,8 @@ export const MAKE = Object.freeze({
   learn: Object.freeze({ text: 'New to tiles? Read about them at dasl.ing', url: 'https://dasl.ing/' }),
   groups: Object.freeze([
     Object.freeze({ title: 'No code needed', makers: Object.freeze([
+      Object.freeze({ id: 'atmochi', name: 'Atmochi', url: 'https://atmochi.pet/', mark: 'A', glaze: 'pink',
+        line: 'Hatch a virtual pet that snacks on your atproto activity: posts, scrobbles, games, RSVPs, starred repos. "Share as a Web Tile" turns its room into a tile that keeps up as your pet grows.' }),
       Object.freeze({ id: 'atmosynth', name: 'ATMOSYNTH', url: 'https://atmosynth.at/', mark: 'A', glaze: 'turquoise',
         line: 'Make synth patches in your browser and play them together live. Start under "Create"; you don\'t need an account to begin.' }),
       Object.freeze({ id: 'treeline', name: 'Treeline', url: 'https://treeline.world/', mark: 'T', glaze: 'copper',

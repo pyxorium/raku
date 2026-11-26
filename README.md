@@ -350,6 +350,13 @@ Plan and decisions: `claude/raku-launch-plan.md` (Q133, Q134).
   the preview panel, then publish. A testbed for the web tile specs." A lowercase "s" on turquoise; glazes are now
   reused as makers are added, as long as neighbours in a group differ.
 
+## Atmochi on Make a tile (Nov 26 2026)
+
+- **Atmochi** (atmochi.pet, Ari Gonzalez's virtual pet app) joins "No code needed", first by the alphabet: "Hatch a
+  virtual pet that snacks on your atproto activity: posts, scrobbles, games, RSVPs, starred repos. "Share as a Web
+  Tile" turns its room into a tile that keeps up as your pet grows." An "A" like ATMOSYNTH's, in a new soft pink glaze
+  (`.mk-pink`, written out like the other marks).
+
 ## Icons for other sites (Oct 22 2026)
 
 - (Redrawn in stage 9: the favicon is now the pot alone, the Apple icon the pot on charcoal, larger.)
