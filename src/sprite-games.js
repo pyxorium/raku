@@ -26,6 +26,12 @@
 //   tile → Raku   { kind: "open-profile", did }                  "show this person": Raku's link message, with the
 //                                                                 posts' "Open in" choices (RK4)
 // A hello may name a later version (v 2 or more): Raku still answers with its own (v 1), as the kit says.
+//
+// Atmochi pets (claude/raku-atmochi-sprites-plan.md, AS1 to AS9): each account chooses its "Character in tiles":
+// rpg.actor (as above, the default), Atmochi (the account's own dev.arigonzalez.atmochi.pet/self, its sheet trimmed of
+// the empty band above the pet and drawn twice as big, so a game sizes it and its hitbox like an rpg.actor character),
+// or Off (no one is playing, HK5). A pet goes without from and entry (AS9: those are rpg.actor's in the kit). No silent
+// fallback: a chosen pet that isn't there is the game's status, never the other character (AS4).
 
 import { UP, DOWN } from './renderers.js';
 import { fetchJson, fetchLimited, NetError } from './net.js';
@@ -230,20 +236,100 @@ export async function ownSprite({ resolver, did, fetchImpl = globalThis.fetch, l
   return { bytes: got.bytes, layout, from: 'record', entry: v };
 }
 
+// ---------- an account's own Atmochi pet (claude/raku-atmochi-sprites-plan.md) ----------
+
+/** The sheet's picture in an Atmochi record: value.spriteSheet.spriteSheet (one level deeper than actor.rpg.sprite's). */
+const petBlobOf = (v) => {
+  const sheet = v && v.spriteSheet && typeof v.spriteSheet === 'object' ? v.spriteSheet : null;
+  return sheet ? blobOf({ src: sheet.spriteSheet }) : null;
+};
+const petName = (v) => (v && typeof v.name === 'string' && v.name.trim() ? v.name.trim().slice(0, 64) : null);
+
+/** An account's Atmochi record → its value, or null when it has none. */
+async function petRecord({ resolver, did, fetchImpl, limits }) {
+  const { pds } = await resolver.account(did);
+  const rec = await fetchJson(`${pds}/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(did)}&collection=${encodeURIComponent(limits.pet.collection)}&rkey=${encodeURIComponent(limits.pet.rkey)}`,
+    { timeoutMs: limits.lookupMs, maxBytes: 256 * 1024, fetchImpl });
+  if (rec.status === 400 || rec.status === 404) return { pds, value: null };
+  const v = rec.ok && rec.json && rec.json.value;
+  if (!v || typeof v !== 'object') throw new NetError('upstream', "Your account's server didn't answer properly.");
+  return { pds, value: v };
+}
+
 /**
- * createCharacters({ resolver, fetchImpl }) → { forAccount(did) }: the character a game gets, checked:
- *   { bytes (a PNG), sizes, from: 'compendium' | 'record', entry } | null (none anywhere). Throws when it can't be read.
+ * An account's own Atmochi pet → { bytes (its sheet, as stored), layout, name } | null (no pet, or a pet with no sheet
+ * yet). The picture is checked against its record's CID, as an rpg.actor character's is.
  */
-export function createCharacters({ resolver, fetchImpl = globalThis.fetch, now, compendium = null, limits = SPRITE_GAMES }) {
+export async function ownPet({ resolver, did, fetchImpl = globalThis.fetch, limits = SPRITE_GAMES }) {
+  const { pds, value: v } = await petRecord({ resolver, did, fetchImpl, limits });
+  const cid = petBlobOf(v);
+  if (!cid) return null;
+  const got = await fetchLimited(`${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(cid)}`,
+    { timeoutMs: limits.lookupMs, maxBytes: limits.spriteBytes, fetchImpl });
+  if (!got.ok) throw new NetError('upstream', "Your pet's picture couldn't be downloaded.");
+  if ((await rawCid(got.bytes)) !== cid) throw new NetError('changed', "Your pet's picture didn't match its record.");
+  const g = v.spriteSheet;
+  const layout = { columns: g.columns, rows: g.rows, frameWidth: g.frameWidth, frameHeight: g.frameHeight };
+  return { bytes: got.bytes, layout, name: petName(v) };
+}
+
+/** Whether an account has an Atmochi pet, and its name, from its record alone (the menu's line, AS3). */
+export async function peekPet({ resolver, did, fetchImpl = globalThis.fetch, limits = SPRITE_GAMES }) {
+  const { value: v } = await petRecord({ resolver, did, fetchImpl, limits });
+  return petBlobOf(v) ? { name: petName(v) } : null;
+}
+
+/**
+ * The trim (AS: "Sizing"): the rows of a sheet's frames to keep, from the picture's own transparent pixels.
+ * alpha: one byte per pixel, row by row (width × height). The rows above the highest opaque pixel in any frame are cut
+ * from every frame; the bottom stays (the feet line, and a bounce frame's low pixel), as does the full width (the pet
+ * stays centred). → { top, frameHeight } (top: rows cut from each frame), or null when nothing is opaque (no pet).
+ */
+export function petCrop(alpha, { width, height, columns, rows, frameWidth, frameHeight }) {
+  if (!alpha || !whole(width, SPRITE_GAMES.maxSide) || !whole(height, SPRITE_GAMES.maxSide) || alpha.length < width * height) return null;
+  if (!whole(columns, 64) || !whole(rows, 64) || !whole(frameWidth, width) || !whole(frameHeight, height)) return null;
+  if (frameWidth * columns > width || frameHeight * rows > height) return null;
+  let top = frameHeight;                                   // the highest opaque row seen in any frame (frame rows)
+  for (let r = 0; r < rows && top > 0; r += 1) {
+    for (let y = 0; y < top; y += 1) {
+      const row = (r * frameHeight + y) * width;
+      let seen = false;
+      for (let x = 0; x < frameWidth * columns; x += 1) if (alpha[row + x] > 0) { seen = true; break; }
+      if (seen) { top = y; break; }
+    }
+  }
+  if (top >= frameHeight) return null;
+  return { top, frameHeight: frameHeight - top };
+}
+
+/**
+ * createCharacters({ resolver, fetchImpl, petPicture }) → { forAccount(did, source) }: the character a game gets,
+ * checked: { bytes (a PNG), sizes, from: 'compendium' | 'record' | null, entry, name (a pet's) } | null (none). Throws when it can't
+ * be read. source: 'rpgactor' (the Compendium, else the account's own record) or 'atmochi' (the account's pet, its
+ * sheet made ready by petPicture(bytes, layout) → { bytes, layout } | null, the browser's part: pet-sheet.js).
+ */
+export function createCharacters({ resolver, fetchImpl = globalThis.fetch, now, compendium = null, limits = SPRITE_GAMES, petPicture = null }) {
   const comp = compendium || createCompendium({ resolver, fetchImpl, now, limits });
   function checked(s) {
     if (!s) return null;
     const png = pngSize(s.bytes);
     const sizes = png && spriteSizes(s.layout, png, limits.maxSide);
     if (!sizes) throw new NetError('not-a-sprite', "That character's picture isn't a sprite sheet Raku can hand over.");
-    return { bytes: s.bytes, sizes, from: s.from, entry: s.entry ?? null };
+    return { bytes: s.bytes, sizes, from: s.from ?? null, entry: s.entry ?? null };
   }
-  async function forAccount(did) {
+  async function pet(did) {
+    const p = await ownPet({ resolver, did, fetchImpl, limits });
+    if (!p) return null;
+    const png = pngSize(p.bytes);
+    if (!png || !spriteSizes(p.layout, png, limits.maxSide)) throw new NetError('not-a-sprite', "That pet's picture isn't a sprite sheet Raku can hand over.");
+    if (!petPicture) throw new NetError('not-a-sprite', "Raku can't get a pet's picture ready here.");
+    const ready = await petPicture(p.bytes, p.layout);
+    if (!ready) return null;                                 // a sheet with nothing on it: no pet
+    const c = checked({ bytes: ready.bytes, layout: ready.layout, from: null, entry: null });   // (AS9: no from, no entry)
+    return { ...c, name: p.name };
+  }
+  async function forAccount(did, source = 'rpgactor') {
+    if (source === 'atmochi') return pet(did);
     let s = null;
     try { s = await comp.spriteFor(did); } catch { s = null; }     // the Compendium unreadable: the record, as when it isn't there
     if (s) { try { return checked(s); } catch { /* a bad sheet there: try the record */ } }
@@ -252,25 +338,98 @@ export function createCharacters({ resolver, fetchImpl = globalThis.fetch, now, 
   return { forAccount, compendium: comp };
 }
 
-// ---------- the switch (SG4) ----------
+// ---------- "Character in tiles" (AS1 to AS5; was the switch, SG4) ----------
 
-/** "Show my character in games", per account: on unless the account is listed in localStorage. */
-export function createCharacterSwitch({ storage = null, key = SPRITE_GAMES.switchKey } = {}) {
+/** The characters an account can choose, in the menu's order (AS1). Names appear only here and where one is chosen (AS8). */
+export const CHARACTER_SOURCES = Object.freeze([
+  Object.freeze({ id: 'rpgactor', label: 'rpg.actor' }),
+  Object.freeze({ id: 'atmochi', label: 'Atmochi' }),
+]);
+export const CHOICES = Object.freeze([...CHARACTER_SOURCES.map((c) => c.id), 'off']);
+const isChoice = (c) => CHOICES.includes(c);
+
+/**
+ * Each account's "Character in tiles", kept in localStorage: { did: 'rpgactor' | 'atmochi' | 'off' }; rpg.actor unless
+ * chosen otherwise (AS2). The old switch's list (accounts with it off) is moved in once, as Off, then removed (AS5).
+ *   get(did) → the choice ('off' for no account); isOn(did) → anything but Off (who's playing, HK5); set(did, choice);
+ *   onChange(fn(did, choice)).
+ */
+export function createCharacterChoice({ storage = null, key = SPRITE_GAMES.choiceKey, oldKey = SPRITE_GAMES.switchKey } = {}) {
   const listeners = new Set();
+  let memory = {};                                          // this visit's, when the browser keeps nothing
   const read = () => {
-    try { const v = JSON.parse(storage?.getItem(key) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+    try {
+      const raw = storage?.getItem(key);
+      if (raw == null) return { ...memory };
+      const v = JSON.parse(raw);
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+      return Object.fromEntries(Object.entries(v).filter(([d, c]) => typeof d === 'string' && d && isChoice(c)));
+    } catch { return { ...memory }; }
   };
+  const write = (all) => {
+    memory = { ...all };
+    try { storage?.setItem(key, JSON.stringify(all)); } catch { /* fine: this visit only */ }
+  };
+  // AS5: the old switch's list, once.
+  try {
+    const old = storage?.getItem(oldKey);
+    if (old != null) {
+      let list = [];
+      try { const v = JSON.parse(old); if (Array.isArray(v)) list = v.filter((x) => typeof x === 'string' && x); } catch { /* nothing to move */ }
+      const all = read();
+      for (const did of list) if (!all[did]) all[did] = 'off';
+      write(all);
+      storage.removeItem?.(oldKey);
+    }
+  } catch { /* fine */ }
+  const get = (did) => (did ? read()[did] || 'rpgactor' : 'off');
   return {
-    isOn(did) { return !!did && !read().includes(did); },
-    set(did, on) {
-      if (!did) return;
-      const off = new Set(read());
-      if (on) off.delete(did); else off.add(did);
-      try { storage?.setItem(key, JSON.stringify([...off])); } catch { /* fine: this visit only */ }
-      for (const fn of listeners) { try { fn(did, on); } catch { /* fine */ } }
+    get,
+    isOn(did) { return !!did && get(did) !== 'off'; },
+    set(did, choice) {
+      if (!did || !isChoice(choice) || get(did) === choice) return;
+      const all = read();
+      if (choice === 'rpgactor') delete all[did]; else all[did] = choice;
+      write(all);
+      for (const fn of listeners) { try { fn(did, choice); } catch { /* fine */ } }
     },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
+}
+
+/**
+ * What Raku last found for an account's chosen character, for the menu's line (AS3): kept by did and choice, memory
+ * only. note: { kind: 'checking' } | { kind: 'found', name } | { kind: 'none' } | { kind: 'error' }.
+ */
+export function createCharacterNotes() {
+  const notes = new Map();
+  const listeners = new Set();
+  const k = (did, choice) => `${did}|${choice}`;
+  return {
+    get(did, choice) { return notes.get(k(did, choice)) || null; },
+    set(did, choice, note) {
+      const was = notes.get(k(did, choice));
+      if (was && JSON.stringify(was) === JSON.stringify(note)) return;
+      notes.set(k(did, choice), note);
+      for (const fn of listeners) { try { fn(did, choice); } catch { /* fine */ } }
+    },
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+}
+
+/** The menu's line under "Character in tiles" (AS3): what the chosen option gives, from the latest note (or none yet). */
+export function choiceLine(choice, note) {
+  const kind = note && note.kind;
+  if (choice === 'off') return 'Tiles that ask hear that no one is signed in.';
+  if (choice === 'atmochi') {
+    if (kind === 'found') return note.name ? `Playing as ${note.name}.` : 'Playing as your Atmochi pet.';
+    if (kind === 'none') return 'No Atmochi pet on this account yet. Hatch one at atmochi.pet.';
+    if (kind === 'error') return 'Your Atmochi pet couldn\u2019t be read just now.';
+    return 'Checking for your Atmochi pet\u2026';
+  }
+  if (kind === 'none') return 'No rpg.actor character on this account yet. Make one at rpg.actor.';
+  if (kind === 'error') return 'Your rpg.actor character couldn\u2019t be read just now.';
+  return 'Playing as your rpg.actor character.';
 }
 
 /** How many characters one tile may be sent per load (SG7). */

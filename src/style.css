@@ -1314,6 +1314,12 @@ a { color: var(--glaze-light); }
 .acct-autoplay { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 10px 0 0; border-top: 1px solid var(--edge); }
 .acct-autoplay-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .acct-autoplay + .acct-install, .acct-autoplay + .acct-about { margin-top: 8px; padding-top: 8px; border-top: 0; }
+/* Character in tiles (claude/raku-atmochi-sprites-plan.md, AS1, AS3): the Look row's joined choice (rpg.actor · Atmochi ·
+   Off), then a line saying what the chosen one gives, then the small line. The choice goes under its label when the
+   menu is too narrow for both. */
+.acct-character { display: grid; gap: 4px; width: 100%; margin-top: 12px; padding: 10px 0 0; border-top: 1px solid var(--edge); }
+.acct-character .acct-look { flex-wrap: wrap; row-gap: 6px; }
+.acct-character-line { font-size: 13px; color: var(--text); margin-top: 2px; }
 /* The Look row and the Light style row, above Autoplay (claude/raku-light-mode-plan.md, LM7, LM14): a joined three-part
    choice, the current part filled turquoise like the switch's "on"; six round swatches in each style's own colours
    (--sw-strip, --sw-dot, set from config.js), the chosen one ringed. */

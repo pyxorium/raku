@@ -595,13 +595,19 @@ export const RENDER = Object.freeze({ openMaxChars: 600, gapMs: 1000, handleMs: 
 // lists every file) and its /catalog.json (about 4 MB) are read again only when rpg.actor's account has changed since
 // the last look (getLatestCommit, about 100 bytes), at most every checkGapMs (SG6); kept in memory only. recordBytes,
 // catalogBytes, spriteBytes: the most Raku reads of each. answersMax: sprites Raku sends one tile per load (SG7).
-// switchKey: localStorage, the accounts whose "Show my character in games" is off (SG4; on unless listed).
+// Atmochi pets (claude/raku-atmochi-sprites-plan.md, AS1 to AS9): pet, the account's own Atmochi record (collection,
+// rkey); its sheet is trimmed of the empty band above the pet and drawn scale times bigger before a game gets it;
+// missing: the status a game gets when the chosen pet isn't there (AS4: the owner decides later; 'no-sprite' or
+// 'error'). choiceKey: localStorage, each account's "Character in tiles" (rpg.actor, Atmochi or Off; AS5). switchKey:
+// the old list of accounts whose "Show my character in games" was off (SG4), read once and moved into choiceKey as Off.
 export const SPRITE_GAMES = Object.freeze({
   compendium: Object.freeze({ did: 'did:plc:kwgllf365cwmxbnxitx4pjdj', rkey: '3n2gvvgkkok2i', catalogPath: '/catalog.json' }),
   spriteCollection: 'actor.rpg.sprite', spriteRkey: 'self',
+  pet: Object.freeze({ collection: 'dev.arigonzalez.atmochi.pet', rkey: 'self', scale: 2, missing: 'no-sprite' }),
   checkGapMs: 15 * 1000, lookupMs: 10000, catalogMs: 60000,
   recordBytes: 2 * 1024 * 1024, catalogBytes: 16 * 1024 * 1024, spriteBytes: 2 * 1024 * 1024,
   maxSide: 4096, answersMax: 6,
+  choiceKey: 'raku-character-choice',
   switchKey: 'raku-character-off',
 });
 // Game saves (claude/cosmic-junkyard-v2-plan.md, CJ2-5 to CJ2-11): a game tile may ask Raku to save a record of its own

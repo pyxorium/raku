@@ -67,8 +67,9 @@ import { createPrefetcher } from './prefetch.js';
 import { readSaveMessage, gamesForTile, runningTile, runningSource, canSaveMessage, statusMessage as saveStatusMessage, resultMessage, decideWrite, decideOpen, createSaveBudget, savedBefore } from './game-saves.js';
 import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
-import { GAME_SAVE_LIMITS } from './config.js';
-import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterSwitch, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
+import { GAME_SAVE_LIMITS, SPRITE_GAMES } from './config.js';
+import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterChoice, createCharacterNotes, peekPet, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
+import { petPicture } from './pet-sheet.js';
 
 export function mountRaku(root, { mothership, resolver, moderation, files, shelf, auth, storage = null, session = null, returned = null, keepForReturn = () => {}, loc = globalThis.location, hist = globalThis.history, tableDeps = {}, install = null,
   // Tile files (claude/tile-files-plan.md): each picked or dropped .tile is read in a worker of its own, off this page.
@@ -179,11 +180,22 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // The look (claude/raku-light-mode-plan.md): Match device / Light / Dark and the light style, in the account menu;
   // public/look.js put the saved choice on the page before the first paint, this keeps it (and follows the device).
   const look = createLookSetting({ storage, doc: root.ownerDocument });
-  // Sprite games (claude/raku-sprite-games-plan.md): "Show my character in games", per account (SG4), in the account menu;
-  // the characters themselves, from rpg.actor's Compendium or the account's own record (SG1).
-  const character = createCharacterSwitch({ storage });
-  const characters = createCharacters({ resolver });
-  const menu = createAccountMenu({ auth, moderation, keepForReturn: keep, say: (t) => say(t), onAbout: () => goAbout(), install, autoplay, look, character });
+  // Sprite games (claude/raku-sprite-games-plan.md): each account's "Character in tiles" (rpg.actor, Atmochi or Off;
+  // claude/raku-atmochi-sprites-plan.md, AS1 to AS5), in the account menu; the characters themselves, from rpg.actor's
+  // Compendium or the account's own record (SG1), or the account's Atmochi pet, its sheet made ready here (pet-sheet.js).
+  // notes: what was last found for each account's choice, for the menu's line (AS3).
+  const character = createCharacterChoice({ storage });
+  const characterNotes = createCharacterNotes();
+  const characters = createCharacters({ resolver, petPicture });
+  // The menu asks when it has no note for the chosen pet yet: the pet's record alone (its name, or none).
+  const noteFor = (did, choice) => {
+    if (choice !== 'atmochi' || characterNotes.get(did, choice)) return;
+    characterNotes.set(did, choice, { kind: 'checking' });
+    peekPet({ resolver, did }).then((p) => characterNotes.set(did, choice, p ? { kind: 'found', name: p.name } : { kind: 'none' }),
+      () => characterNotes.set(did, choice, { kind: 'error' }));
+  };
+  const menu = createAccountMenu({ auth, moderation, keepForReturn: keep, say: (t) => say(t), onAbout: () => goAbout(), install, autoplay, look,
+    character, characterNotes, noteFor });
   let pendingReturn = returned && returned.pending ? returned.pending : null;
   const stage = h('main', { class: 'stage' });
   const sheetList = h('ul', { class: 'sheet-list' });
@@ -1640,9 +1652,11 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
 
   // ---------- sprite games (claude/raku-sprite-games-plan.md, SG1 to SG8) ----------
   // A tile that says { kind: "hello", v: 1 } on the data channel (Cosmic Junkyard's messages) gets the current account's
-  // rpg.actor character, with its handle (SG7, SG8), when "Show my character in games" is on for it (SG4); otherwise
-  // "ready", which shows the game's own button. That button opens the account menu with a line saying why (SG2, SG3).
-  // Signing in, switching accounts or turning the switch on hands every open game that said hello the character again.
+  // character, with its handle (SG7, SG8): its rpg.actor character or its Atmochi pet, as its "Character in tiles" says
+  // (claude/raku-atmochi-sprites-plan.md, AS1); with Off, "ready", which shows the game's own button (as when signed
+  // out). That button opens the account menu with a line saying why (SG2, SG3, AS6). Signing in, switching accounts or
+  // choosing another character hands every open game that said hello the character again (AS: the choice is part of
+  // what a game was last given, so rpg.actor → Atmochi on one account is sent again).
   // Like a tile's way messages, these are answered, not logged on the Messages panel (its pill would sit on the game's
   // own button). Nothing a game sends can write anywhere.
   // The Game Host Kit (claude/raku-kit-round-notes.md, RK1 to RK9): every hello is answered first with what Raku offers
@@ -1710,19 +1724,31 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const g = pane.spriteGame;
     if (!g || g.attempt !== pane.attempt || !pane.frame || g.blind) return;
     const a = auth.current();
-    const on = !!a && character.isOn(a.did);
-    const key = answerHello(a, on) === 'feed' ? a.did : 'ready';
+    const choice = a ? character.get(a.did) : 'off';
+    const on = !!a && choice !== 'off';
+    const key = answerHello(a, on) === 'feed' ? `${a.did}|${choice}` : 'ready';
     if (!force && g.last === key) return;
     g.last = key;
     if (key === 'ready') { sendGameStatus(pane, 'ready'); return; }
     if (!g.budget.take()) return;                     // (as many characters as Raku hands one load)
     const mine = pane.attempt, did = a.did, handle = a.handle;
-    const still = () => mine === pane.attempt && pane.spriteGame === g && g.last === did;
+    const still = () => mine === pane.attempt && pane.spriteGame === g && g.last === key;
     sendGameStatus(pane, 'loading');
     let c = null;
-    try { c = await characters.forAccount(did); } catch { if (still()) sendGameStatus(pane, 'error'); return; }
+    try { c = await characters.forAccount(did, choice); } catch {
+      characterNotes.set(did, choice, { kind: 'error' });
+      if (still()) sendGameStatus(pane, 'error');
+      return;
+    }
+    // AS4: a chosen character that isn't there is the game's status, never the other character.
+    if (!c) {
+      characterNotes.set(did, choice, { kind: 'none' });
+      if (still()) sendGameStatus(pane, choice === 'atmochi' ? SPRITE_GAMES.pet.missing : 'no-sprite');
+      return;
+    }
+    characterNotes.set(did, choice, { kind: 'found', name: c.name ?? null });
     if (!still()) return;
-    if (!c) { sendGameStatus(pane, 'no-sprite'); return; }
+    // (a pet carries no from and no entry: AS9; spriteMessage leaves out what's null)
     sendGame(pane, spriteMessage({ image: new Blob([c.bytes], { type: 'image/png' }), ...c.sizes, handle, did, from: c.from, entry: c.entry }));
   }
   // A game's open-profile (RK4): only from a game that has said hello in this load, at most one every profileGapMs; the

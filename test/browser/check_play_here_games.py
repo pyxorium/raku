@@ -242,8 +242,8 @@ try:
         check('PG1: its hello gets can-save with its collection (the game at its own address)', {'kind': 'can-save', 'collections': [RUN]} in got, str(got))
         check('...and the character again (sprite), no Messages pill anywhere', any(m.get('kind') == 'sprite' for m in got if isinstance(m, dict)) and not A.is_visible('.panel-pill'))
         game(A).click('#spriteBtn')
-        check('its sprite button: Raku\'s account menu, "Choose the account whose rpg.actor character plays." (SG3)',
-              wait_for(lambda: A.is_visible('.account-menu .acct-reason') and A.inner_text('.account-menu .acct-reason') == 'Choose the account whose rpg.actor character plays.', 5))
+        check('its sprite button: Raku\'s account menu, "Choose the account and the character that play." (SG3)',
+              wait_for(lambda: A.is_visible('.account-menu .acct-reason') and A.inner_text('.account-menu .acct-reason') == 'Choose the account and the character that play.', 5))
         A.keyboard.press('Escape'); wait_for(lambda: not A.is_visible('.account-menu'), 3)
         if A.is_visible('.account-menu'): A.click('.account-btn')
 
@@ -283,7 +283,7 @@ try:
         check('signed out: the game runs in its post', wait_for(lambda: is_cj(C), 25))
         check('...its sprite button shows (Raku answered the hello)', wait_for(lambda: game(C).evaluate('() => getComputedStyle(document.getElementById("spriteBtn")).display !== "none"'), 10))
         game(C).click('#spriteBtn')
-        check('...and opens the menu to sign in (SG2)', wait_for(lambda: C.is_visible('.account-menu .acct-reason') and C.inner_text('.account-menu .acct-reason') == 'Sign in to play as your rpg.actor character.', 5))
+        check('...and opens the menu to sign in (SG2)', wait_for(lambda: C.is_visible('.account-menu .acct-reason') and C.inner_text('.account-menu .acct-reason') == 'Sign in to play as your character.', 5))
         check('no errors on the page (signed out)', not errsC, str(errsC))
 
         # ======== real runs: A small, B expanded ========

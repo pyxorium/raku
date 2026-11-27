@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   readSpriteGameMessage, statusMessage, spriteMessage, pngSize, spriteSizes, catalogEntry, isCatalog,
-  createCompendium, ownSprite, createCharacters, createCharacterSwitch, createAnswerBudget, answerHello, answerRequest,
+  createCompendium, ownSprite, createCharacters, createCharacterChoice, createCharacterNotes, choiceLine, CHARACTER_SOURCES, CHOICES,
+  ownPet, peekPet, petCrop, createAnswerBudget, answerHello, answerRequest,
   hostMessage, playerMessage, playerKey, isDid, OFFERS, KIT_VERSION,
 } from '../src/sprite-games.js';
 import { UP, DOWN } from '../src/renderers.js';
@@ -206,24 +207,202 @@ test('a picture that doesn’t match its record is refused', async () => {
   await assert.rejects(createCharacters({ resolver: w.resolver, fetchImpl }).forAccount(PLAYER), /didn't match/);
 });
 
-test('"Show my character in games": on unless turned off, per account, kept in the browser (SG4)', () => {
-  const store = new Map();
-  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
-  const sw = createCharacterSwitch({ storage });
+// ---------- Atmochi pets and "Character in tiles" (claude/raku-atmochi-sprites-plan.md, AS1 to AS9) ----------
+
+const memoryStorage = (start = {}) => {
+  const store = new Map(Object.entries(start));
+  return { store, getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+};
+
+test('"Character in tiles": rpg.actor unless chosen otherwise, per account, kept in the browser (AS1, AS2, AS5)', () => {
+  assert.deepEqual(CHARACTER_SOURCES.map((c) => [c.id, c.label]), [['rpgactor', 'rpg.actor'], ['atmochi', 'Atmochi']]);
+  assert.deepEqual(CHOICES, ['rpgactor', 'atmochi', 'off']);
+  const storage = memoryStorage();
+  const ch = createCharacterChoice({ storage });
   const heard = [];
-  sw.onChange((did, on) => heard.push([did, on]));
-  assert.equal(sw.isOn(PLAYER), true);
-  sw.set(PLAYER, false);
-  assert.equal(sw.isOn(PLAYER), false);
-  assert.equal(sw.isOn(OTHER), true);
-  assert.equal(createCharacterSwitch({ storage }).isOn(PLAYER), false);    // kept
-  sw.set(PLAYER, true);
-  assert.equal(sw.isOn(PLAYER), true);
-  assert.deepEqual(heard, [[PLAYER, false], [PLAYER, true]]);
-  assert.equal(sw.isOn(null), false);
-  const broken = createCharacterSwitch({ storage: { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } } });
-  assert.equal(broken.isOn(PLAYER), true);
-  broken.set(PLAYER, false);                                                // no throw
+  ch.onChange((did, c) => heard.push([did, c]));
+  assert.equal(ch.get(PLAYER), 'rpgactor');
+  assert.equal(ch.isOn(PLAYER), true);
+  ch.set(PLAYER, 'atmochi');
+  assert.equal(ch.get(PLAYER), 'atmochi');
+  assert.equal(ch.isOn(PLAYER), true, 'a pet still says who is playing (HK5)');
+  assert.equal(ch.get(OTHER), 'rpgactor');
+  assert.equal(createCharacterChoice({ storage }).get(PLAYER), 'atmochi');        // kept
+  ch.set(PLAYER, 'off');
+  assert.equal(ch.isOn(PLAYER), false);
+  ch.set(PLAYER, 'off');                                                          // the same again: nothing heard
+  ch.set(PLAYER, 'rpgactor');
+  assert.deepEqual(JSON.parse(storage.getItem(SPRITE_GAMES.choiceKey)), {}, 'rpg.actor, the default, isn’t stored');
+  ch.set(PLAYER, 'both');                                                         // not a choice
+  ch.set(null, 'atmochi');
+  assert.deepEqual(heard, [[PLAYER, 'atmochi'], [PLAYER, 'off'], [PLAYER, 'rpgactor']]);
+  assert.equal(ch.get(null), 'off');
+  assert.equal(ch.isOn(null), false);
+});
+
+test('the old switch’s list moves in once, as Off, and goes (AS5); a broken stored value counts as nothing chosen', () => {
+  const storage = memoryStorage({ [SPRITE_GAMES.switchKey]: JSON.stringify([PLAYER]) });
+  const ch = createCharacterChoice({ storage });
+  assert.equal(ch.get(PLAYER), 'off');
+  assert.equal(ch.get(OTHER), 'rpgactor');
+  assert.equal(storage.getItem(SPRITE_GAMES.switchKey), null, 'the old key is removed');
+  assert.deepEqual(JSON.parse(storage.getItem(SPRITE_GAMES.choiceKey)), { [PLAYER]: 'off' });
+  // a choice already made isn't overwritten by an old list found later
+  storage.setItem(SPRITE_GAMES.switchKey, JSON.stringify([OTHER, PLAYER]));
+  storage.setItem(SPRITE_GAMES.choiceKey, JSON.stringify({ [PLAYER]: 'atmochi' }));
+  const again = createCharacterChoice({ storage });
+  assert.equal(again.get(PLAYER), 'atmochi');
+  assert.equal(again.get(OTHER), 'off');
+  for (const bad of ['not json', '[1,2]', '"x"', JSON.stringify({ [PLAYER]: 'both', [OTHER]: 7 })]) {
+    const st = memoryStorage({ [SPRITE_GAMES.choiceKey]: bad });
+    assert.equal(createCharacterChoice({ storage: st }).get(PLAYER), 'rpgactor', bad);
+    assert.equal(createCharacterChoice({ storage: st }).get(OTHER), 'rpgactor', bad);
+  }
+  // a browser that keeps nothing: the choice lasts this visit
+  const broken = createCharacterChoice({ storage: { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } } });
+  assert.equal(broken.get(PLAYER), 'rpgactor');
+  broken.set(PLAYER, 'atmochi');
+  assert.equal(broken.get(PLAYER), 'atmochi');
+});
+
+test('the menu’s line says what the chosen character gives (AS3); notes are kept by account and choice', () => {
+  assert.equal(choiceLine('rpgactor', null), 'Playing as your rpg.actor character.');
+  assert.equal(choiceLine('rpgactor', { kind: 'none' }), 'No rpg.actor character on this account yet. Make one at rpg.actor.');
+  assert.equal(choiceLine('rpgactor', { kind: 'error' }), 'Your rpg.actor character couldn’t be read just now.');
+  assert.equal(choiceLine('atmochi', null), 'Checking for your Atmochi pet…');
+  assert.equal(choiceLine('atmochi', { kind: 'checking' }), 'Checking for your Atmochi pet…');
+  assert.equal(choiceLine('atmochi', { kind: 'found', name: 'popcorn tea' }), 'Playing as popcorn tea.');
+  assert.equal(choiceLine('atmochi', { kind: 'found', name: null }), 'Playing as your Atmochi pet.');
+  assert.equal(choiceLine('atmochi', { kind: 'none' }), 'No Atmochi pet on this account yet. Hatch one at atmochi.pet.');
+  assert.equal(choiceLine('atmochi', { kind: 'error' }), 'Your Atmochi pet couldn’t be read just now.');
+  assert.equal(choiceLine('off', { kind: 'found' }), 'Tiles that ask hear that no one is signed in.');
+  const notes = createCharacterNotes();
+  const heard = [];
+  notes.onChange((did, c) => heard.push(`${did}|${c}`));
+  assert.equal(notes.get(PLAYER, 'atmochi'), null);
+  notes.set(PLAYER, 'atmochi', { kind: 'found', name: 'popcorn tea' });
+  notes.set(PLAYER, 'atmochi', { kind: 'found', name: 'popcorn tea' });          // the same: not heard again
+  notes.set(PLAYER, 'rpgactor', { kind: 'none' });
+  assert.deepEqual(notes.get(PLAYER, 'atmochi'), { kind: 'found', name: 'popcorn tea' });
+  assert.equal(notes.get(OTHER, 'atmochi'), null);
+  assert.deepEqual(heard, [`${PLAYER}|atmochi`, `${PLAYER}|rpgactor`]);
+});
+
+/** An Atmochi frame's opaque rows: alpha for a 3 × 4 sheet of 24 px frames, pixels x 5 to 18 in each frame, rows by column. */
+function petAlpha({ rowsByColumn, width = 72, height = 96, frame = 24 }) {
+  const a = new Uint8Array(width * height);
+  for (let r = 0; r < 4; r += 1) for (let c = 0; c < 3; c += 1) {
+    const [y0, y1] = rowsByColumn[c];
+    for (let y = y0; y <= y1; y += 1) for (let x = 5; x <= 18; x += 1) a[(r * frame + y) * width + c * frame + x] = 255;
+  }
+  return a;
+}
+const SHEET = { width: 72, height: 96, columns: 3, rows: 4, frameWidth: 24, frameHeight: 24 };
+
+test('the trim: the empty band above the pet goes from every frame, the bottom stays (the two sheets seen, Nov 27)', () => {
+  // the blob (popcorn tea): y 10 to 21, the bounce frame y 11 to 22
+  assert.deepEqual(petCrop(petAlpha({ rowsByColumn: [[10, 21], [11, 22], [10, 21]] }), SHEET), { top: 10, frameHeight: 14 });
+  // the bytebot with a gamer cap (Proto): y 5 to 20, the bounce frame y 7 to 22
+  assert.deepEqual(petCrop(petAlpha({ rowsByColumn: [[5, 20], [7, 22], [5, 20]] }), SHEET), { top: 5, frameHeight: 19 });
+  // one taller frame anywhere sets the crop for all (one crop per sheet)
+  const a = petAlpha({ rowsByColumn: [[10, 21], [11, 22], [10, 21]] });
+  a[(3 * 24 + 3) * 72 + 2 * 24 + 9] = 255;                                  // the back row, last frame, y 3
+  assert.deepEqual(petCrop(a, SHEET), { top: 3, frameHeight: 21 });
+  // no band: nothing cut
+  assert.deepEqual(petCrop(petAlpha({ rowsByColumn: [[0, 23], [0, 23], [0, 23]] }), SHEET), { top: 0, frameHeight: 24 });
+  // nothing on the sheet: no pet
+  assert.equal(petCrop(new Uint8Array(72 * 96), SHEET), null);
+  // sizes that don't fit together: nothing
+  assert.equal(petCrop(new Uint8Array(10), SHEET), null);
+  assert.equal(petCrop(petAlpha({ rowsByColumn: [[10, 21], [11, 22], [10, 21]] }), { ...SHEET, frameHeight: 25 }), null);
+  assert.equal(petCrop(petAlpha({ rowsByColumn: [[10, 21], [11, 22], [10, 21]] }), { ...SHEET, columns: 0 }), null);
+  assert.equal(petCrop(null, SHEET), null);
+});
+
+/** A player's server with an Atmochi record (or none), counting what's asked. */
+async function petWorld({ record = 'pet', sheetBytes = png(72, 96, 5), name = 'popcorn tea' } = {}) {
+  const cid = await rawCid(sheetBytes);
+  const state = { asked: [], cid };
+  const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
+  const value = () => {
+    const sheet = { look: 'blob|ink', rows: 4, width: 72, height: 96, frames: 12, columns: 3, frameWidth: 24, frameHeight: 24, animationSpeed: 200,
+      updatedAt: '2026-11-27T14:50:35.757Z', spriteSheet: blob(cid, sheetBytes.length) };
+    if (record === 'no-sheet') return { $type: SPRITE_GAMES.pet.collection, name, form: 'blob' };
+    if (record === 'rpg-shape') return { $type: SPRITE_GAMES.pet.collection, name, spriteSheet: blob(cid) };   // not a pet's nesting
+    return { $type: SPRITE_GAMES.pet.collection, name, form: 'blob', color: 'ink', spriteSheet: sheet };
+  };
+  state.fetchImpl = async (url) => {
+    const u = new URL(url);
+    state.asked.push(`${u.pathname.split('/').pop()}${u.searchParams.get('collection') ? `:${u.searchParams.get('collection')}` : ''}`);
+    if (u.origin === PLAYER_PDS && u.pathname.endsWith('repo.getRecord')) {
+      if (u.searchParams.get('collection') !== SPRITE_GAMES.pet.collection || u.searchParams.get('rkey') !== 'self') return json({ error: 'RecordNotFound' }, 400);
+      if (record === 'none') return json({ error: 'RecordNotFound', message: 'Could not locate record' }, 400);
+      return json({ uri: `at://${PLAYER}/${SPRITE_GAMES.pet.collection}/self`, cid: 'bafypet', value: value() });
+    }
+    if (u.origin === PLAYER_PDS && u.pathname.endsWith('getBlob')) return new Response(state.badBlob ? png(72, 96, 6) : sheetBytes);
+    return new Response('nope', { status: 404 });
+  };
+  state.resolver = { async account(did) { return { did, pds: PLAYER_PDS }; } };
+  return state;
+}
+
+test('an account’s Atmochi pet: its record’s sheet (one level deeper), checked against its CID; none, no sheet: none', async () => {
+  const w = await petWorld();
+  const p = await ownPet({ resolver: w.resolver, did: PLAYER, fetchImpl: w.fetchImpl });
+  assert.deepEqual(p.layout, { columns: 3, rows: 4, frameWidth: 24, frameHeight: 24 });
+  assert.equal(p.name, 'popcorn tea');
+  assert.deepEqual(pngSize(p.bytes), { width: 72, height: 96 });
+  assert.deepEqual(w.asked, [`com.atproto.repo.getRecord:${SPRITE_GAMES.pet.collection}`, 'com.atproto.sync.getBlob']);
+  for (const record of ['none', 'no-sheet', 'rpg-shape']) {
+    const x = await petWorld({ record });
+    assert.equal(await ownPet({ resolver: x.resolver, did: PLAYER, fetchImpl: x.fetchImpl }), null, record);
+    assert.equal(await peekPet({ resolver: x.resolver, did: PLAYER, fetchImpl: x.fetchImpl }), null, record);
+  }
+  const bad = await petWorld();
+  bad.badBlob = true;
+  await assert.rejects(ownPet({ resolver: bad.resolver, did: PLAYER, fetchImpl: bad.fetchImpl }), /didn't match/);
+  // peek: the record alone, for the menu's line
+  const pk = await petWorld();
+  assert.deepEqual(await peekPet({ resolver: pk.resolver, did: PLAYER, fetchImpl: pk.fetchImpl }), { name: 'popcorn tea' });
+  assert.deepEqual(pk.asked, [`com.atproto.repo.getRecord:${SPRITE_GAMES.pet.collection}`]);
+  const unnamed = await petWorld({ name: '  ' });
+  assert.deepEqual(await peekPet({ resolver: unnamed.resolver, did: PLAYER, fetchImpl: unnamed.fetchImpl }), { name: null });
+});
+
+test('the character for "Atmochi": the pet’s sheet made ready (trimmed, doubled), with no from and no entry (AS9)', async () => {
+  const w = await petWorld();
+  const seen = [];
+  const ready = png(144, 112, 7);
+  const petPicture = async (bytes, layout) => { seen.push([pngSize(bytes), layout]); return { bytes: ready, layout: { columns: 3, rows: 4, frameWidth: 48, frameHeight: 28 } }; };
+  const chars = createCharacters({ resolver: w.resolver, fetchImpl: w.fetchImpl, petPicture });
+  const c = await chars.forAccount(PLAYER, 'atmochi');
+  assert.deepEqual(seen, [[{ width: 72, height: 96 }, { columns: 3, rows: 4, frameWidth: 24, frameHeight: 24 }]]);
+  assert.equal(c.bytes, ready);
+  assert.deepEqual(c.sizes, { frameWidth: 48, frameHeight: 28, sheetWidth: 144, sheetHeight: 112 });
+  assert.equal(c.from, null);
+  assert.equal(c.entry, null);
+  assert.equal(c.name, 'popcorn tea');
+  assert.ok(!w.asked.some((x) => x.includes('actor.rpg.sprite')), 'no rpg.actor lookup for a pet');
+  const m = spriteMessage({ image: 'data:image/png;base64,AA==', ...c.sizes, handle: 'player.test', did: PLAYER, from: c.from, entry: c.entry });
+  assert.deepEqual(Object.keys(m.payload).sort(), ['did', 'frameHeight', 'frameWidth', 'handle', 'image', 'kind', 'sheetHeight', 'sheetWidth', 'v']);
+  // no pet: none (AS4: never the rpg.actor character instead)
+  const none = await petWorld({ record: 'none' });
+  assert.equal(await createCharacters({ resolver: none.resolver, fetchImpl: none.fetchImpl, petPicture }).forAccount(PLAYER, 'atmochi'), null);
+  assert.ok(!none.asked.some((x) => x.includes('actor.rpg.sprite')));
+  // a sheet with nothing on it: none
+  assert.equal(await createCharacters({ resolver: w.resolver, fetchImpl: w.fetchImpl, petPicture: async () => null }).forAccount(PLAYER, 'atmochi'), null);
+  // a made-ready sheet that doesn't fit its layout is refused
+  await assert.rejects(createCharacters({ resolver: w.resolver, fetchImpl: w.fetchImpl, petPicture: async () => ({ bytes: ready, layout: { columns: 3, rows: 4, frameWidth: 48, frameHeight: 40 } }) }).forAccount(PLAYER, 'atmochi'), /isn't a sprite sheet/);
+  // the stored sheet itself must be a sheet; and without the browser's part, nothing is sent
+  const odd = await petWorld({ sheetBytes: png(70, 96, 3) });
+  await assert.rejects(createCharacters({ resolver: odd.resolver, fetchImpl: odd.fetchImpl, petPicture }).forAccount(PLAYER, 'atmochi'), /isn't a sprite sheet/);
+  await assert.rejects(createCharacters({ resolver: w.resolver, fetchImpl: w.fetchImpl }).forAccount(PLAYER, 'atmochi'), /can't get a pet's picture ready/);
+});
+
+test('the status for a missing pet is one setting (AS4: the owner decides later)', () => {
+  assert.ok(['no-sprite', 'error'].includes(SPRITE_GAMES.pet.missing));
+  assert.equal(SPRITE_GAMES.pet.collection, 'dev.arigonzalez.atmochi.pet');
+  assert.equal(SPRITE_GAMES.pet.scale, 2);
 });
 
 test('a few characters per tile load (SG7)', () => {

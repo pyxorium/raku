@@ -36,7 +36,8 @@ export const MESSAGES_LINE = 'A tile can only talk to Raku. If it sends anything
 /** Sprite games (claude/raku-sprite-games-plan.md, SG4, SG8): what a game that asks is handed. */
 // Game saves (claude/cosmic-junkyard-v2-plan.md, CJ2-10): what a game may ask Raku to write.
 export const SAVES_LINE = 'A game can ask Raku to save a record of its own kind to your account (Cosmic Junkyard: a run). Raku shows what it will save and asks first, unless you chose “Always” for that game; the game never gets your sign-in.';
-export const GAMES_LINE = 'A game you play learns which account is playing (its handle) and gets your rpg.actor character while you’re signed in, unless you turn off “Show my character in games” in the account menu: then it hears that no one is signed in.';
+// (claude/raku-atmochi-sprites-plan.md, AS8: general words, the menu's own name for the choice)
+export const GAMES_LINE = 'A tile you play learns which account is playing (its handle) and gets your character while you’re signed in, unless you choose Off under “Character in tiles” in the account menu: then it hears that no one is signed in.';
 
 /** Play here (Nov 2026): when a tile runs on Discover. */
 // "You don't need an account" (since WP11, Nov 2026: one sign-in, tile posts; the promise word for word).
@@ -78,7 +79,7 @@ export function drawAbout(ctx) {
         h('li', {}, 'A seat at a Daisy table you’ve joined, for a day.'),
         h('li', {}, h('b', {}, 'A room you’re in'), ', for that tab only, so a reload brings you back in (for the host, also the host key).'),
         h('li', {}, h('b', {}, 'The name you typed'), ' for rooms, for next time.'),
-        h('li', {}, 'Which of your accounts have “Show my character in games” turned off, and the games you chose “Always” for.'),
+        h('li', {}, 'The character each of your accounts plays as in tiles (or Off), and the games you chose “Always” for.'),
         h('li', {}, 'If you install Raku: its “Raku needs the internet” screen, for when there’s no connection.'))),
     sect('Who Raku talks to, and why',
       h('dl', { class: 'ab-who' }, ...TALKS_TO.flatMap(([who, what]) => [h('dt', {}, who), h('dd', {}, what)]))),

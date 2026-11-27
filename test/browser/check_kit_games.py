@@ -289,15 +289,15 @@ try:
         time.sleep(0.8)
         check('...two at once: one message (at most one a second)', shown and not page.is_visible('.link-msg'))
 
-        # who's playing follows the switch and the account, and is told only on a change
+        # who's playing follows "Character in tiles" (Off: no one) and the account, and is told only on a change
         game(page).evaluate('() => { window.__heard.length = 0; }')
         page.click('.account-btn')
-        page.click('.account-menu .acct-character .rk-switch')
-        check('"Show my character in games" off: the game hears no one is playing (HK5)', wait_for(lambda: demo(page, '#who') == 'Playing as a guest', 5), str(demo(page, '#who')))
+        page.click('.account-menu .acct-character .rk-seg-btn:text-is("Off")')
+        check('"Character in tiles" Off: the game hears no one is playing (HK5)', wait_for(lambda: demo(page, '#who') == 'Playing as a guest', 5), str(demo(page, '#who')))
         check('...told once', [m for m in heard(page, 'player')] == [{'kind': 'player', 'v': 1, 'did': None}], str(heard(page, 'player')))
         check('...the profile button goes', not demo(page, '#profileBtn', 'shown'))
-        page.click('.account-menu .acct-character .rk-switch')
-        check('on again: the account again', wait_for(lambda: demo(page, '#who') == f'Playing as @{T_H}', 5), str(demo(page, '#who')))
+        page.click('.account-menu .acct-character .rk-seg-btn:text-is("rpg.actor")')
+        check('rpg.actor again: the account again', wait_for(lambda: demo(page, '#who') == f'Playing as @{T_H}', 5), str(demo(page, '#who')))
         page.click(f'.account-menu .acct-row:has-text("@{P_H}")')
         check('switching account: the game hears the new player', wait_for(lambda: demo(page, '#who') == f'Playing as @{P_H}', 8), str(demo(page, '#who')))
         wait_for(lambda: any(m.get('did') == P for m in heard(page, 'sprite')), 8)

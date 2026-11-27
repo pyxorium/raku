@@ -5,21 +5,27 @@
 // Raku's sign-in promise (Q43), and Sign out; then the Autoplay switch (claude/raku-expand-plan.md, AU5), "Install
 // Raku" when the browser offers it (stage 9, S3); last, a link to the About page (going public, Q134). Above Autoplay,
 // the Look row and the Light style row (claude/raku-light-mode-plan.md, LM7, LM14, LM18). Sprite games
-// (claude/raku-sprite-games-plan.md, SG2 to SG4): the current account's "Show my character in games" switch, and
-// openFor(reason), the menu opened by a game's "Load my sprite" button with a line saying why.
+// (claude/raku-sprite-games-plan.md, SG2 to SG4): the current account's "Character in tiles" (rpg.actor, Atmochi or Off,
+// with a line saying what it gives: claude/raku-atmochi-sprites-plan.md, AS1, AS3, AS8; it was the "Show my character in
+// games" switch), and openFor(reason), the menu opened by a game's "Load my sprite" button with a line saying why.
 import { SIGNIN_PROMISE, LIGHT_STYLES, savesName } from './config.js';
+import { CHARACTER_SOURCES, choiceLine } from './sprite-games.js';
 import { h } from './cards.js';
 import { icon } from './icons.js';
 import { signInForm, avatarEl } from './signin-ui.js';
 
-// What the menu says first when a game's button opened it (SG2 to SG4).
+// What the menu says first when a game's button opened it (SG2 to SG4). In general words (AS8): no source names, so a
+// new kind of character changes only the choices.
 export const MENU_REASONS = Object.freeze({
-  signin: 'Sign in to play as your rpg.actor character.',
-  switch: 'Turn on \u201cShow my character in games\u201d to play as your rpg.actor character.',
-  accounts: 'Choose the account whose rpg.actor character plays.',
+  signin: 'Sign in to play as your character.',
+  switch: 'Choose a character under \u201cCharacter in tiles\u201d to play as.',
+  accounts: 'Choose the account and the character that play.',
 });
+/** The line under the choices (AS8: general words). */
+export const CHARACTER_SMALL = 'Tiles you play learn which account is playing (its handle) and get your character. Off: they hear that no one is signed in.';
 
-export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbout = null, install = null, autoplay = null, look = null, character = null }) {
+export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbout = null, install = null, autoplay = null, look = null, character = null,
+  characterNotes = null, noteFor = null }) {
   const button = h('button', { type: 'button', class: 'account-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => toggle() });
   const panel = h('div', { class: 'account-menu', hidden: true, role: 'dialog', 'aria-label': 'Your accounts' });
   const avatars = new Map();             // did → avatar address (Bluesky's picture server), once known
@@ -111,11 +117,21 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
       look.look === 'device' && !look.deviceLight ? h('span', { class: 'small acct-style-note' }, 'Used when your device is light.') : null);
     return h('div', { class: 'acct-looks' }, lookRow, styleRow);
   };
-  // SG4: the current account's "Show my character in games" (on unless turned off; per account).
-  const characterRow = (cur) => (character && cur ? h('div', { class: 'acct-autoplay acct-character' },
-    h('span', { class: 'acct-autoplay-words' }, h('span', {}, 'Show my character in games'),
-      h('span', { class: 'small' }, 'Games you play learn which account is playing (its handle) and get your rpg.actor character. Off: they hear that no one is signed in.')),
-    switchButton({ get on() { return character.isOn(cur.did); }, set: (on) => { reason = null; character.set(cur.did, on); } }, 'Show my character in games')) : null);
+  // AS1: the current account's "Character in tiles": rpg.actor · Atmochi · Off, the chosen one filled (the Look row's
+  // buttons); AS3: a line saying what it gives (a pet's name, or that there's none yet), asked for when not known yet.
+  const CHARACTER_CHOICES = [...CHARACTER_SOURCES.map((c) => [c.id, c.label]), ['off', 'Off']];
+  const characterRow = (cur) => {
+    if (!character || !cur) return null;
+    const chosen = character.get(cur.did);
+    if (noteFor && chosen !== 'off' && !characterNotes?.get(cur.did, chosen)) queueMicrotask(() => noteFor(cur.did, chosen));
+    return h('div', { class: 'acct-character' },
+      h('div', { class: 'acct-look' }, h('span', { class: 'acct-look-label', id: 'acct-character-label' }, 'Character in tiles'),
+        h('div', { class: 'rk-seg', role: 'group', 'aria-labelledby': 'acct-character-label' }, ...CHARACTER_CHOICES.map(([v, words]) =>
+          h('button', { type: 'button', class: 'rk-seg-btn', 'aria-pressed': chosen === v ? 'true' : 'false', 'data-focus-key': `character-${v}`,
+            onclick: () => { reason = null; character.set(cur.did, v); } }, words)))),
+      h('span', { class: 'acct-character-line', role: 'status' }, choiceLine(chosen, characterNotes ? characterNotes.get(cur.did, chosen) : null)),
+      h('span', { class: 'small' }, CHARACTER_SMALL));
+  };
   const reasonLine = () => (reason && MENU_REASONS[reason] ? h('p', { class: 'small acct-reason', role: 'status' }, h('b', {}, MENU_REASONS[reason])) : null);
   const aboutRow = () => (onAbout ? h('button', { type: 'button', class: 'acct-about', onclick: () => { toggle(false); onAbout(); } }, icon('info', 16), 'About Raku: privacy and safety') : null);
   function drawPanel() {
@@ -168,7 +184,7 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
     button.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (!open) reason = null;
     if (!open && was) { const fs = [...closers]; closers.clear(); for (const fn of fs) fn(); }
-    if (open) { adding = false; const f = drawPanel(); (f ? f.input : panel.querySelector(reason === 'switch' ? '.acct-character .rk-switch' : '.acct-row'))?.focus(); }
+    if (open) { adding = false; const f = drawPanel(); (f ? f.input : panel.querySelector(reason === 'switch' ? '.acct-character .rk-seg-btn[aria-pressed="true"]' : '.acct-row'))?.focus(); }
   }
   // SG2 to SG4: a game's "Load my sprite" button: the menu, with a line saying why ('signin' | 'switch' | 'accounts').
   function openFor(why) {
@@ -185,13 +201,16 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
   auth.onChange(() => draw());
   if (install) install.onChange(() => draw());
   if (autoplay) autoplay.onChange(() => draw());
-  if (character) character.onChange(() => draw());
-  // A new look draws the menu again; the button just pressed keeps the focus (keyboard, screen readers).
-  if (look) look.onChange(() => {
+  // A new look, or another character, draws the menu again; the button just pressed keeps the focus (keyboard, screen
+  // readers).
+  const drawKeepingFocus = () => {
     const was = panel.contains(document.activeElement) ? document.activeElement.getAttribute('data-focus-key') : null;
     draw();
     if (was) panel.querySelector(`[data-focus-key="${was}"]`)?.focus();
-  });
+  };
+  if (character) character.onChange(drawKeepingFocus);
+  if (characterNotes) characterNotes.onChange((did) => { if (auth.current()?.did === did) drawKeepingFocus(); });
+  if (look) look.onChange(drawKeepingFocus);
   draw();
   return { button, panel, toggle, draw, openFor, whenClosed };
 }

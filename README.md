@@ -893,10 +893,51 @@ signed-in account's rpg.actor character, with no handle to type. Proved with Cos
   to, the switch among what stays in the browser, and what a game is handed.
 - **Not here:** rooms, lounges, emotes, stats, rpg.actor's own message format. (Tiles playing in a tile post answer
   games too since Nov 19: "Games in tile posts" below.)
+- **Since Nov 27 2026 the switch is "Character in tiles"** (rpg.actor, Atmochi or Off): "Atmochi pets in sprite games"
+  below.
 - Files: `src/sprite-games.js` (no DOM: the messages, the Compendium, the account's own record, the checks, the switch),
   `src/app.js` (`fromSpriteGame`, `feedGame`), `src/account-menu.js` (the switch, `openFor`), `src/config.js`
   (`SPRITE_GAMES`, `SIGNIN_PROMISE`), `src/about-page.js`. Unit tests: `test/sprite-games.test.mjs`. Browser:
   `test/browser/check_sprite_games.py` (below).
+
+## Atmochi pets in sprite games (Nov 27 2026): rpg.actor, Atmochi or Off
+
+Decided in `claude/raku-atmochi-sprites-plan.md` (AS1 to AS9): each account chooses which character a game that asks
+gets: its rpg.actor character, as before, or its Atmochi pet (atmochi.pet's `dev.arigonzalez.atmochi.pet/self`, which
+now carries a sprite sheet). Proved with Cosmic Junkyard, unchanged.
+
+- **"Character in tiles"** (AS1, AS2) replaces "Show my character in games" in the account menu: rpg.actor · Atmochi ·
+  Off, the Look row's joined buttons, per account, rpg.actor unless chosen otherwise. **rpg.actor and Atmochi both say who
+  is playing** (the kit's `player`); only Off is anonymous, as the switch's off was (HK5). Kept in localStorage
+  (`raku-character-choice`: `{ did: "atmochi" | "off" }`, rpg.actor not stored); the old switch's list
+  (`raku-character-off`) moves in once as Off and is removed (AS5).
+- **A line under it** (AS3) says what the choice gives: "Playing as your rpg.actor character.", "Playing as popcorn
+  tea." (the pet's name, from its record), "No Atmochi pet on this account yet. Hatch one at atmochi.pet.", or that it
+  couldn't be read. The menu asks for a pet's record when it doesn't know yet (the record alone, no picture).
+- **The pet's sheet** (AS: "Sizing"): Atmochi's frames are 24 px with the pet in their lower part, and a game sizes a
+  character and its hitbox from the frame (Cosmic Junkyard: the frame × 1.75, a square hitbox 0.65 of its width, centred
+  on the frame). So Raku cuts the empty band above the pet from every frame (one crop per sheet, from the union of its
+  frames' opaque pixels; the full width and the bottom kept) and draws the sheet twice as big, pixel for pixel: the blob
+  (24 × 24 frames) becomes 48 × 28, the bytebot with a cap 48 × 38. The picture is checked against its record's CID
+  before that; the sheet sent is a new PNG. The blob sits at `value.spriteSheet.spriteSheet` (one level deeper than
+  `actor.rpg.sprite`'s).
+- **No `from` and no `entry` for a pet** (AS9): those are rpg.actor's in the Game Host Kit, so a game reading `entry`
+  can't mistake a pet for an rpg.actor character. The bar still says "Playing as @handle" (AS7: the handle is the
+  account's).
+- **No silent fallback** (AS4): a chosen pet that isn't there gives the game a status (`SPRITE_GAMES.pet.missing`, now
+  `no-sprite`; the owner decides later between it and `error`), never the rpg.actor character instead.
+- **Choosing another character sends it again** at once to every open game that said hello: what a game was last given
+  is now the account and its choice (before, the account alone, so rpg.actor → Atmochi on one account would have sent
+  nothing).
+- **General words** (AS8): the menu's lines and the About page say "your character" and "tiles"; source names appear only
+  where you choose. The sign-in promise is unchanged for now (it still says "bring your rpg.actor character into games";
+  to change later). No new permission: a pet is a public read of the account's own record.
+- Files: `src/sprite-games.js` (`ownPet`, `peekPet`, `petCrop`, `createCharacters`' `forAccount(did, source)`,
+  `createCharacterChoice`, `createCharacterNotes`, `choiceLine`, `CHARACTER_SOURCES`), `src/pet-sheet.js` (new),
+  `src/app.js` (`feedGame`, the menu's notes), `src/account-menu.js` (the row, `MENU_REASONS`), `src/style.css`
+  (`.acct-character`), `src/config.js` (`SPRITE_GAMES.pet`, `choiceKey`), `src/about-page.js`. Unit tests:
+  `test/sprite-games.test.mjs`. Browser: `test/browser/check_sprite_games.py` (55 checks), with `check_kit_games.py`
+  and `check_play_here_games.py` updated for the new words.
 
 ## Game saves (Nov 2026): saving a Cosmic Junkyard run to your account
 
@@ -1197,7 +1238,8 @@ and open http://127.0.0.1:5181/.
 | `src/link-message.js` | the link message: where a link goes, Open / Cancel |
 | `src/renderers.js` | renderer tiles: what a renderer is handed, what it may ask for (tp-data) |
 | `src/ways.js` | ways: reading a tile's `/ways.json`, signposts, places and doors; the way messages; test signposts |
-| `src/sprite-games.js` | sprite games and the Game Host Kit: a game's messages (host, player, the character with its entry, open-profile), the character from rpg.actor's Compendium or the account's own record, the switch |
+| `src/sprite-games.js` | sprite games and the Game Host Kit: a game's messages (host, player, the character with its entry, open-profile), the character from rpg.actor's Compendium or the account's own record, or the account's Atmochi pet (its record, the trim's arithmetic), "Character in tiles" and the menu's line |
+| `src/pet-sheet.js` | Atmochi pets (Nov 27 2026): the browser's part of getting a pet's sheet ready (the empty band above the pet cut, drawn twice as big, pixel for pixel) |
 | `src/game-saves.js`, `src/game-save-ui.js`, `src/games/` | game saves: which tile may save what, the tile running in a tab or a tile post, the record checked and filled in, Raku's prompt (in a tab, or over the window for a tile post); each game's record check (a copy from the game's repo) |
 | `src/engine-runner.js`, `src/engine-worker.js` | Prism (Nov 2026): a saved game checked by running the game's own engine: only an approved engine by CID, fetched and hashed, run in a worker with a time limit |
 | `src/about-page.js` | the About page: what Raku keeps, who it talks to, how tiles are kept in their box, installing Raku |
@@ -1247,6 +1289,12 @@ stand-in loader, `servers.mjs`, everything outside a Playwright route; the sign-
 hearts out of the grant): the row's place, counts (distinct, hidden accounts left out), giving and taking back, the
 record, quick taps, a failed save, Refresh, the Share menu leftward, switching accounts, a post's page, signed out,
 an older sign-in (approved again, or not), the light look, the phone.
+
+`check_sprite_games.py` (55 checks since Nov 27 2026: `<work> <tiles-loading-server> <cosmic-junkyard tile folder>`)
+runs the real Cosmic Junkyard through the loader replica with stand-ins for rpg.actor and an account server: signed out,
+signed in (the Compendium, an own record), "Character in tiles" (Off and back; Atmochi: a pet trimmed and doubled, its
+sizes, no from or entry, the size it's drawn; rpg.actor again on the same account; an account with no pet), a second
+game, the old switch's list moved in, the About page, and the menu dark, light and on a phone.
 
 `check_game_saves.py` (42 checks, Nov 2026: game saves) runs as `check_sprite_games.py` does (the real tile loader, the
 loader replica with the loading server's `hosts.js` and `public\`, `servers.mjs` and the bundle made by the check
