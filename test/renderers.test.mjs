@@ -188,6 +188,22 @@ test('which pictures (PC6): one a record already handed over in this load lists 
   assert.equal(RENDER.pictureMaxBytes, 1024 * 1024, 'at most 1 MB');
 });
 
+test('a long video\'s poster (Nov 28): its record lists 562 blobs, the muxl pieces first, as the account\'s server orders them', () => {
+  const OTIS = 'at://did:plc:rqbqpaaluty5v47jwciowpik/cafe.thunderbird.video.track/3n3falxkk4kp4';
+  const piece = (k, i) => ({ $type: 'blob', ref: { $link: `bafkrei${k}${String(i).padStart(4, 'a')}piece${'a'.repeat(40)}` }, mimeType: 'video/mp4', size: 400000 });
+  const POSTER = 'bafkreiotisposterstandinaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', CARD = 'bafkreiotiscardstandinaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const value = {   // shorter names first (DAG-CBOR order): muxl before poster and imageBlob
+    muxl: { index: piece('x', 0), header: piece('h', 0), tracks: ['v', 'z'].map((k) => ({ kind: k, init: piece(`i${k}`, 0), segments: Array.from({ length: 278 }, (_, i) => piece(k, i)) })) },
+    poster: blobRef(POSTER), imageBlob: blobRef(CARD),
+  };
+  const n = 2 + 2 * 279 + 2;
+  assert.equal(n, 562);
+  const seen = new Map([[OTIS, { did: 'did:plc:rqbqpaaluty5v47jwciowpik', value }]]);
+  assert.deepEqual(pictureSource({ cid: POSTER, from: OTIS }, seen), { did: 'did:plc:rqbqpaaluty5v47jwciowpik' }, 'the poster, after 558 pieces');
+  assert.deepEqual(pictureSource({ cid: CARD, from: OTIS }, seen), { did: 'did:plc:rqbqpaaluty5v47jwciowpik' });
+  assert.equal(pictureSource({ cid: 'bafkreinotlistedanywhereaaaaaaaaaaaaa', from: OTIS }, seen), null);
+});
+
 // ---------- songs (claude/mixtape-3c-track-renderer-notes.md, R3c-4) ----------
 
 const SONG_URI = 'at://did:plc:rqbqpaaluty5v47jwciowpik/cafe.thunderbird.audio.track/3n2caaaaaaaag';

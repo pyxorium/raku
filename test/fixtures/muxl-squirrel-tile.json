@@ -1,0 +1,281 @@
+{
+ "note": "The squirrel's tile record's file list (C:\\thunderbird-cafe\\muxl-tile, published.json's version bafyreibjy733pkihurzcrbs6owdxcl5xy7wgfvz2u7g3ekvheq34xj6c2q; headers as publish-tile.mjs writes them; sizes left out). For test/known-players.test.mjs.",
+ "uri": "at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3aakxwtwswp",
+ "cid": "bafyreibjy733pkihurzcrbs6owdxcl5xy7wgfvz2u7g3ekvheq34xj6c2q",
+ "tile": {
+  "name": "Squirrel in Wash Park: a MUXL video tile",
+  "resources": {
+   "/": {
+    "src": {
+     "ref": {
+      "$link": "bafkreido2dilv6nvsz6y5xd5ggrxwkx2rkhpwr65qfg26qiwlncq4t24be"
+     },
+     "$type": "blob",
+     "mimeType": "text/html"
+    },
+    "content-type": "text/html",
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; form-action 'none'; object-src 'none'; base-uri 'none'"
+   },
+   "/cid.js": {
+    "src": {
+     "ref": {
+      "$link": "bafkreibxtau3xpyarqxlolbkjjmfwohakmcyzykn2tcsyexegrlga363ri"
+     },
+     "$type": "blob",
+     "mimeType": "text/javascript"
+    },
+    "content-type": "text/javascript"
+   },
+   "/icon.jpg": {
+    "src": {
+     "ref": {
+      "$link": "bafkreids5mlahcoasfvsti3sgcznknnjf734iskbpdcmmraaxxy672sugm"
+     },
+     "$type": "blob",
+     "mimeType": "image/jpeg"
+    },
+    "content-type": "image/jpeg"
+   },
+   "/media/audio/init.mp4": {
+    "src": {
+     "ref": {
+      "$link": "bafkreifmzjwwt43q44ywaxfjie2neggatktrtqf2jryyaitwepluaeiwda"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "audio/mp4"
+   },
+   "/media/audio/segment_0000.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreib3wo7rjcdll2ekfqenndbmirrqjwj37og4j2zvsncwdof5hdv4p4"
+     },
+     "$type": "blob",
+     "mimeType": "audio/mp4"
+    },
+    "content-type": "audio/mp4"
+   },
+   "/media/audio/segment_0001.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreiceo7zgv7c2om5r5lmk3i54qovfwjdnbunnwwifkin3kcurvisupq"
+     },
+     "$type": "blob",
+     "mimeType": "audio/mp4"
+    },
+    "content-type": "audio/mp4"
+   },
+   "/media/audio/segment_0002.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreicd7vktgzwb7agihnpsu4nimexdxsf5rr4up2mfupp7nj7i24jmlq"
+     },
+     "$type": "blob",
+     "mimeType": "audio/mp4"
+    },
+    "content-type": "audio/mp4"
+   },
+   "/media/audio/segment_0003.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreig5y5azibp674ywkpmjddfkyald7ovtccdbezhass5jq75hyigxzq"
+     },
+     "$type": "blob",
+     "mimeType": "audio/mp4"
+    },
+    "content-type": "audio/mp4"
+   },
+   "/media/audio/segment_0004.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreiagnwhonyi6nfnyifts3kjvkptp5x6vstalpqby76azc7vtk332fy"
+     },
+     "$type": "blob",
+     "mimeType": "audio/mp4"
+    },
+    "content-type": "audio/mp4"
+   },
+   "/media/audio/segment_0005.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreicdq7lt24c7tc2pjlpatebcz4pmiwooktomavqtr223gghx6b3t7u"
+     },
+     "$type": "blob",
+     "mimeType": "audio/mp4"
+    },
+    "content-type": "audio/mp4"
+   },
+   "/media/audio/segment_0006.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreiawgib6ckamtxbvfk3mumtrvwpw5clwe5zwvyyayrcce7uv3eotze"
+     },
+     "$type": "blob",
+     "mimeType": "audio/mp4"
+    },
+    "content-type": "audio/mp4"
+   },
+   "/media/audio/segment_0007.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreiaigw2au6z7v24q6cs7gdlstuo7a77pqhyok5hc3fwhl76zyhh4eq"
+     },
+     "$type": "blob",
+     "mimeType": "audio/mp4"
+    },
+    "content-type": "audio/mp4"
+   },
+   "/media/header.mp4": {
+    "src": {
+     "ref": {
+      "$link": "bafkreih54z6z2zmjc53s3vbrrfgiq3ahsiegcrtm6vie3aandg7cdykrzi"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "video/mp4"
+   },
+   "/media/index.json": {
+    "src": {
+     "ref": {
+      "$link": "bafkreia3s5ie2drf2teixkt7mpjo5oan4moesoa2d4u463dzi623sduzqi"
+     },
+     "$type": "blob",
+     "mimeType": "application/json"
+    },
+    "content-type": "application/json"
+   },
+   "/media/video/init.mp4": {
+    "src": {
+     "ref": {
+      "$link": "bafkreiapheaf3od3erejcntqb62vdx4qn4y2wk4kujjydw2zkzyw72vnla"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "video/mp4"
+   },
+   "/media/video/segment_0000.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreigeixkcxot6zephymgypjx3ie265k7a4juo2grpas2kjyx7ijxwey"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "video/mp4"
+   },
+   "/media/video/segment_0001.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreifdrochmqkpfoyyhmj5cf4uerkae42npkbjpbzameuhrjct6222cu"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "video/mp4"
+   },
+   "/media/video/segment_0002.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreiaghhynawaj263pqjwcpgtfvinib4u37oulee3if3dfblstam4e3q"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "video/mp4"
+   },
+   "/media/video/segment_0003.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreihkqhygynqfd4fwf26skvoflxbr6jvw73yo7mbyx5c2iernhx2aky"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "video/mp4"
+   },
+   "/media/video/segment_0004.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreihxoa5gr6pqamospevkti7uczebgs3n6d2jl3ar6fk5zvd4x7gbti"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "video/mp4"
+   },
+   "/media/video/segment_0005.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreiggvegvcen5ljqhso2zksucox62ef5gjao3msqo2eyj24dp24c2gy"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "video/mp4"
+   },
+   "/media/video/segment_0006.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreidnvpac7thhtts7fnb5rrsochhdyi4r4yb6aejfarxzwoej2e6bju"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "video/mp4"
+   },
+   "/media/video/segment_0007.m4s": {
+    "src": {
+     "ref": {
+      "$link": "bafkreic7wxftra5iielqwf5y35rjwb3zpasrqc3gayhoaxjc6hbg7zufsu"
+     },
+     "$type": "blob",
+     "mimeType": "video/mp4"
+    },
+    "content-type": "video/mp4"
+   },
+   "/player.js": {
+    "src": {
+     "ref": {
+      "$link": "bafkreicmpc7ryq2s2a2rjud655awxj6pbiedopeeq6hggjveq7au2jc6ma"
+     },
+     "$type": "blob",
+     "mimeType": "text/javascript"
+    },
+    "content-type": "text/javascript"
+   },
+   "/poster.jpg": {
+    "src": {
+     "ref": {
+      "$link": "bafkreihmdz7zoe3fmzfqtdgumnlxcckkvy42jcazq2fexzbbrjyivlooo4"
+     },
+     "$type": "blob",
+     "mimeType": "image/jpeg"
+    },
+    "content-type": "image/jpeg"
+   },
+   "/screenshot.jpg": {
+    "src": {
+     "ref": {
+      "$link": "bafkreicjewcjdnhrtwzvlhmzbza5bvwza3awwvkw7aujamq3xuik6kxp4u"
+     },
+     "$type": "blob",
+     "mimeType": "image/jpeg"
+    },
+    "content-type": "image/jpeg"
+   },
+   "/style.css": {
+    "src": {
+     "ref": {
+      "$link": "bafkreif3enlwcreu6zvyyn5rcraaupxzyppheackck6bbb3xtccgpublgy"
+     },
+     "$type": "blob",
+     "mimeType": "text/css"
+    },
+    "content-type": "text/css"
+   }
+  }
+ }
+}

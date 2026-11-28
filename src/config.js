@@ -600,6 +600,33 @@ export const pinnedRenderers = (renderers = RENDERERS) => Object.keys(renderers)
 export const RENDER = Object.freeze({ openMaxChars: 600, gapMs: 1000, handleMs: 1500, getMax: 20, pictureMaxBytes: 1024 * 1024,
   audioMaxBytes: 100 * 1024 * 1024, audioMax: 3, audioMs: 20 * 60 * 1000, progressMs: 250,
   pieceMaxBytes: 2 * 1024 * 1024, pieceMs: 60 * 1000, pieceLoadBytes: 500 * 1024 * 1024, linkMax: 10 });
+// Known players and the check mark (claude/muxl-blog-notes.md, P1 and P2; claude/muxl-renderer-update-notes.md, U1 to U2):
+// a small check mark at the left end of the address box, its words shown on a click. Two cases:
+//  - KNOWN_PLAYERS: a tile that brings a player Raku knows. Recognized only when its player files are exactly these
+//    (each file's address, and its headers in the record) and every other file is media: a content-type in media, or
+//    application/json at one of the json paths, with no other header. Raku also hashes the player files' bytes as it
+//    fetches them; a mismatch only means no check mark, the tile runs as any tile does. A revised player needs its new
+//    addresses here (until then, no check mark). The MUXL video player: the squirrel's, from
+//    C:\thunderbird-cafe\muxl-tile\published.json (record bafyreibjy733pkihurzcrbs6owdxcl5xy7wgfvz2u7g3ekvheq34xj6c2q).
+//  - PLAYED_BY: a record played by its pinned renderer (createPinnedLoader checks the renderer's record and every file),
+//    for songs and videos (Places and Signposts aren't players: no check mark).
+const MUXL_PLAYER_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; form-action 'none'; object-src 'none'; base-uri 'none'";
+export const KNOWN_PLAYERS = Object.freeze([
+  Object.freeze({
+    id: 'muxl-video-player', name: 'the MUXL video player', what: 'video',
+    files: Object.freeze({
+      '/': Object.freeze({ cid: 'bafkreido2dilv6nvsz6y5xd5ggrxwkx2rkhpwr65qfg26qiwlncq4t24be', headers: Object.freeze({ 'content-type': 'text/html', 'content-security-policy': MUXL_PLAYER_POLICY }) }),
+      '/player.js': Object.freeze({ cid: 'bafkreicmpc7ryq2s2a2rjud655awxj6pbiedopeeq6hggjveq7au2jc6ma', headers: Object.freeze({ 'content-type': 'text/javascript' }) }),
+      '/cid.js': Object.freeze({ cid: 'bafkreibxtau3xpyarqxlolbkjjmfwohakmcyzykn2tcsyexegrlga363ri', headers: Object.freeze({ 'content-type': 'text/javascript' }) }),
+      '/style.css': Object.freeze({ cid: 'bafkreif3enlwcreu6zvyyn5rcraaupxzyppheackck6bbb3xtccgpublgy', headers: Object.freeze({ 'content-type': 'text/css' }) }),
+    }),
+    media: Object.freeze(['video/mp4', 'audio/mp4', 'image/jpeg', 'image/png', 'image/webp']),
+    json: Object.freeze(['/media/index.json']),
+  }),
+]);
+export const PLAYED_BY = Object.freeze({
+  'cafe.thunderbird.audio.track': 'song', 'fm.plyr.track': 'song', 'cafe.thunderbird.video.track': 'video',
+});
 // Sprite games (claude/raku-sprite-games-plan.md, SG1 to SG8): a tile that says { kind: "hello", v: 1 } on the data
 // channel (Cosmic Junkyard's messages) gets the current account's rpg.actor character, read from rpg.actor's Compendium
 // tile (SG1; the account's own actor.rpg.sprite record when it isn't there). The Compendium: its record (about 730 KB, it

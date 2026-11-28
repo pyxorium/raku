@@ -374,6 +374,7 @@
 :root[data-look="light"][data-light="smoke"] .chrome .account-menu,
 :root[data-look="light"][data-light="smoke"] .chrome .update-line,
 :root[data-look="light"][data-light="smoke"] .chrome .openin-menu,
+:root[data-look="light"][data-light="smoke"] .chrome .check-panel,
 :root[data-look="light"][data-light="smoke"] .chrome .rk-ta-list {   /* Smoke and clay: the pages, and the menus in the top bar */
   color-scheme: light;
   --kiln: #e4ded7;
@@ -674,6 +675,23 @@ a { color: var(--glaze-light); }
 .star-btn[hidden] { display: none; }
 .star-btn:hover { color: var(--text); background: rgba(var(--tint-rgb),.06); }
 .star-btn.kept { color: var(--glaze); }
+/* the check mark (claude/muxl-blog-notes.md, P1 and P2, MB3 and MB5): at the left end of the address box, like a browser's
+   padlock but not one (it says which player this is, not that it's safe); a click opens Raku's words under the box */
+.check-btn {
+  position: absolute; left: 3px; top: 50%; transform: translateY(-50%); z-index: 1;
+  width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px;
+  background: none; color: var(--glaze); cursor: pointer;
+}
+.check-btn[hidden] { display: none; }
+.check-btn:hover, .check-btn[aria-expanded="true"] { background: rgba(var(--tint-rgb),.08); }
+.addr-form.has-check .addr { padding-left: 32px; }
+.check-panel { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; width: min(400px, calc(100vw - 16px)); padding: 10px 14px;
+  border-radius: 9px; background: var(--raised); border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(var(--shadow-rgb),.55);
+  color: var(--text); font-size: 13px; line-height: 1.45; }
+.check-panel[hidden] { display: none; }
+.check-panel p { margin: 0 0 6px; }
+.check-panel p:last-child { margin-bottom: 0; color: var(--muted); }
+.check-head { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--glaze) !important; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
 .card { position: relative; display: flex; background: var(--card); border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; }

@@ -1182,6 +1182,30 @@ tiles or rooms) a second button after "Open a tile file", "Save this tile as a f
   button, `p.saveSource` set in `startTile`, `saveTileFile`), `src/icons.js` (`file-save`), `src/style.css`. Unit
   tests: `test/tile-save.test.mjs`, `test/tile-files.test.mjs`. Browser: `test/browser/check_tile_save.py` (below).
 
+## The check mark (Nov 2026): a player Raku knows or chose
+
+A small check mark at the left end of the address box (claude/muxl-blog-notes.md, P1 and P2; claude/muxl-renderer-update-notes.md),
+icon only; a click opens a panel of Raku's words under the box (a click elsewhere, into the tile, or Escape closes it;
+Raku holds back the keys from a new tile while it's open).
+
+- **A tile that brings a player Raku knows** (`KNOWN_PLAYERS` in `src\config.js`; for now the squirrel's MUXL video
+  player, `C:\thunderbird-cafe\muxl-tile`): recognized only when its player files (`/`, `/player.js`, `/cid.js`,
+  `/style.css`) have exactly the listed addresses and headers in the tile's record, and every other file is media (video
+  or audio MP4, JPEG, PNG or WebP, and `/media/index.json`), with no other header. Raku then hashes the player files'
+  bytes as it fetches them (`onData` in `src\tiles.js`); the check mark shows once all of them match. A mismatch only
+  means no check mark: the tile runs as any tile does. Panel: "Known player": the files match the addresses on Raku's
+  list; recognizing the player says which code this is, not what it does. A revised squirrel needs its new addresses in
+  the list.
+- **A song or a video played by its renderer** (`PLAYED_BY`: Tracks and Videos, not Places or Signposts): once the
+  pinned renderer is running (the pinned loader has checked its record and every file). Panel: "Player chosen by Raku".
+- The rules and words: `src\known-players.js` (no DOM); `test\known-players.test.mjs` (the squirrel's file list in
+  `test\fixtures\muxl-squirrel-tile.json`).
+- Also in this round: Raku's picture check walks up to 50,000 blobs (`BLOBS_MAX` in `src\renderers.js`; it was 500,
+  which a 4:37 video's record passes, so its poster was refused).
+- `test\browser\check_known_player.py <work> <tiles-loading-server> <renderer-tiles> <video-tracks\videos> <muxl-tile>`:
+  the squirrel recognized, its panel, a changed byte, an extra script, a looser page policy, an ordinary tile, a video, the
+  Otis poster before play, a song, the phone.
+
 ## Try it
 
 ```

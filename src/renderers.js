@@ -124,9 +124,13 @@ export function readPictureRequest(payload, limits = RENDER) {
   return { cid, from };
 }
 
-// Every blob a record lists ({ $type: "blob", ref: { $link } }, as records come from getRecord), a few levels deep.
+// Every blob a record lists ({ $type: "blob", ref: { $link } }, as records come from getRecord), a few levels deep, at
+// most BLOBS_MAX. (Nov 28: it was 500, and a 4:37 video lists 562 blobs; the account's server hands a record's fields back
+// shortest name first, so its muxl pieces came before its poster and filled the 500: the poster was refused. 50,000 is
+// the video lexicon's most, 8 tracks of 10,000 pieces, still quick to walk.)
+export const BLOBS_MAX = 50000;
 function blobsIn(value, out = new Set(), depth = 0) {
-  if (out.size >= 500 || depth > 8 || !value || typeof value !== 'object') return out;
+  if (out.size >= BLOBS_MAX || depth > 8 || !value || typeof value !== 'object') return out;
   if (Array.isArray(value)) { for (const v of value) blobsIn(v, out, depth + 1); return out; }
   if (value.$type === 'blob' && value.ref && typeof value.ref.$link === 'string') out.add(value.ref.$link);
   for (const v of Object.values(value)) blobsIn(v, out, depth + 1);

@@ -43,6 +43,8 @@ const PATHS = {
   'file-open': ['M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5z', 'M14 3.5v4h4', 'M12 17.5v-6', 'M9.5 14l2.5-2.5 2.5 2.5'],
   // saving a tile as a file (part 2a): the same page, the arrow going in
   'file-save': ['M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5z', 'M14 3.5v4h4', 'M12 11v6', 'M9.5 14.5l2.5 2.5 2.5-2.5'],
+  // the check mark in the address box (claude/muxl-blog-notes.md, MB5): a player Raku knows or chose
+  check: ['M5 12.5l4.5 4.5L19 7.5'],
 };
 const FILLED = new Set(['star-filled']);
 export const ICON_NAMES = Object.keys(PATHS);

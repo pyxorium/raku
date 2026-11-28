@@ -71,6 +71,7 @@ import { createGameSaver } from './game-save-ui.js';
 import { GAME_SAVE_LIMITS, SPRITE_GAMES } from './config.js';
 import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterChoice, createCharacterNotes, peekPet, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
 import { petPicture } from './pet-sheet.js';
+import { recognizePlayer, createPlayerCheck, playedBy, badgeWords } from './known-players.js';
 
 export function mountRaku(root, { mothership, resolver, moderation, files, shelf, auth, storage = null, session = null, returned = null, keepForReturn = () => {}, loc = globalThis.location, hist = globalThis.history, tableDeps = {}, install = null,
   // Tile files (claude/tile-files-plan.md): each picked or dropped .tile is read in a worker of its own, off this page.
@@ -112,7 +113,13 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   input.addEventListener('focus', () => input.select());
   // The star (decision Q30): keeps the tile or the account this tab shows; filled turquoise when kept.
   const starBtn = h('button', { class: 'star-btn', type: 'button', hidden: true, onclick: () => toggleKeep() });
-  const form = h('form', { class: 'addr-form', role: 'search', onsubmit: (ev) => { ev.preventDefault(); submitAddress(); } }, input, starBtn);
+  // The check mark (claude/muxl-blog-notes.md, P1 and P2; claude/muxl-renderer-update-notes.md): at the left end of the
+  // address box, on a tab whose player Raku knows (a known player's tile, known-players.js) or chose (a song or a video
+  // played by its pinned renderer). Icon only; a click opens a small panel of Raku's words under the address box.
+  const checkBtn = h('button', { class: 'check-btn', type: 'button', hidden: true, 'aria-expanded': 'false', 'aria-controls': 'rk-check-panel',
+    onclick: () => toggleCheck() }, icon('check', 16));
+  const checkPanel = h('div', { class: 'check-panel', id: 'rk-check-panel', role: 'note', hidden: true });
+  const form = h('form', { class: 'addr-form', role: 'search', onsubmit: (ev) => { ev.preventDefault(); submitAddress(); } }, checkBtn, input, starBtn, checkPanel);
   // "Open in ▾" (renderer tiles, RT3): on a tab showing a record through its renderer, the record in an explorer (PDSls,
   // Taproot), the same list and the same remembered choice as the link message's (config.js RECORD_APPS, RECORD_APP_KEY).
   const openInBtn = h('button', { class: 'openin-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
@@ -428,6 +435,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.mark = null;
     p.record = null;
     p.renderer = null;
+    p.badge = null;                    // the check mark (known-players.js)
+    p.playedBy = null;                 // a song's or a video's: shown once its renderer is running
     p.ways = null;
     p.spriteGame = null;
     if (p.gameSave) { p.gameSave.saver.dispose(); p.gameSave = null; }
@@ -642,8 +651,15 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       setTimeout(() => { if (alive() && p.state === 'loading') status(p, 'loading', 'Still loading…'); }, TIMES.still),
       setTimeout(() => { if (alive() && p.state === 'loading') status(p, 'loading', 'Still loading…', button('Try again', () => startTile(p, tab, uri, did, pds, d))); }, TIMES.retry),
     ];
+    // A known player (P1, U2): recognized from the record's file list, then each player file's bytes hashed as fetched;
+    // the check mark shows once they all match (never anything more: the tile runs the same either way).
+    const player = recognizePlayer(d.manifest);
+    const playerCheck = player ? createPlayerCheck(player) : null;
     const loader = createPathLoader({
       files, pds, did, manifest: d.manifest,
+      onData: playerCheck ? (path, bytes) => {
+        playerCheck.see(path, bytes).then((st) => { if (st === 'yes' && alive() && !p.badge) { p.badge = { kind: 'player', player }; drawChrome(); } });
+      } : null,
       onFile(path, ok, err) {
         if (!alive()) return;
         if (path === '/' || path === '/index.html') {
@@ -942,6 +958,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // someone typing in one of Raku's own boxes or using one of its menus or dialogs meanwhile.
   function focusIfFront(pane) {
     if (!pane.frame || !tabs.active || panes.get(tabs.active.id) !== pane) return;
+    if (!checkPanel.hidden) return;      // the check mark's panel is open: the person is reading Raku's words
     const a = document.activeElement;
     if (a && a !== document.body && a !== pane.frame
       && (a.matches?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]') || a.closest?.('[role="dialog"], [role="menu"]'))) return;
@@ -1458,6 +1475,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.title = recordTitle(rec.value, target.rkey);
     p.shownAddress = didForm;
     p.record = { uri: didForm };                    // for "Open in ▾": the explorers are given the DID (OL3)
+    // the check mark (P2, U1): a song or a video, played by the renderer Raku pinned; shown once it's running
+    const plays = playedBy(target.collection);
+    p.playedBy = plays ? { kind: 'played', what: plays, name: renderer.name } : null;
     // a song or a video (PB1): what the Post button needs
     if (POSTABLE_KINDS.includes(target.collection)) {
       const s = songOf(rec.value, target.collection);
@@ -1530,6 +1550,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         if (pane.state !== 'ready') { pane.timers.forEach(clearTimeout); pane.state = 'ready'; pane.onState('playing'); if (!pane.quiet) for (const ms of KEYS_AFTER_MS) pane.timers.push(setTimeout(() => { if (playing === pane) focusPost(pane); }, ms)); }
         return;
       }
+      if (pane.playedBy && !pane.badge) { pane.badge = pane.playedBy; if (pane.state === 'ready') drawChrome(); }
       if (pane.state !== 'ready') { pane.timers.forEach(clearTimeout); pane.state = 'ready'; hideStatus(pane); drawChrome(); focusIfFront(pane); }
       return;
     }
@@ -1693,6 +1714,27 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     openInMenu.querySelector('[aria-checked="true"]')?.focus();
   }
   document.addEventListener('pointerdown', (e) => { if (!openInMenu.hidden && !openIn.contains(e.target)) toggleOpenIn(false); }, true);
+
+  // The check mark's panel (P1, P2): Raku's words about the player, under the address box; a click on the check mark
+  // again, anywhere else, or Escape closes it.
+  function toggleCheck(open = checkPanel.hidden) {
+    const words = open ? badgeWords(paneFor(tabs.active).badge) : null;
+    if (!words) { checkPanel.hidden = true; checkBtn.setAttribute('aria-expanded', 'false'); return; }
+    checkPanel.dataset.title = words.title;
+    checkPanel.replaceChildren(h('p', { class: 'check-head' }, icon('check', 14), words.title), ...words.lines.map((t) => h('p', {}, t)));
+    checkPanel.style.left = '';
+    checkPanel.hidden = false;
+    checkBtn.setAttribute('aria-expanded', 'true');
+    // kept on the screen: on a phone the address box starts after the account button, so the panel moves left to fit
+    const r = checkPanel.getBoundingClientRect();
+    const shift = Math.max(8 - r.left, Math.min(0, innerWidth - 8 - r.right));
+    if (shift) checkPanel.style.left = `${Math.round(shift)}px`;
+  }
+  document.addEventListener('pointerdown', (e) => { if (!checkPanel.hidden && !checkBtn.contains(e.target) && !checkPanel.contains(e.target)) toggleCheck(false); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !checkPanel.hidden) { toggleCheck(false); checkBtn.focus(); } });
+  // a click into a tile never reaches Raku's page, but Raku's window loses the focus: close it then too, and on a resize
+  addEventListener('blur', () => { if (!checkPanel.hidden) toggleCheck(false); });
+  addEventListener('resize', () => { if (!checkPanel.hidden) toggleCheck(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !openInMenu.hidden) { toggleOpenIn(false); openInBtn.focus(); } });
 
   // ---------- sprite games (claude/raku-sprite-games-plan.md, SG1 to SG8) ----------
@@ -2150,6 +2192,11 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     postBtn.title = postBtn.ariaLabel = `Post ${postWhat} to Tile posts`;
     postBtn.setAttribute('aria-label', `Post ${postWhat} to Tile posts`);
     saveFileBtn.hidden = !p.saveSource;
+    const words = badgeWords(p.badge);
+    checkBtn.hidden = !words;
+    form.classList.toggle('has-check', !!words);
+    if (words) { checkBtn.title = words.title; checkBtn.setAttribute('aria-label', `${words.title}: what this means`); }
+    if (!checkPanel.hidden && (!words || checkPanel.dataset.title !== words.title)) toggleCheck(false);
     openIn.hidden = !p.record;
     if (!p.record && !openInMenu.hidden) toggleOpenIn(false);
     if (k) {

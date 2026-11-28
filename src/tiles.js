@@ -118,8 +118,10 @@ export function createFileStore({ fetchImpl = globalThis.fetch, limits = LIMITS 
 /**
  * A path loader for one tile: the object @dasl/tile-loader's Tile asks for each file.
  * onFile(path, ok, err) is told about every file (the tab's status line and, from stage 3, the message panel).
+ * onData(path, bytes), when given, is handed each file's bytes before they go to the tile (the known-player check,
+ * known-players.js: it copies what it keeps, since the loader may hand the buffer on).
  */
-export function createPathLoader({ files, pds, did, manifest, limits = LIMITS, onFile = () => {} }) {
+export function createPathLoader({ files, pds, did, manifest, limits = LIMITS, onFile = () => {}, onData = null }) {
   const budget = { left: limits.maxBytes };
   return {
     budget,
@@ -130,6 +132,7 @@ export function createPathLoader({ files, pds, did, manifest, limits = LIMITS, o
       try {
         const data = await files.get(pds, did, cid, budget);
         if (!data) { onFile(path, false, null); return NOT_FOUND; }
+        if (onData) { try { onData(path, data); } catch { /* the check is only a note: the file still goes */ } }
         onFile(path, true, null);
         return maslResponse(entry, data);
       } catch (err) {

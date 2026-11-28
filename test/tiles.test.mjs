@@ -63,6 +63,21 @@ test("files are served by path, shared and kept; each tile has a download allowa
   assert.deepEqual(seen.map((s) => s.join(':')), ['/:true', '/:true', '/big.bin:false', '/gone.png:false', '/missing:false']);
 });
 
+test('onData sees each file\'s bytes before the tile gets them (the known-player check)', async () => {
+  const { fetchImpl } = fakePds({ [CID(1)]: '<p>hi</p>', [CID(2)]: 'p{}' });
+  const files = createFileStore({ fetchImpl });
+  const order = [];
+  const manifest = { resources: { '/': { src: { $link: CID(1) } }, '/a.css': { src: { $link: CID(2) } }, '/gone.png': { src: { $link: CID(9) } } } };
+  const loader = createPathLoader({ files, pds: 'https://pds.example.com', did: 'did:plc:x', manifest,
+    onData: (p, bytes) => order.push(`data ${p} ${new TextDecoder().decode(bytes)}`), onFile: (p, ok) => order.push(`file ${p} ${ok}`) });
+  await loader.resolvePath('/');
+  await loader.resolvePath('/a.css');
+  await loader.resolvePath('/gone.png');
+  assert.deepEqual(order, ['data / <p>hi</p>', 'file / true', 'data /a.css p{}', 'file /a.css true', 'file /gone.png false']);
+  const throwing = createPathLoader({ files, pds: 'https://pds.example.com', did: 'did:plc:x', manifest, onData: () => { throw new Error('x'); } });
+  assert.equal((await throwing.resolvePath('/')).ok, true, 'a check that fails never stops the file');
+});
+
 test('requests to private account servers are refused', async () => {
   const { fetchImpl, calls } = fakePds({ [CID(1)]: 'x' });
   const files = createFileStore({ fetchImpl });

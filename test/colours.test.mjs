@@ -109,7 +109,7 @@ test('style.css: Smoke and clay keeps today\'s dark top bar, with its menus and 
   assert.deepEqual(sels, ['.chrome', '.toolbar', '.tp-x-bar'].map((c) => `${LIGHT}[data-light="smoke"] ${c}`));
   for (const n of NAMES) assert.equal(LIGHT_SETS['smoke-bar'][n], DARK[n], `the bar's ${n} is the dark look's`);
   const pages = palette.find((r) => styleOf(r.sel) === 'smoke').sel.split(',').map((s) => s.trim());
-  assert.deepEqual(pages, [`${LIGHT}[data-light="smoke"]`, ...['.account-menu', '.update-line', '.openin-menu', '.rk-ta-list']
+  assert.deepEqual(pages, [`${LIGHT}[data-light="smoke"]`, ...['.account-menu', '.update-line', '.openin-menu', '.check-panel', '.rk-ta-list']
     .map((c) => `${LIGHT}[data-light="smoke"] .chrome ${c}`)], 'what sits in the bar but belongs to the page stays light');
   assert.equal(palette.filter((r) => /\.chrome/.test(r.sel)).length, 2, 'only Smoke and clay scopes the bar');
 });
