@@ -244,7 +244,9 @@ try:
         n0 = len(blob_calls())
         ev("document.querySelectorAll('.bar .ctl')[1].click()")
         check('3. Listen only: playing on', wait_for(lambda: ev("document.getElementById('v').classList.contains('listen') && !document.getElementById('video').paused"), 10))
-        time.sleep(2.5)
+        # The longer lead (five ahead once playing) means the next few seconds' sound is already in Raku's kept files,
+        # answered without a fetch: wait for the first sound piece past them.
+        wait_for(lambda: any(c in asegs for c in blob_calls()[n0:]), 10)
         after = blob_calls()[n0:]
         check('...Raku fetches only sound pieces (and the sound\'s init)', after and not any(c in vsegs for c in after) and any(c in asegs for c in after), str(after[:6]))
         ev("document.querySelectorAll('.bar .ctl')[1].click()")

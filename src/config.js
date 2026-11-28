@@ -575,8 +575,8 @@ export const RENDERERS = Object.freeze({
   // pieces asked of Raku one second at a time ({ piece }), each checked; Listen only. node scripts/publish.mjs --video in
   // C:\thunderbird-cafe\renderer-tiles prints these two values (its published.json: "video-renderer"). Until they're
   // filled in, videos open the link message.
-  'cafe.thunderbird.video.track': Object.freeze({ name: 'Videos', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3dqswwjko2z',
-    cid: 'bafyreifmnvnguqwu63622xin3tuaaecrod7rk467dyuidzyqrg6ipyacxi' }),   // published Nov 27 2026
+  'cafe.thunderbird.video.track': Object.freeze({ name: 'Videos', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3dswmijox2z',
+    cid: 'bafyreiepsmw2crexx4rf7l6xpt3z3ixhl7cmxw56ko53eqr3wgq3fkd3vu' }),   // published Nov 27 2026; the longer lead, Nov 27
 });
 /** The pinned renderer for records of this kind, or null (none, or not pinned yet). */
 export function rendererFor(collection, renderers = RENDERERS) {
