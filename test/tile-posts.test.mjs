@@ -227,7 +227,7 @@ test('a record Raku has no song card for is left aside: the post shows its tile,
 test('what a song card says: ours (venue, place, the date written out, length); plyr.fm\'s (the show from the album)', () => {
   const ours = songOf({ title: 'No Expectations', artist: 'Yonder Mountain String Band', album: 'Yonder Mountain String Band · The Fillmore Auditorium · 2002-04-20', duration: 619,
     recording: { venue: 'The Fillmore Auditorium', place: 'Denver, CO', date: '2002-04-20' }, audioBlob: { $type: 'blob', ref: { $link: 'bafkreisong' } } }, 'cafe.thunderbird.audio.track');
-  assert.deepEqual(ours, { title: 'No Expectations', artist: 'Yonder Mountain String Band', where: 'The Fillmore Auditorium, Denver, CO', when: 'April 20, 2002', length: '10:19', plyr: false, playable: true });
+  assert.deepEqual(ours, { title: 'No Expectations', artist: 'Yonder Mountain String Band', where: 'The Fillmore Auditorium, Denver, CO', when: 'April 20, 2002', length: '10:19', plyr: false, playable: true, video: false, picture: null });
   const plyr = songOf({ title: 'Jackson Station', artist: 'Band of Heathens', album: 'Band of Heathens · Grey Eagle · 2011-02-17', duration: 237, audioBlob: { ref: { $link: 'x' } } }, 'fm.plyr.track');
   assert.deepEqual([plyr.where, plyr.when, plyr.length, plyr.plyr], ['Grey Eagle', 'February 17, 2011', '3:57', true]);
   const old = songOf({ title: 'Old', audioUrl: 'https://plyr.fm/x.mp3' }, 'fm.plyr.track');
@@ -251,4 +251,32 @@ test("Tile posts: a song post whose song's account is hidden is left out", async
   const tp = createTilePosts({ resolver, moderation, shelf, fetchImpl, now: () => NOW });
   const r = await tp.load();
   assert.deepEqual(r.items.map((p) => p.text), ['song']);
+});
+
+// ---------- video posts (claude/muxl-concert-plan.md) ----------
+import { VIDEO_KINDS, POSTABLE_KINDS } from '../src/tile-posts.js';
+
+const VCID = (t) => `bafkrei${t}${'a'.repeat(52 - t.length)}`;
+const vblob = (t, size = 1000) => ({ $type: 'blob', ref: { $link: VCID(t) }, mimeType: 'application/octet-stream', size });
+const concertValue = (over = {}) => ({ $type: 'cafe.thunderbird.video.track', title: 'Fruits of My Labor', artist: 'Waxahatchee', durationMs: 80000, format: 'muxl',
+  muxl: { index: vblob('index'), header: vblob('header'), flat: { cid: VCID('flat'), size: 5 }, tracks: [{ kind: 'video', codec: 'avc1.64001f', init: vblob('vinit'), segments: [vblob('vseg')] }] },
+  imageBlob: vblob('card'), recording: { date: '2022-05-03', venue: 'Red Rocks Amphitheatre', place: 'Morrison, CO' }, createdAt: '2026-11-28T20:00:00.000Z', ...over });
+
+test('video posts: the kind a post may name besides songs; a video post is a song post with a different record', () => {
+  assert.deepEqual(VIDEO_KINDS, ['cafe.thunderbird.video.track']);
+  assert.deepEqual(POSTABLE_KINDS, [...SONG_KINDS, ...VIDEO_KINDS]);
+  const ref = { uri: `at://${A}/cafe.thunderbird.video.track/3n3cvideoaaa2`, cid: VCID('rec') };
+  const pinned = { 'cafe.thunderbird.video.track': { name: 'Videos', uri: `at://${A}/ing.dasl.masl/3n3cvidrend22`, cid: VCID('rend') } };
+  assert.deepEqual(songRefOf(ref, pinned), { did: A, collection: 'cafe.thunderbird.video.track', rkey: '3n3cvideoaaa2', uri: ref.uri, cid: ref.cid });
+  assert.equal(songRefOf(ref, {}), null, 'no pinned renderer for videos: none (the post shows its tile, as before)');
+});
+
+test('what a video card says: the card\'s line as the song posts, its card picture; playable only as MUXL', () => {
+  const v = songOf(concertValue(), 'cafe.thunderbird.video.track');
+  assert.deepEqual(v, { title: 'Fruits of My Labor', artist: 'Waxahatchee', where: 'Red Rocks Amphitheatre, Morrison, CO', when: 'May 3, 2022', length: '1:20', plyr: false, playable: true, video: true, picture: VCID('card') });
+  assert.equal(songOf(concertValue({ format: 'webm' }), 'cafe.thunderbird.video.track').playable, false, 'a format Videos doesn\'t play');
+  assert.equal(songOf(concertValue({ muxl: undefined }), 'cafe.thunderbird.video.track').playable, false);
+  assert.equal(songOf(concertValue({ imageBlob: undefined }), 'cafe.thunderbird.video.track').picture, null);
+  assert.equal(songOf({}, 'cafe.thunderbird.video.track').title, 'Untitled video');
+  assert.equal(songOf(concertValue({ durationMs: undefined, duration: 80 }), 'cafe.thunderbird.video.track').length, '', 'a video\'s length is durationMs, not duration');
 });

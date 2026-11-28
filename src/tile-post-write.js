@@ -62,7 +62,7 @@ export function buildPostRecord({ tile, record: about = null, text = '', alt = '
   const l = readLangs(langs);
   if (l.bad) return { ok: false, why: `“${l.bad}” isn't a language tag (for example en, fr or pt-BR).` };
   if (l.langs.length > POST_LIMITS.langs) return { ok: false, why: `At most ${POST_LIMITS.langs} languages.` };
-  if (about && !songRefOf(about)) return { ok: false, why: "This isn't a song Raku can post." };
+  if (about && !songRefOf(about)) return { ok: false, why: "This isn't a song or video Raku can post." };
   const record = { $type: TILE_POSTS.collection, tile: { uri: tile.uri, cid: tile.cid } };
   if (about) record.record = { uri: about.uri, cid: about.cid };
   if (t) record.text = t;

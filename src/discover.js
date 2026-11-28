@@ -27,7 +27,7 @@ import { createPublicReads } from './bluesky.js';
 import { readPost, threadContext, whenText, groupThreads, ago } from './posts.js';
 import { postCard, threadCard } from './post-card.js';
 import { searchAppmosphere, localMatches } from './search.js';
-import { createTilePosts, tileState, readTilePost, songOf } from './tile-posts.js';
+import { createTilePosts, tileState, readTilePost, songOf, VIDEO_KINDS } from './tile-posts.js';
 import { expandMotion, createAutoplayWatch, autoplaySize, autoplayMayStart } from './play-here.js';
 import { switchButton } from './account-menu.js';
 import { createExpanded } from './expand-view.js';
@@ -700,21 +700,23 @@ function tilePostCard(ctx, post, { own = false, onHandle = null } = {}) {
   }).catch(() => {});
 
   // A song post (R3c-11, PB1, PB4): the song's card, played here by the pinned Tracks with that song; the post's own
-  // `tile` (Tracks as it was when posted) isn't run.
+  // `tile` (Tracks as it was when posted) isn't run. A video post the same way, played by the pinned Videos, its card
+  // the video's own card picture (claude/muxl-concert-plan.md).
   if (post.record) {
     const r = post.record;
+    const isVideo = VIDEO_KINDS.includes(r.collection);
     const songCard = playCard(ctx, { uri: r.uri, did: r.did, rkey: r.rkey }, { song: r });
     body.append(songCard.el);
-    const cannot = () => songCard.el.replaceWith(h('p', { class: 'post-note tp-gone' }, "This song can't be shown."));
+    const cannot = () => songCard.el.replaceWith(h('p', { class: 'post-note tp-gone' }, isVideo ? "This video can't be shown." : "This song can't be shown."));
     (async () => {
       if (await moderation.isAccountHidden(r.did)) { cannot(); return; }
-      const rec = await resolver.record(r.did, r.collection, r.rkey);
+      const [rec, acct] = await Promise.all([resolver.record(r.did, r.collection, r.rkey), isVideo ? resolver.account(r.did) : null]);
       const s = songOf(rec.value, r.collection);
-      songCard.readySong({ s, rec, alt: post.alt || '' });
+      songCard.readySong({ s, rec, alt: post.alt || '', pds: acct ? acct.pds : null });
       resolver.checkedHandle(r.did).then((hd) => songCard.set({ by: hd || '' }));
     })().catch((err) => {
       if (err && err.code === 'not-found') cannot();
-      else songCard.set({ note: "Couldn't reach the song's server just now." });
+      else songCard.set({ note: isVideo ? "Couldn't reach the video's server just now." : "Couldn't reach the song's server just now." });
     });
     return card;
   }
@@ -783,7 +785,7 @@ function playCard(ctx, t, { song = null } = {}) {
   const nowBack = h('button', { type: 'button', onclick: () => player.back(slot) });
   const nowLine = h('div', { class: 'tp-now', hidden: true }, nowWhere, nowBack);
   const el = h('article', { class: `card post-tile tp-card${song ? ' tp-song-card' : ''}`, [song ? 'data-song' : 'data-tile']: t.uri }, slot, nowLine, main, corner);
-  if (song) corner.querySelector('button').setAttribute('aria-label', 'Open this song in a new tab');
+  if (song) corner.querySelector('button').setAttribute('aria-label', `Open this ${VIDEO_KINDS.includes(song.collection) ? 'video' : 'song'} in a new tab`);
   let songWords = null;      // a song card: what its "Shared by" line says around the handle
   let tile = null;           // { d, pds }
   let over = null, play = null, stopBtn = null, expandBtn = null, hint = null, hintTimer = null;
@@ -943,8 +945,20 @@ function playCard(ctx, t, { song = null } = {}) {
     // A song card (PB4): the song's own picture in the slot (the jukebox's night, the song's lines at the left, Tracks'
     // jukebox at the right), its title, "band · where · when · length", "Shared by" (plyr.fm songs: "Uploaded through
     // plyr.fm · Shared by"); Play here runs Tracks with it. Not offered to Autoplay: Tracks waits for its own ▶ anyway.
-    readySong({ s, rec, alt }) {
+    readySong({ s, rec, alt, pds = null }) {
       tile = { d: { name: s.title, description: '', declaredBytes: 0 }, rec };
+      // A video card: the video's own card picture in the slot (as a tile's banner), its title, "band · where · when ·
+      // length", "Shared by"; Play here runs Videos with it (its pieces fetched a second at a time, so no size question).
+      if (s.video) {
+        el.classList.add('tp-video-card');
+        songWords = '';
+        title.textContent = s.title;
+        desc.textContent = [s.artist, s.where, s.when, s.length].filter(Boolean).join(' · ');
+        if (!byLine.textContent) byLine.textContent = 'Shared by its account';
+        if (s.picture && pds) kit.picture(slot, { pds, did: song.did, cid: s.picture, alt: alt || [s.title, s.artist, s.where, s.when].filter(Boolean).join(', ') });
+        banner();
+        return;
+      }
       songWords = s.plyr ? 'Uploaded through plyr.fm · ' : '';
       title.textContent = s.title;
       desc.textContent = [s.artist, s.where, s.when, s.length].filter(Boolean).join(' · ');

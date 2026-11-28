@@ -12,13 +12,18 @@
 //   tile → Raku   tiles-protocol-up-data-payload    { audio: "<blob cid>", from: "at://…" }                 (R3c-4)
 //   Raku → tile   tiles-protocol-down-data-payload  { audioProgress, from, received, total }  (while it downloads)
 //                                                   then { gotAudio, from, type, bytes }  or  { gotAudio, from, error }
+//   tile → Raku   tiles-protocol-up-data-payload    { piece: "<blob cid>", from: "at://…" }                 (videos)
+//   Raku → tile   tiles-protocol-down-data-payload  { gotPiece, from, bytes }  or  { gotPiece, from, error }
+//   tile → Raku   tiles-protocol-up-data-payload    { link: "https://…", from: "at://…" }                  (videos)
+//                                                   (shown in the link message; opened only if the viewer says so)
 // Raku answers every "ready" (a reloaded tile asks again) and each allowed get, and never sends anything else. Nothing
 // a renderer sends can write to any account: it can ask to open an address, as if it had been typed, or to read a
 // record named in the one it was given (or in that record's own account), so it can show names (the signpost
 // renderer: claude/raku-renderer-tiles-plan.md, "The signpost renderer"), or to fetch a picture one of the records it
 // was handed lists as a file, so it can show it (Places' tile card: claude/raku-places-card-plan.md, PC1 to PC6), or
 // to fetch the song a song record lists as its audio, so it can play it (Tracks: claude/mixtape-3c-track-renderer-notes.md,
-// R3c-4).
+// R3c-4), or one of the media files a video record lists, so it can stream it (Videos: claude/muxl-concert-plan.md), or
+// to have Raku show the viewer one of the record's own links in the link message.
 
 import { parseTarget } from './address.js';
 import { RENDERERS, rendererFor, RENDER } from './config.js';
@@ -32,10 +37,11 @@ export function recordPayload({ did, handle = null, collection, rkey, cid, value
   return { uri: `at://${did}/${collection}/${rkey}`, cid: typeof cid === 'string' ? cid : null, did, handle: handle || null, collection, rkey, value };
 }
 
-/** A tab's title for a record: its own `name` when it has one (a common field; Raku reads nothing else), else its key. */
+/** A tab's title for a record: its own `name` when it has one, else its `title` (songs and videos; both common fields;
+ *  Raku reads nothing else), else its key. */
 export function recordTitle(value, rkey) {
-  const n = value && typeof value === 'object' && typeof value.name === 'string' ? value.name.replace(/\s+/g, ' ').trim() : '';
-  return (n || rkey || 'Record').slice(0, 120);
+  const field = (k) => (value && typeof value === 'object' && typeof value[k] === 'string' ? value[k].replace(/\s+/g, ' ').trim() : '');
+  return (field('name') || field('title') || rkey || 'Record').slice(0, 120);
 }
 
 /** The address a renderer asks Raku to open, or null when the request isn't one Raku takes (RT5: at:// only). */
@@ -197,4 +203,69 @@ export function createProgress(send, { gapMs = RENDER.progressMs, now = () => Da
     last = t;
     send(received, total);
   };
+}
+
+// ---------- videos (claude/muxl-concert-plan.md) ----------
+
+const BLOB_CID = /^b[a-z2-7]{20,120}$/;
+const isAt = (s, limits) => typeof s === 'string' && s.length <= limits.openMaxChars && /^at:\/\/[^\s]+$/i.test(s);
+
+/** The media file a renderer asks for, { cid, from }, or null when the request isn't one (a blob cid, an at:// record). */
+export function readPieceRequest(payload, limits = RENDER) {
+  if (!payload || typeof payload !== 'object') return null;
+  const { piece: cid, from } = payload;
+  if (typeof cid !== 'string' || !BLOB_CID.test(cid) || !isAt(from, limits)) return null;
+  return { cid, from };
+}
+
+/**
+ * May a renderer have Raku fetch this media file? Only a file the record it was handed lists in its `muxl` section
+ * (index.json, the header, a track's init or one of its pieces), and only when `from` is that record's address as sent.
+ * → { did, size } (size: as the record declares it), else null.
+ */
+export function pieceSource(req, given) {
+  if (!req || !given || req.from !== given.uri) return null;
+  const m = given.value && typeof given.value === 'object' ? given.value.muxl : null;
+  if (!m || typeof m !== 'object') return null;
+  const listed = [m.index, m.header, ...(Array.isArray(m.tracks) ? m.tracks.flatMap((t) => (t && typeof t === 'object' ? [t.init, ...(Array.isArray(t.segments) ? t.segments : [])] : [])) : [])];
+  for (const b of listed) {
+    if (b && typeof b === 'object' && b.ref && b.ref.$link === req.cid) {
+      const size = Number(b.size);
+      return { did: given.did, size: Number.isFinite(size) && size > 0 ? size : 0 };
+    }
+  }
+  return null;
+}
+
+/** A renderer tab's allowance of media bytes per load (as a tile's): take(n) → false once it's spent. */
+export function createPieceBudget({ bytes = RENDER.pieceLoadBytes } = {}) {
+  const budget = { left: bytes };
+  return { budget, take(n) { if (budget.left <= 0 || n > budget.left) return false; return true; } };
+}
+
+/** The link a renderer asks Raku to show, { url, from }, or null when the request isn't one. */
+export function readLinkRequest(payload, limits = RENDER) {
+  if (!payload || typeof payload !== 'object') return null;
+  const { link: url, from } = payload;
+  if (typeof url !== 'string' || url.length > 2000 || !isAt(from, limits)) return null;
+  return { url, from };
+}
+
+/**
+ * May a renderer have Raku show this link? Only an https address the record it was handed lists in its own `links`
+ * ({ label, url }), exactly as written there, and only when `from` is that record's address as sent. → { url, label }
+ * (the label as the record gives it), else null.
+ */
+export function linkAllowed(req, given) {
+  if (!req || !given || req.from !== given.uri) return null;
+  const links = given.value && typeof given.value === 'object' && Array.isArray(given.value.links) ? given.value.links : [];
+  for (const l of links.slice(0, 4)) {
+    if (!l || typeof l !== 'object' || l.url !== req.url) continue;
+    try {
+      const u = new URL(l.url);
+      if (u.protocol !== 'https:' || u.username || u.password) return null;
+    } catch { return null; }
+    return { url: l.url, label: typeof l.label === 'string' ? l.label.slice(0, 64) : '' };
+  }
+  return null;
 }

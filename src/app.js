@@ -48,7 +48,8 @@ import { attachTypeahead } from './typeahead.js';
 import { drawTable, createPanel } from './tables/table-page.js';
 import { createPinnedLoader, TileChanged, rawCid } from './tables/pinned.js';
 import { READY, UP, DOWN, recordPayload, recordTitle, readOpenRequest, openDecision, createOpenGate, readGetRequest, getTarget, createGetBudget, readPictureRequest, pictureSource, PICTURE_TYPES,
-  readAudioRequest, audioSource, sniffAudio, createAudioBudget, createProgress } from './renderers.js';
+  readAudioRequest, audioSource, sniffAudio, createAudioBudget, createProgress,
+  readPieceRequest, pieceSource, createPieceBudget, readLinkRequest, linkAllowed } from './renderers.js';
 import { createAccountMenu } from './account-menu.js';
 import { createLinkMessage } from './link-message.js';
 import { createDiscover, drawDiscover, drawTilePostPage } from './discover.js';
@@ -56,7 +57,7 @@ import { createPostBox } from './post-box.js';
 import { createHearts } from './hearts.js';
 import { createHeartSignIn } from './heart-signin.js';
 import { canPostTile } from './tile-post-write.js';
-import { SONG_KINDS, songOf } from './tile-posts.js';
+import { POSTABLE_KINDS, songOf } from './tile-posts.js';
 import { drawAbout } from './about-page.js';
 import { groupThreads } from './posts.js';
 import { createRooms } from './room-tab.js';
@@ -1016,7 +1017,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       handleSoon.then((hd) => { if (hd && pane.trail.here) pane.trail.here.by = hd; });
       const given = { uri: record.uri, did: record.did, value: rec.value, handle: handleSoon };
       pane.renderer = { payload: async () => recordPayload({ did: record.did, collection: record.collection, rkey: record.rkey, cid: rec.cid, value: rec.value, handle: await handleSoon }),
-        given, gate: createOpenGate(), gets: createGetBudget(), audios: createAudioBudget(), seen: new Map([[record.uri, { did: record.did, value: rec.value }]]) };
+        given, gate: createOpenGate(), gets: createGetBudget(), audios: createAudioBudget(), pieces: createPieceBudget(), links: createGetBudget({ max: RENDER.linkMax }), seen: new Map([[record.uri, { did: record.did, value: rec.value }]]) };
     })();
     if (typeof IntersectionObserver === 'function') {
       pane.observer = new IntersectionObserver((entries) => {
@@ -1457,8 +1458,11 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.title = recordTitle(rec.value, target.rkey);
     p.shownAddress = didForm;
     p.record = { uri: didForm };                    // for "Open in ▾": the explorers are given the DID (OL3)
-    // a song (PB1): what the Post button needs
-    if (SONG_KINDS.includes(target.collection)) p.record.song = { did, collection: target.collection, rkey: target.rkey, playable: songOf(rec.value, target.collection).playable };
+    // a song or a video (PB1): what the Post button needs
+    if (POSTABLE_KINDS.includes(target.collection)) {
+      const s = songOf(rec.value, target.collection);
+      p.record.song = { did, collection: target.collection, rkey: target.rkey, playable: s.playable, video: s.video };
+    }
     drawChrome();
     const handle = resolver.checkedHandle(did).catch(() => null);
     handle.then((hd) => {
@@ -1502,7 +1506,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.el.prepend(frame);
     // seen: every record handed to this renderer in this load, by the address it was sent with (PC6: the pictures it
     // may ask for are the ones these records list).
-    p.renderer = { payload, given, gate: createOpenGate(), gets: createGetBudget(), audios: createAudioBudget(), seen: new Map([[given.uri, { did: given.did, value: given.value }]]) };
+    p.renderer = { payload, given, gate: createOpenGate(), gets: createGetBudget(), audios: createAudioBudget(), pieces: createPieceBudget(), links: createGetBudget({ max: RENDER.linkMax }), seen: new Map([[given.uri, { did: given.did, value: given.value }]]) };
     // RT12: the record's tab shows its renderer's own icon (the carved door, the trail signpost), read from the
     // renderer's record as a tile's tab reads its tile's; the dot until then, and if it has none.
     const rdid = (/^at:\/\/([^/]+)\//.exec(renderer.uri) || [])[1];
@@ -1536,6 +1540,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (pic) { answerPicture(pane, pic); return; }
     const song = readAudioRequest(d.payload);
     if (song) { answerAudio(pane, song); return; }
+    const piece = readPieceRequest(d.payload);
+    if (piece) { answerPiece(pane, piece); return; }
+    const link = readLinkRequest(d.payload);
+    if (link) { answerLink(pane, link); return; }
     const address = readOpenRequest(d.payload);
     if (!address || !r.gate.take()) return;
     // A signpost's "Go to" (RW5): that way, in a new tab, to the place chosen, arriving at the signpost's entrance.
@@ -1626,6 +1634,43 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     } catch (err) {
       send({ gotAudio: req.cid, error: err instanceof NetError && err.code === 'too-large' ? 'too-big' : 'not-found' });
     }
+  }
+
+  // A video renderer's { piece, from } (claude/muxl-concert-plan.md): one media file the record it was handed lists in its
+  // muxl section (index.json, the header, an init, a one-second piece), fetched from that record's account's own server
+  // through the kept-files store (so a second watched again comes from memory), at most RENDER.pieceMaxBytes, and the very
+  // file the record names (its CID checked); answered { gotPiece, from, bytes } (handed over, not copied) or
+  // { gotPiece, from, error } with error one of not-allowed, too-big, too-many, changed, not-found. The bytes count against
+  // the tab's allowance per load (RENDER.pieceLoadBytes). No progress messages: a piece is a second of video.
+  async function answerPiece(pane, req) {
+    const mine = pane.attempt;
+    const r = pane.renderer;
+    const send = (payload, transfer) => { if (mine === pane.attempt && pane.frame) pane.frame.contentWindow.postMessage({ action: DOWN, payload: { gotPiece: req.cid, from: req.from, ...payload } }, '*', transfer || []); };
+    const source = pieceSource(req, r.given);
+    if (!source) return send({ error: 'not-allowed' });
+    if (source.size > RENDER.pieceMaxBytes) return send({ error: 'too-big' });
+    if (!r.pieces.take(source.size)) return send({ error: 'too-many' });
+    try {
+      const { pds } = await resolver.account(source.did);
+      if (mine !== pane.attempt) return;
+      const buf = await files.get(pds, source.did, req.cid, { left: Math.min(RENDER.pieceMaxBytes, r.pieces.budget.left) });
+      if (!buf) return send({ error: 'not-found' });
+      r.pieces.budget.left -= buf.byteLength;
+      if ((await rawCid(new Uint8Array(buf))) !== req.cid) return send({ error: 'changed' });
+      send({ bytes: buf }, [buf]);
+    } catch (err) {
+      send({ error: err instanceof NetError && err.code === 'too-large' ? 'too-big' : 'not-found' });
+    }
+  }
+
+  // A video renderer's { link, from }: one of the https links the record it was handed lists (its `links`), exactly as
+  // written there, shown in the link message (the site, the full address, who's asking, Open or Cancel): a tile can't
+  // open pages itself (the loader's containment). At most RENDER.linkMax per load; anything else is ignored.
+  function answerLink(pane, req) {
+    const r = pane.renderer;
+    const ok = linkAllowed(req, r.given);
+    if (!ok || !r.links.take() || !r.gate.take()) return;
+    linkMessage.show({ url: ok.url, from: `"${pane.title}" asks to open ${ok.label ? `"${ok.label}", ` : ''}a link its record lists.` });
   }
 
   // "Open in ▾" (RT3): the explorers, the remembered one ticked; choosing one opens the record in a new window (no
@@ -2101,7 +2146,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     starBtn.hidden = !k;
     const song = p.record?.song;
     postBtn.hidden = !((k && k.kind === 'tile' && canPostTile(k.did, auth.list())) || (song && song.playable && canPostTile(song.did, auth.list())));
-    const postWhat = song && !k ? 'this song' : 'this tile';
+    const postWhat = song && !k ? (song.video ? 'this video' : 'this song') : 'this tile';
     postBtn.title = postBtn.ariaLabel = `Post ${postWhat} to Tile posts`;
     postBtn.setAttribute('aria-label', `Post ${postWhat} to Tile posts`);
     saveFileBtn.hidden = !p.saveSource;

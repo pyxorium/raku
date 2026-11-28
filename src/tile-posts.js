@@ -28,6 +28,10 @@ import { tidTime } from './following.js';
 export const POST_COLLECTION = 'cafe.thunderbird.tile.post';
 // The kinds a song post can name (Tracks plays them, R3c-6).
 export const SONG_KINDS = Object.freeze(['cafe.thunderbird.audio.track', 'fm.plyr.track']);
+// The kinds a video post can name (Videos plays them: claude/muxl-concert-plan.md). A video post is a song post with a
+// different record: `tile` the renderer, `record` the video; the post lexicon doesn't change.
+export const VIDEO_KINDS = Object.freeze(['cafe.thunderbird.video.track']);
+export const POSTABLE_KINDS = Object.freeze([...SONG_KINDS, ...VIDEO_KINDS]);
 export const TEXT_MAX = 300;      // graphemes (the lexicon's maxGraphemes)
 export const ALT_MAX = 1000;
 
@@ -59,13 +63,13 @@ export function tileOf(uri) {
 }
 
 /**
- * A song post's `record` (PB2): a strongRef to a song (by DID) whose kind has a pinned renderer. → { did, collection,
- * rkey, uri, cid } | null (not a song, not by DID, no renderer, a bad version).
+ * A song post's `record` (PB2): a strongRef to a song or a video (by DID) whose kind has a pinned renderer. → { did,
+ * collection, rkey, uri, cid } | null (not a song or video, not by DID, no renderer, a bad version).
  */
 export function songRefOf(ref, renderers) {
   if (!ref || typeof ref !== 'object' || typeof ref.cid !== 'string' || !CID.test(ref.cid)) return null;
   const m = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(typeof ref.uri === 'string' ? ref.uri : '');
-  if (!m || !isDid(m[1]) || !SONG_KINDS.includes(m[2]) || !RKEY.test(m[3])) return null;
+  if (!m || !isDid(m[1]) || !POSTABLE_KINDS.includes(m[2]) || !RKEY.test(m[3])) return null;
   if (!(renderers ? renderers[m[2]] : rendererFor(m[2]))) return null;
   return { did: m[1], collection: m[2], rkey: m[3], uri: `at://${m[1]}/${m[2]}/${m[3]}`, cid: ref.cid };
 }
@@ -86,13 +90,16 @@ export function songLength(s) {
 }
 /**
  * What a song card says (the song posts mockup, PB4), from the song's record as stored. → { title, artist, where, when,
- * length, plyr, playable } — where: "venue, place" (ours) or the show from the album without the band; when: the date
- * written out, or the album's year; playable: its audio is on its account's own server (an audioBlob).
+ * length, plyr, playable, video, picture } — where: "venue, place" (ours) or the show from the album without the band;
+ * when: the date written out, or the album's year; playable: its audio is on its account's own server (an audioBlob).
+ * A video (VIDEO_KINDS) the same way (its length from durationMs): playable when its media is MUXL pieces Videos can stream; video: true; picture: its
+ * card picture's blob CID (imageBlob), or null.
  */
 export function songOf(value, collection) {
   const v = value && typeof value === 'object' ? value : {};
   const rec = v.recording && typeof v.recording === 'object' ? v.recording : {};
-  const title = plainText(v.title) || 'Untitled song';
+  const video = VIDEO_KINDS.includes(collection);
+  const title = plainText(v.title) || (video ? 'Untitled video' : 'Untitled song');
   const artist = plainText(v.artist);
   let where = [plainText(rec.venue), plainText(rec.place)].filter(Boolean).join(', ');
   let when = longDate(rec.date);
@@ -104,9 +111,15 @@ export function songOf(value, collection) {
     if (!where) where = parts.join(' · ');
     if (!when && date) when = longDate(date);
   }
-  const blob = v.audioBlob;
-  const playable = !!(blob && typeof blob === 'object' && blob.ref && typeof blob.ref.$link === 'string');
-  return { title, artist, where, when, length: songLength(v.duration), plyr: collection === 'fm.plyr.track', playable };
+  const blobCid = (b) => (b && typeof b === 'object' && b.ref && typeof b.ref.$link === 'string' && CID.test(b.ref.$link) ? b.ref.$link : null);
+  const m = v.muxl && typeof v.muxl === 'object' ? v.muxl : null;
+  const playable = video
+    ? v.format === 'muxl' && !!m && !!blobCid(m.index) && Array.isArray(m.tracks) && m.tracks.length > 0
+    : !!(v.audioBlob && typeof v.audioBlob === 'object' && v.audioBlob.ref && typeof v.audioBlob.ref.$link === 'string');
+  // a video's length is durationMs (as Streamplace's place.stream.video); a song's, duration in seconds
+  const seconds = video ? (Number.isInteger(v.durationMs) && v.durationMs > 0 ? v.durationMs / 1000 : undefined) : v.duration;
+  return { title, artist, where, when, length: songLength(seconds), plyr: collection === 'fm.plyr.track', playable,
+    video, picture: video ? blobCid(v.imageBlob) : null };
 }
 
 /** When a post was made: its createdAt if sensible (after 2023, not more than a day ahead), else its key's time. */

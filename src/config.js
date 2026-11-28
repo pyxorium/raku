@@ -571,6 +571,12 @@ export const RENDERERS = Object.freeze({
     cid: 'bafyreifdptbj6d5w33znfskwkm53aty4e2ggp4bqt7ph7ufwbuer22ebli' }),   // republished Nov 21 2026 (song posts: the compact layout, the new Bloom)
   'fm.plyr.track': Object.freeze({ name: 'Tracks', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n2sma5syva2d',
     cid: 'bafyreifdptbj6d5w33znfskwkm53aty4e2ggp4bqt7ph7ufwbuer22ebli' }),   // republished Nov 21 2026 (song posts: the compact layout, the new Bloom)
+  // The video renderer, "Videos" (claude/muxl-concert-plan.md): one video record (pyxorium/video-tracks), its MUXL
+  // pieces asked of Raku one second at a time ({ piece }), each checked; Listen only. node scripts/publish.mjs --video in
+  // C:\thunderbird-cafe\renderer-tiles prints these two values (its published.json: "video-renderer"). Until they're
+  // filled in, videos open the link message.
+  'cafe.thunderbird.video.track': Object.freeze({ name: 'Videos', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3dqswwjko2z',
+    cid: 'bafyreifmnvnguqwu63622xin3tuaaecrod7rk467dyuidzyqrg6ipyacxi' }),   // published Nov 27 2026
 });
 /** The pinned renderer for records of this kind, or null (none, or not pinned yet). */
 export function rendererFor(collection, renderers = RENDERERS) {
@@ -587,8 +593,13 @@ export const pinnedRenderers = (renderers = RENDERERS) => Object.keys(renderers)
 // (claude/raku-places-card-plan.md, PC6: a tile's banner). The song a track renderer asks for (R3c-4): at most
 // audioMaxBytes (100 MB; Bluesky's own limit is 50 MB a file), audioMax files per load, given up after audioMs (a long
 // song on a slow line), its progress sent at most every progressMs.
+// The pieces a video renderer asks for (claude/muxl-concert-plan.md): only the media files its record lists in its muxl
+// section, each at most pieceMaxBytes (index.json up to 2 MB; a piece is at most 1 MB), given up after pieceMs, and at
+// most pieceLoadBytes in all per load (as a tile's 500 MB: a long video watched twice). linkMax: links a renderer may
+// ask to open per load (each one shown in the link message first).
 export const RENDER = Object.freeze({ openMaxChars: 600, gapMs: 1000, handleMs: 1500, getMax: 20, pictureMaxBytes: 1024 * 1024,
-  audioMaxBytes: 100 * 1024 * 1024, audioMax: 3, audioMs: 20 * 60 * 1000, progressMs: 250 });
+  audioMaxBytes: 100 * 1024 * 1024, audioMax: 3, audioMs: 20 * 60 * 1000, progressMs: 250,
+  pieceMaxBytes: 2 * 1024 * 1024, pieceMs: 60 * 1000, pieceLoadBytes: 500 * 1024 * 1024, linkMax: 10 });
 // Sprite games (claude/raku-sprite-games-plan.md, SG1 to SG8): a tile that says { kind: "hello", v: 1 } on the data
 // channel (Cosmic Junkyard's messages) gets the current account's rpg.actor character, read from rpg.actor's Compendium
 // tile (SG1; the account's own actor.rpg.sprite record when it isn't there). The Compendium: its record (about 730 KB, it

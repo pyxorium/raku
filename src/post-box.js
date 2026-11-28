@@ -17,6 +17,8 @@ import { songOf } from './tile-posts.js';
 export const POST_HELP = 'Share it in Tile posts, where people can play it right in the post. A few words, or just the tile.';
 // A song (PB1, PB4): the post box as approved in claude/raku-song-posts-mockup.html.
 export const SONG_HELP = 'Share it in Tile posts, where people can play it right in the post, in Tracks. A few words, or just the song.';
+// A video (claude/muxl-concert-plan.md): the same post box, in its own words.
+export const VIDEO_HELP = 'Share it in Tile posts, where people can play it right in the post, in Videos. A few words, or just the video.';
 export const READBACK_WARNING = 'Raku couldn’t check the post afterwards. It may still have been posted; look in Tile posts before trying again.';
 
 const at = (handle) => (String(handle).startsWith('did:') ? handle : `@${handle}`);
@@ -62,17 +64,26 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
     if (!renderer) throw new Error("Raku has no tile that plays this kind of record.");
     const rec = await resolver.record(did, collection, rkey);
     const s = songOf(rec.value, collection);
-    if (!s.playable) throw new Error("This song's audio isn't on its account's own server, so Tracks can't play it.");
+    if (!s.playable) throw new Error(s.video ? "This video's media isn't stored in a way Videos plays (MUXL pieces on its account's own server)."
+      : "This song's audio isn't on its account's own server, so Tracks can't play it.");
     const by = await resolver.checkedHandle(did).catch(() => null);
     const uri = `at://${did}/${collection}/${rkey}`;
     const line = [s.artist, s.when, s.length].filter(Boolean).join(' · ');
     // the alt hint (PB4): the song's own words, as the card would read it aloud
     const hint = [s.title, s.artist, s.where ? `live at ${s.where}` : '', s.when].filter(Boolean).join(', ');
     return { did, uri, cid: rec.cid, name: s.title, description: hint, by: by || did,
-      song: { line, record: { uri, cid: rec.cid }, tile: { uri: renderer.uri, cid: renderer.cid }, renderer } };
+      song: { line, record: { uri, cid: rec.cid }, tile: { uri: renderer.uri, cid: renderer.cid }, renderer, video: s.video, picture: s.picture } };
   }
 
   function tileLine(t) {
+    if (t.song && t.song.video) {
+      // a video's line: its own card picture, the title, "band · date · length", who shares it, played by Videos
+      const pic = h('div', { class: 'wp-tile-pic' });
+      if (t.song.picture) resolver.account(t.did).then((acct) => kit.picture(pic, { pds: acct.pds, did: t.did, cid: t.song.picture })).catch(() => {});
+      return h('div', { class: 'wp-tile' }, pic,
+        h('div', { class: 'wp-tile-words' }, h('span', { class: 'wp-tile-name' }, t.name),
+          h('span', { class: 'wp-tile-by' }, t.song.line, h('br'), `shared by ${at(t.by)} · played by ${t.song.renderer.name}`)));
+    }
     if (t.song) {
       // the song's line (PB4): Tracks' own icon (the jukebox), the title, "band · date · length", who shares it
       const pic = h('div', { class: 'wp-tile-pic' });
@@ -98,9 +109,10 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
   // ---------- the post box (WP9) ----------
   function postForm(t, { back = null, words = {} } = {}) {
     const accounts = auth.list();
-    const heading = t.song ? 'Post this song' : 'Post this tile';
+    const what = t.song ? (t.song.video ? 'video' : 'song') : 'tile';
+    const heading = `Post this ${what}`;
     if (!canPostTile(t.did, accounts)) {
-      show(heading, [h('h2', {}, heading), h('p', {}, t.song ? "Only songs from your accounts signed in on this browser can be posted from Raku." : "Only tiles from your accounts signed in on this browser can be posted from Raku."), actions(btn('Close', () => dialog.close(), 'primary'))]);
+      show(heading, [h('h2', {}, heading), h('p', {}, `Only ${what}s from your accounts signed in on this browser can be posted from Raku.`), actions(btn('Close', () => dialog.close(), 'primary'))]);
       return;
     }
     const choices = fromChoices(t.did, accounts);
@@ -112,10 +124,10 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
     const lang = h('input', { class: 'wp-lang', id: 'wp-lang', placeholder: 'e.g. en', spellcheck: 'false', autocapitalize: 'off' });
     lang.value = words.lang || '';
     const more = h('details', { class: 'wp-more' }, h('summary', {}, 'More'), h('div', { class: 'wp-more-body' },
-      h('div', {}, h('label', { class: 'wp-label', for: 'wp-alt' }, h('span', {}, t.song ? 'Alt text: what the song is' : 'Alt text: what the tile is and does')), alt),
+      h('div', {}, h('label', { class: 'wp-label', for: 'wp-alt' }, h('span', {}, t.song ? `Alt text: what the ${what} is` : 'Alt text: what the tile is and does')), alt),
       h('div', {}, h('label', { class: 'wp-label', for: 'wp-lang' }, h('span', {}, 'Language')), lang)));
     if (words.alt || words.lang) more.open = true;
-    const from = h('select', { id: 'wp-from' }, ...choices.map((a) => h('option', { value: a.did }, `${at(a.handle)}${a.did === t.did ? (t.song ? ' (the song’s account)' : ' (the tile’s account)') : ''}`)));
+    const from = h('select', { id: 'wp-from' }, ...choices.map((a) => h('option', { value: a.did }, `${at(a.handle)}${a.did === t.did ? ` (the ${what}’s account)` : ''}`)));
     if (words.from && choices.some((a) => a.did === words.from)) from.value = words.from;
     const warn = h('div', {});
     const status = h('p', { class: 'rk-status', role: 'status', 'aria-live': 'polite' });
@@ -180,7 +192,7 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
     show(heading, [
       back ? h('button', { type: 'button', class: 'wp-back', onclick: () => back(kept()) }, icon('back', 16), 'Your tiles') : null,
       h('h2', {}, heading),
-      h('p', { class: 'wp-help' }, t.song ? SONG_HELP : POST_HELP),
+      h('p', { class: 'wp-help' }, t.song ? (t.song.video ? VIDEO_HELP : SONG_HELP) : POST_HELP),
       tileLine(t),
       h('label', { class: 'wp-label', for: 'wp-words' }, h('span', {}, 'Your words'), count),
       text, more,

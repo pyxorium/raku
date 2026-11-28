@@ -70,6 +70,8 @@ test('a record tab\'s title: its own name when it has one, else its key', () => 
   assert.equal(recordTitle({}, 'winter-forest'), 'winter-forest');
   assert.equal(recordTitle({ name: 42 }, 'k'), 'k');
   assert.equal(recordTitle({ name: 'x'.repeat(300) }, 'k').length, 120);
+  assert.equal(recordTitle({ title: 'Fruits of My Labor' }, '3n3c'), 'Fruits of My Labor', 'a song or video: its title');
+  assert.equal(recordTitle({ name: 'A name', title: 'A title' }, 'k'), 'A name', 'a name first');
 });
 
 test('the one request a renderer may make (RT5): open an at:// address, nothing else', () => {
@@ -254,4 +256,68 @@ test('at most RENDER.audioMax songs per load; progress at most every RENDER.prog
   const p = createProgress((r, total) => told.push([r, total]), { gapMs: 250, now: () => t });
   p(10, 100); t = 100; p(20, 100); t = 260; p(30, 100); t = 270; p(100, 100);
   assert.deepEqual(told, [[10, 100], [30, 100], [100, 100]]);
+});
+
+// ---------- videos (claude/muxl-concert-plan.md) ----------
+import { readPieceRequest, pieceSource, createPieceBudget, readLinkRequest, linkAllowed } from '../src/renderers.js';
+
+const VIDEO = 'cafe.thunderbird.video.track';
+const VURI = `at://did:plc:rqbqpaaluty5v47jwciowpik/${VIDEO}/3n3cvideoaaa2`;
+const vcid = (t) => `bafkrei${t}${'a'.repeat(52 - t.length)}`;
+const vb = (t, size) => ({ $type: 'blob', ref: { $link: vcid(t) }, mimeType: 'application/octet-stream', size });
+const video = (over = {}) => ({ uri: VURI, did: 'did:plc:rqbqpaaluty5v47jwciowpik', value: { $type: VIDEO, title: 'Fruits of My Labor', format: 'muxl',
+  muxl: { index: vb('index', 58000), header: vb('header', 95000), flat: { cid: vcid('flat'), size: 36332500 },
+    tracks: [{ kind: 'video', codec: 'avc1.64001f', init: vb('vinit', 691), segments: [vb('vsega', 400000), vb('vsegb', 410000)] },
+      { kind: 'audio', codec: 'mp4a.40.2', init: vb('ainit', 620), segments: [vb('asega', 37000), vb('asegb', 37000)] }] },
+  poster: vb('poster', 67000), imageBlob: vb('card', 93000),
+  links: [{ label: 'Waxahatchee', url: 'https://www.waxahatchee.com/' }, { label: 'Red Rocks Amphitheatre', url: 'https://www.redrocksonline.com/' }], ...over } });
+
+test('videos: the renderer is on the list (Videos); until its address and CID are filled in, videos open the link message', () => {
+  assert.equal(RENDERERS[VIDEO].name, 'Videos');
+  if (RENDERERS[VIDEO].uri) {
+    assert.match(RENDERERS[VIDEO].uri, /^at:\/\/did:plc:6vxjigxrqizmbo56gojxico3\/ing\.dasl\.masl\/[a-z2-7]{13}$/, 'published from thunderbird.cafe');
+    assert.match(RENDERERS[VIDEO].cid, /^bafyrei[a-z2-7]{52}$/);
+  } else assert.equal(rendererFor(VIDEO), null);
+  assert.deepEqual([RENDER.pieceMaxBytes, RENDER.pieceLoadBytes, RENDER.linkMax], [2 * 1024 * 1024, 500 * 1024 * 1024, 10]);
+});
+
+test('a video renderer\'s { piece }: only a media file its own record lists in muxl, by the address it was sent', () => {
+  assert.deepEqual(readPieceRequest({ piece: vcid('vsegb'), from: VURI }), { cid: vcid('vsegb'), from: VURI });
+  for (const bad of [{ piece: 'nope', from: VURI }, { piece: vcid('x'), from: 'https://x.example' }, { piece: vcid('x') }, null, 'x']) assert.equal(readPieceRequest(bad), null, JSON.stringify(bad));
+  const g = video();
+  for (const t of ['index', 'header', 'vinit', 'vsega', 'vsegb', 'ainit', 'asegb']) assert.ok(pieceSource({ cid: vcid(t), from: VURI }, g), t);
+  assert.deepEqual(pieceSource({ cid: vcid('vsegb'), from: VURI }, g), { did: 'did:plc:rqbqpaaluty5v47jwciowpik', size: 410000 });
+  assert.equal(pieceSource({ cid: vcid('poster'), from: VURI }, g), null, 'the poster is a picture request, not a piece');
+  assert.equal(pieceSource({ cid: vcid('card'), from: VURI }, g), null);
+  assert.equal(pieceSource({ cid: vcid('elsewhere'), from: VURI }, g), null, 'a file the record doesn\'t list');
+  assert.equal(pieceSource({ cid: vcid('vsega'), from: `${VURI}x` }, g), null, 'from another record');
+  assert.equal(pieceSource({ cid: vcid('vsega'), from: VURI }, video({ muxl: undefined })), null);
+  // a song's audio isn't a piece
+  assert.equal(pieceSource({ cid: vcid('song'), from: VURI }, { uri: VURI, did: 'did:plc:x', value: { audioBlob: vb('song', 5) } }), null);
+});
+
+test('a video renderer\'s allowance: bytes per load, as a tile\'s', () => {
+  const b = createPieceBudget({ bytes: 1000 });
+  assert.equal(b.take(600), true);
+  b.budget.left -= 600;
+  assert.equal(b.take(500), false, 'more than is left');
+  assert.equal(b.take(400), true);
+  b.budget.left -= 400;
+  assert.equal(b.take(1), false, 'spent');
+});
+
+test('a video renderer\'s { link }: only an https link its own record lists, exactly as written', () => {
+  assert.deepEqual(readLinkRequest({ link: 'https://www.redrocksonline.com/', from: VURI }), { url: 'https://www.redrocksonline.com/', from: VURI });
+  assert.equal(readLinkRequest({ link: 'https://x.example', from: 'nope' }), null);
+  assert.equal(readLinkRequest({ link: 5, from: VURI }), null);
+  const g = video();
+  assert.deepEqual(linkAllowed({ url: 'https://www.redrocksonline.com/', from: VURI }, g), { url: 'https://www.redrocksonline.com/', label: 'Red Rocks Amphitheatre' });
+  assert.equal(linkAllowed({ url: 'https://www.redrocksonline.com', from: VURI }, g), null, 'not exactly as written');
+  assert.equal(linkAllowed({ url: 'https://evil.example/', from: VURI }, g), null, 'not listed');
+  assert.equal(linkAllowed({ url: 'https://www.redrocksonline.com/', from: `${VURI}x` }, g), null, 'from another record');
+  assert.equal(linkAllowed({ url: 'http://plain.example/', from: VURI }, video({ links: [{ label: 'p', url: 'http://plain.example/' }] })), null, 'https only');
+  assert.equal(linkAllowed({ url: 'javascript:alert(1)', from: VURI }, video({ links: [{ label: 'j', url: 'javascript:alert(1)' }] })), null);
+  assert.equal(linkAllowed({ url: 'https://u:p@x.example/', from: VURI }, video({ links: [{ label: 'u', url: 'https://u:p@x.example/' }] })), null, 'no user names');
+  const five = Array.from({ length: 5 }, (_, i) => ({ label: `l${i}`, url: `https://l${i}.example/` }));
+  assert.equal(linkAllowed({ url: 'https://l4.example/', from: VURI }, video({ links: five })), null, 'only the first four (the lexicon\'s limit)');
 });
