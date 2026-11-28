@@ -196,8 +196,9 @@ def panel_text(page): return page.evaluate(f"(() => {{ const p = document.queryS
 try:
     with sync_playwright() as pw:
         b = pw.chromium.launch(args=['--host-resolver-rules=MAP *.localhost 127.0.0.1', '--autoplay-policy=no-user-gesture-required'])
-        def new_page(viewport):
-            ctx = b.new_context(viewport=viewport)
+        def new_page(viewport, phone=False):
+            # phone: a real phone's layout (is_mobile), where something sticking out widens the page (Nov 28, the owner's phone)
+            ctx = b.new_context(viewport=viewport, **({'is_mobile': True, 'has_touch': True, 'device_scale_factor': 3} if phone else {}))
             for host in ['https://plc.directory/**', 'https://public.api.bsky.app/**', 'https://pds.fakepds.net/**', 'https://lexicographer.space/**', 'https://cdn.bsky.app/**', 'https://appmosphe.re/**', 'https://typeahead.waow.tech/**', 'https://relay1.us-east.bsky.network/**']:
                 ctx.route(host, route)
             page = ctx.new_page()
@@ -298,7 +299,7 @@ try:
         page.click(BADGE)
         t = panel_text(page) or ''
         check('...the panel: played by Videos, chosen and pinned by Raku, every file checked; the record holds only the video',
-              'This video is played by Videos, a player tile Raku chose. Raku loads the exact version it pinned, by its address, and checks every file.' in t
+              'This video is played by a renderer tile, Videos, that Raku has chosen and approved. Raku fetches a single version of Videos by its address, and checks every file.' in t
               and "The video's record holds only the video and its details." in t, t)
         page.screenshot(path=str(OUT / 'known-player-video.png'), clip={'x': 0, 'y': 0, 'width': 1280, 'height': 330})
         page.keyboard.press('Escape')
@@ -321,7 +322,7 @@ try:
         check('...the check mark', wait_for(lambda: badge_shown(page), 10))
         page.click(BADGE)
         t = panel_text(page) or ''
-        check('...the panel worded for a song: played by Tracks', 'This song is played by Tracks, a player tile Raku chose. Raku loads the exact version it pinned, by its address, and checks every file.' in t
+        check('...the panel worded for a song: played by Tracks', 'This song is played by a renderer tile, Tracks, that Raku has chosen and approved. Raku fetches a single version of Tracks by its address, and checks every file.' in t
               and "The song's record holds only the song and its details." in t, t)
         page.keyboard.press('Escape')
 
@@ -335,24 +336,39 @@ try:
         check('no errors on Raku\'s page', not errs, json.dumps(errs[:5]))
         ctx.close()
 
-        # 8. a phone: the check mark, its panel and "Open in" inside the screen
-        ctx, page, console = new_page({'width': 390, 'height': 760})
-        go(page, f'at://{A_HANDLE}/{TILE}/3n3aakxwtwswp')
-        check('8. a phone: the squirrel\'s check mark', runs(page, 'video') and wait_for(lambda: badge_shown(page), 10))
-        page.click(BADGE)
-        box = page.evaluate(f"(() => {{ const r = document.querySelector('{PANEL}').getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, innerWidth, innerHeight]; }})()")
-        check('...its panel inside the screen', box[0] >= 0 and box[1] <= box[4] and box[3] <= box[5], json.dumps(box))
-        page.screenshot(path=str(OUT / 'known-player-phone.png'))
-        page.keyboard.press('Escape')
+        # 8. phones (a real phone's layout): the check mark, its panel and "Open in" inside the screen, the page never wider
+        PANEL_BOX = f"""(() => {{ const p = document.querySelector('{PANEL}').getBoundingClientRect(), a = document.querySelector('.addr-form').getBoundingClientRect(), d = document.documentElement;
+            return {{ l: p.left, r: p.right, t: p.top, b: p.bottom, formBottom: a.bottom, vw: d.clientWidth, vh: d.clientHeight, scrollW: d.scrollWidth, sx: scrollX, iw: innerWidth }}; }})()"""
+        def inside(x): return x and x['l'] >= 7.5 and x['r'] <= x['vw'] - 7.5 and x['b'] <= x['vh'] and x['scrollW'] <= x['vw'] and x['sx'] == 0 and abs(x['t'] - x['formBottom'] - 6) <= 1
+        for (w, h) in [(390, 760), (320, 640)]:
+            ctx, page, console = new_page({'width': w, 'height': h}, phone=True)
+            go(page, f'at://{A_HANDLE}/{TILE}/3n3aakxwtwswp')
+            check(f'8. a phone ({w} px): the squirrel\'s check mark', runs(page, 'video') and wait_for(lambda: badge_shown(page), 10))
+            page.tap(BADGE)
+            box = wait_for(lambda: panel_text(page) and page.evaluate(PANEL_BOX), 3)
+            check(f'...({w} px) its panel under the address box, 8 px in from both sides, the page no wider than the screen', inside(box), json.dumps(box))
+            page.screenshot(path=str(OUT / f'known-player-phone-{w}.png'))
+            page.keyboard.press('Escape')
+            go(page, f'at://{P_HANDLE}/{VIDEO}/concert')
+            check(f'...({w} px) a video: the check mark', runs(page, '.cell') and wait_for(lambda: badge_shown(page), 10))
+            g = page.evaluate(f"""(() => {{ const r = (s) => document.querySelector(s).getBoundingClientRect(); const b = r('{BADGE}'), a = r('.addr'), o = r('.openin-btn');
+                return {{ b: [b.left, b.right, b.top, b.bottom], a: [a.left, a.right], o: [o.left, o.right, o.top, o.bottom], w: document.documentElement.clientWidth }}; }})()""")
+            check(f'...({w} px) the check mark inside the address box, "Open in" beside it, both on the screen', g['a'][0] <= g['b'][0] and g['b'][1] <= g['a'][1] and g['o'][1] <= g['w'] and g['o'][0] >= 0 and (g['o'][0] >= g['a'][1] or g['o'][2] >= g['b'][3]), json.dumps(g))
+            page.tap(BADGE)
+            box = wait_for(lambda: panel_text(page) and page.evaluate(PANEL_BOX), 3)
+            check(f'...({w} px) its panel inside the screen, the page no wider', inside(box), json.dumps(box))
+            page.screenshot(path=str(OUT / f'known-player-phone-video-{w}.png'))
+            page.tap('.pane.front iframe.tile-frame')
+            check(f'...({w} px) a tap on the video closes it', wait_for(lambda: panel_text(page) is None, 3))
+            ctx.close()
+        # and on a computer: still under the address box, lined up with its left end
+        ctx, page, console = new_page({'width': 1280, 'height': 860})
         go(page, f'at://{P_HANDLE}/{VIDEO}/concert')
-        check('...a video: the check mark', runs(page, '.cell') and wait_for(lambda: badge_shown(page), 10))
-        g = page.evaluate(f"""(() => {{ const r = (s) => document.querySelector(s).getBoundingClientRect(); const b = r('{BADGE}'), a = r('.addr'), o = r('.openin-btn');
-            return {{ b: [b.left, b.right, b.top, b.bottom], a: [a.left, a.right], o: [o.left, o.right, o.top, o.bottom], w: innerWidth }}; }})()""")
-        check('...the check mark inside the address box, "Open in" beside it, both on the screen', g['a'][0] <= g['b'][0] and g['b'][1] <= g['a'][1] and g['o'][1] <= g['w'] and g['o'][0] >= 0 and (g['o'][0] >= g['a'][1] or g['o'][2] >= g['b'][3]), json.dumps(g))
+        wait_for(lambda: badge_shown(page), 15)
         page.click(BADGE)
-        box = page.evaluate(f"(() => {{ const r = document.querySelector('{PANEL}').getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, innerWidth, innerHeight]; }})()")
-        check('...its panel inside the screen', box[0] >= 0 and box[1] <= box[4] and box[3] <= box[5], json.dumps(box))
-        page.screenshot(path=str(OUT / 'known-player-phone-video.png'))
+        box = wait_for(lambda: panel_text(page) and page.evaluate(PANEL_BOX), 3)
+        left = page.evaluate("document.querySelector('.addr-form').getBoundingClientRect().left")
+        check('9. a computer: the panel under the address box, at its left end, 400 px wide', box and abs(box['l'] - left) <= 1 and abs(box['r'] - box['l'] - 400) <= 1 and abs(box['t'] - box['formBottom'] - 6) <= 1, json.dumps(box))
         ctx.close()
         b.close()
 finally:

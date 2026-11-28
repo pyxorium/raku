@@ -685,7 +685,7 @@ a { color: var(--glaze-light); }
 .check-btn[hidden] { display: none; }
 .check-btn:hover, .check-btn[aria-expanded="true"] { background: rgba(var(--tint-rgb),.08); }
 .addr-form.has-check .addr { padding-left: 32px; }
-.check-panel { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; width: min(400px, calc(100vw - 16px)); padding: 10px 14px;
+.check-panel { position: fixed; left: 8px; top: 56px; z-index: 30; width: min(400px, calc(100vw - 16px)); box-sizing: border-box; padding: 10px 14px;
   border-radius: 9px; background: var(--raised); border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(var(--shadow-rgb),.55);
   color: var(--text); font-size: 13px; line-height: 1.45; }
 .check-panel[hidden] { display: none; }

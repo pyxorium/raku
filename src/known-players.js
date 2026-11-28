@@ -90,8 +90,8 @@ export function badgeWords(badge) {
   const what = badge.what === 'video' ? 'video' : 'song';
   return {
     title: 'Player chosen by Raku',
-    lines: [
-      `This ${what} is played by ${badge.name}, a player tile Raku chose. Raku loads the exact version it pinned, by its address, and checks every file.`,
+    lines: [   // (owner's words, Nov 28: who chose it, and which one)
+      `This ${what} is played by a renderer tile, ${badge.name}, that Raku has chosen and approved. Raku fetches a single version of ${badge.name} by its address, and checks every file.`,
       `The ${what}'s record holds only the ${what} and its details.`,
     ],
   };

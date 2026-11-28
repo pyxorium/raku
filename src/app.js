@@ -1722,13 +1722,17 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (!words) { checkPanel.hidden = true; checkBtn.setAttribute('aria-expanded', 'false'); return; }
     checkPanel.dataset.title = words.title;
     checkPanel.replaceChildren(h('p', { class: 'check-head' }, icon('check', 14), words.title), ...words.lines.map((t) => h('p', {}, t)));
-    checkPanel.style.left = '';
+    // Pinned to the screen (position: fixed), under the address box, within the width you can actually see: on a phone the
+    // address box starts after the account button, and a panel placed by it could stick out and widen the page (Nov 28,
+    // owner's phone: innerWidth then reports the widened page, so measure with the root's clientWidth).
+    const vw = document.documentElement.clientWidth || innerWidth;
+    const box = form.getBoundingClientRect();
+    const width = Math.min(400, vw - 16);
+    checkPanel.style.width = `${width}px`;
+    checkPanel.style.left = `${Math.round(Math.max(8, Math.min(box.left, vw - 8 - width)))}px`;
+    checkPanel.style.top = `${Math.round(box.bottom + 6)}px`;
     checkPanel.hidden = false;
     checkBtn.setAttribute('aria-expanded', 'true');
-    // kept on the screen: on a phone the address box starts after the account button, so the panel moves left to fit
-    const r = checkPanel.getBoundingClientRect();
-    const shift = Math.max(8 - r.left, Math.min(0, innerWidth - 8 - r.right));
-    if (shift) checkPanel.style.left = `${Math.round(shift)}px`;
   }
   document.addEventListener('pointerdown', (e) => { if (!checkPanel.hidden && !checkBtn.contains(e.target) && !checkPanel.contains(e.target)) toggleCheck(false); }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !checkPanel.hidden) { toggleCheck(false); checkBtn.focus(); } });
