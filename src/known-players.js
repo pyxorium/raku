@@ -88,10 +88,12 @@ export function badgeWords(badge) {
     };
   }
   const what = badge.what === 'video' ? 'video' : 'song';
+  // what Raku checks of the media itself before handing it over (answerPiece, answerAudio in app.js)
+  const media = what === 'video' ? 'each piece of the video' : "the song's audio file";
   return {
     title: 'Player chosen by Raku',
-    lines: [   // (owner's words, Nov 28: who chose it, and which one)
-      `This ${what} is played by a renderer tile, ${badge.name}, that Raku has chosen and approved. Raku fetches a single version of ${badge.name} by its address, and checks every file.`,
+    lines: [   // (owner's words, Nov 28: who chose it, and which one; Nov 29: whose files, and the media checked too)
+      `This ${what} is played by a renderer tile, ${badge.name}, that Raku has chosen and approved. Raku fetches a single version of ${badge.name} by its address, and checks every one of ${badge.name}' files. Raku also checks ${media} against its CID before handing it to ${badge.name}.`,
       `The ${what}'s record holds only the ${what} and its details.`,
     ],
   };

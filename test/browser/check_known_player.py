@@ -56,7 +56,7 @@ def renderer_tile(folder, rkey, cid, name, files):
         'icons': [{'src': '/icon.png'}], 'sizing': {'width': 960, 'height': 540}}, 'createdAt': '2026-11-28T12:00:00Z'})
 VR_RKEY, VR_CID = '3n3cvideostest', 'bafyreivideosrenderertestpinaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 TR_RKEY, TR_CID = '3n3ctrackstest', 'bafyreitracksrenderertestpinaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-renderer_tile('video', VR_RKEY, VR_CID, 'Videos', ['index.html', 'video.css', 'video.js', 'view.js', 'cid.js', 'icon.png', 'banner.png'])
+renderer_tile('video', VR_RKEY, VR_CID, 'Clips', ['index.html', 'video.css', 'video.js', 'view.js', 'cid.js', 'icon.png', 'banner.png'])
 renderer_tile('track', TR_RKEY, TR_CID, 'Tracks', ['index.html', 'track.css', 'track.js', 'view.js', 'looks.js', 'aurora.js', 'icon.png', 'banner.png'])
 
 # ---- the two videos, in the shape video-tracks' publish-video.mjs writes ----
@@ -120,7 +120,7 @@ if COPY.exists(): shutil.rmtree(COPY)
 shutil.copytree(RAKU_SRC, COPY, ignore=shutil.ignore_patterns('node_modules', '.git', 'dist', 'shots'), symlinks=True)
 os.symlink(RAKU_SRC / 'node_modules', COPY / 'node_modules')
 cfg = (COPY / 'src' / 'config.js').read_text()
-cfg = re.sub(r"'cafe\.thunderbird\.video\.track': Object\.freeze\(\{[^}]*\}\),", f"'{VIDEO}': Object.freeze({{ name: 'Videos', uri: 'at://{A}/{TILE}/{VR_RKEY}', cid: '{VR_CID}' }}),", cfg, count=1)
+cfg = re.sub(r"'cafe\.thunderbird\.video\.track': Object\.freeze\(\{[^}]*\}\),", f"'{VIDEO}': Object.freeze({{ name: 'Clips', uri: 'at://{A}/{TILE}/{VR_RKEY}', cid: '{VR_CID}' }}),", cfg, count=1)
 cfg = re.sub(r"'cafe\.thunderbird\.audio\.track': Object\.freeze\(\{[^}]*\}\),", f"'{SONG}': Object.freeze({{ name: 'Tracks', uri: 'at://{A}/{TILE}/{TR_RKEY}', cid: '{TR_CID}' }}),", cfg, count=1)
 assert VR_CID in cfg and TR_CID in cfg, 'the RENDERERS entries were not found'
 (COPY / 'src' / 'config.js').write_text(cfg)
@@ -299,7 +299,7 @@ try:
         page.click(BADGE)
         t = panel_text(page) or ''
         check('...the panel: played by Videos, chosen and pinned by Raku, every file checked; the record holds only the video',
-              'This video is played by a renderer tile, Videos, that Raku has chosen and approved. Raku fetches a single version of Videos by its address, and checks every file.' in t
+              "This video is played by a renderer tile, Clips, that Raku has chosen and approved. Raku fetches a single version of Clips by its address, and checks every one of Clips' files. Raku also checks each piece of the video against its CID before handing it to Clips." in t
               and "The video's record holds only the video and its details." in t, t)
         page.screenshot(path=str(OUT / 'known-player-video.png'), clip={'x': 0, 'y': 0, 'width': 1280, 'height': 330})
         page.keyboard.press('Escape')
@@ -322,7 +322,7 @@ try:
         check('...the check mark', wait_for(lambda: badge_shown(page), 10))
         page.click(BADGE)
         t = panel_text(page) or ''
-        check('...the panel worded for a song: played by Tracks', 'This song is played by a renderer tile, Tracks, that Raku has chosen and approved. Raku fetches a single version of Tracks by its address, and checks every file.' in t
+        check('...the panel worded for a song: played by Tracks', "This song is played by a renderer tile, Tracks, that Raku has chosen and approved. Raku fetches a single version of Tracks by its address, and checks every one of Tracks' files. Raku also checks the song's audio file against its CID before handing it to Tracks." in t
               and "The song's record holds only the song and its details." in t, t)
         page.keyboard.press('Escape')
 

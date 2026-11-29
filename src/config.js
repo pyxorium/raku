@@ -571,12 +571,12 @@ export const RENDERERS = Object.freeze({
     cid: 'bafyreifdptbj6d5w33znfskwkm53aty4e2ggp4bqt7ph7ufwbuer22ebli' }),   // republished Nov 21 2026 (song posts: the compact layout, the new Bloom)
   'fm.plyr.track': Object.freeze({ name: 'Tracks', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n2sma5syva2d',
     cid: 'bafyreifdptbj6d5w33znfskwkm53aty4e2ggp4bqt7ph7ufwbuer22ebli' }),   // republished Nov 21 2026 (song posts: the compact layout, the new Bloom)
-  // The video renderer, "Videos" (claude/muxl-concert-plan.md): one video record (pyxorium/video-tracks), its MUXL
+  // The video renderer, "Clips" (called Videos until Nov 29; claude/muxl-concert-plan.md, claude/clips-rename-plan.md): one video record (pyxorium/video-tracks), its MUXL
   // pieces asked of Raku one second at a time ({ piece }), each checked; Listen only. node scripts/publish.mjs --video in
   // C:\thunderbird-cafe\renderer-tiles prints these two values (its published.json: "video-renderer"). Until they're
   // filled in, videos open the link message.
-  'cafe.thunderbird.video.track': Object.freeze({ name: 'Videos', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3fk6nz7yw2i',
-    cid: 'bafyreiakhxw3um573df7f4d5enswrk3vuevajxlbbbdwwvcec7v5zsz7ki' }),   // published Nov 27 2026; republished Nov 28 (Try one, the Player row)
+  'cafe.thunderbird.video.track': Object.freeze({ name: 'Clips', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3hqsmajta2h',
+    cid: 'bafyreihmhbbilqobqjnpccbdwxfhyirvntbpudnopmjalwtjgoiy5hl5li' }),   // published Nov 27 2026; republished Nov 28 (Try one, the Player row); Nov 29 as Clips (keep 3n3fk6nz7yw2i: the two video posts name it)
 });
 /** The pinned renderer for records of this kind, or null (none, or not pinned yet). */
 export function rendererFor(collection, renderers = RENDERERS) {

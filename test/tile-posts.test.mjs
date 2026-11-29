@@ -266,7 +266,7 @@ test('video posts: the kind a post may name besides songs; a video post is a son
   assert.deepEqual(VIDEO_KINDS, ['cafe.thunderbird.video.track']);
   assert.deepEqual(POSTABLE_KINDS, [...SONG_KINDS, ...VIDEO_KINDS]);
   const ref = { uri: `at://${A}/cafe.thunderbird.video.track/3n3cvideoaaa2`, cid: VCID('rec') };
-  const pinned = { 'cafe.thunderbird.video.track': { name: 'Videos', uri: `at://${A}/ing.dasl.masl/3n3cvidrend22`, cid: VCID('rend') } };
+  const pinned = { 'cafe.thunderbird.video.track': { name: 'Clips', uri: `at://${A}/ing.dasl.masl/3n3cvidrend22`, cid: VCID('rend') } };
   assert.deepEqual(songRefOf(ref, pinned), { did: A, collection: 'cafe.thunderbird.video.track', rkey: '3n3cvideoaaa2', uri: ref.uri, cid: ref.cid });
   assert.equal(songRefOf(ref, {}), null, 'no pinned renderer for videos: none (the post shows its tile, as before)');
 });
@@ -274,7 +274,7 @@ test('video posts: the kind a post may name besides songs; a video post is a son
 test('what a video card says: the card\'s line as the song posts, its card picture; playable only as MUXL', () => {
   const v = songOf(concertValue(), 'cafe.thunderbird.video.track');
   assert.deepEqual(v, { title: 'Fruits of My Labor', artist: 'Waxahatchee', where: 'Red Rocks Amphitheatre, Morrison, CO', when: 'May 3, 2022', length: '1:20', plyr: false, playable: true, video: true, picture: VCID('card') });
-  assert.equal(songOf(concertValue({ format: 'webm' }), 'cafe.thunderbird.video.track').playable, false, 'a format Videos doesn\'t play');
+  assert.equal(songOf(concertValue({ format: 'webm' }), 'cafe.thunderbird.video.track').playable, false, 'a format Clips doesn\'t play');
   assert.equal(songOf(concertValue({ muxl: undefined }), 'cafe.thunderbird.video.track').playable, false);
   assert.equal(songOf(concertValue({ imageBlob: undefined }), 'cafe.thunderbird.video.track').picture, null);
   assert.equal(songOf({}, 'cafe.thunderbird.video.track').title, 'Untitled video');

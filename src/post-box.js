@@ -18,7 +18,7 @@ export const POST_HELP = 'Share it in Tile posts, where people can play it right
 // A song (PB1, PB4): the post box as approved in claude/raku-song-posts-mockup.html.
 export const SONG_HELP = 'Share it in Tile posts, where people can play it right in the post, in Tracks. A few words, or just the song.';
 // A video (claude/muxl-concert-plan.md): the same post box, in its own words.
-export const VIDEO_HELP = 'Share it in Tile posts, where people can play it right in the post, in Videos. A few words, or just the video.';
+export const VIDEO_HELP = 'Share it in Tile posts, where people can play it right in the post, in Clips. A few words, or just the video.';
 export const READBACK_WARNING = 'Raku couldn’t check the post afterwards. It may still have been posted; look in Tile posts before trying again.';
 
 const at = (handle) => (String(handle).startsWith('did:') ? handle : `@${handle}`);
@@ -64,7 +64,7 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
     if (!renderer) throw new Error("Raku has no tile that plays this kind of record.");
     const rec = await resolver.record(did, collection, rkey);
     const s = songOf(rec.value, collection);
-    if (!s.playable) throw new Error(s.video ? "This video's media isn't stored in a way Videos plays (MUXL pieces on its account's own server)."
+    if (!s.playable) throw new Error(s.video ? "This video's media isn't stored in a way Clips plays (MUXL pieces on its account's own server)."
       : "This song's audio isn't on its account's own server, so Tracks can't play it.");
     const by = await resolver.checkedHandle(did).catch(() => null);
     const uri = `at://${did}/${collection}/${rkey}`;

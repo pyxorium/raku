@@ -1196,8 +1196,12 @@ Raku holds back the keys from a new tile while it's open).
   means no check mark: the tile runs as any tile does. Panel: "Known player": the files match the addresses on Raku's
   list; recognizing the player says which code this is, not what it does. A revised squirrel needs its new addresses in
   the list.
-- **A song or a video played by its renderer** (`PLAYED_BY`: Tracks and Videos, not Places or Signposts): once the
-  pinned renderer is running (the pinned loader has checked its record and every file). Panel: "Player chosen by Raku".
+- **A song or a video played by its renderer** (`PLAYED_BY`: Tracks and Clips, not Places or Signposts; Clips was called
+  Videos until Nov 29): once the pinned renderer is running (the pinned loader has checked its record and every file).
+  Panel: "Player chosen by Raku": "This video is played by a renderer tile, Clips, that Raku has chosen and approved.
+  Raku fetches a single version of Clips by its address, and checks every one of Clips' files. Raku also checks each
+  piece of the video against its CID before handing it to Clips." (a song: Tracks, and "the song's audio file"; owner,
+  Nov 29), then the record line.
 - The rules and words: `src\known-players.js` (no DOM); `test\known-players.test.mjs` (the squirrel's file list in
   `test\fixtures\muxl-squirrel-tile.json`).
 - Also in this round: Raku's picture check walks up to 50,000 blobs (`BLOBS_MAX` in `src\renderers.js`; it was 500,

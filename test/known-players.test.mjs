@@ -102,12 +102,12 @@ test("the panel's words: recognition by address, and who chose the player; never
   const p = badgeWords({ kind: 'player', player: MUXL });
   assert.equal(p.title, 'Known player');
   assert.match(p.lines[0], /^This video tile brings its own player\. Raku recognizes it: its files match the addresses on Raku's list/);
-  const v = badgeWords({ kind: 'played', what: 'video', name: 'Videos' });
+  const v = badgeWords({ kind: 'played', what: 'video', name: 'Clips' });
   assert.equal(v.title, 'Player chosen by Raku');
-  assert.equal(v.lines[0], 'This video is played by a renderer tile, Videos, that Raku has chosen and approved. Raku fetches a single version of Videos by its address, and checks every file.');
+  assert.equal(v.lines[0], "This video is played by a renderer tile, Clips, that Raku has chosen and approved. Raku fetches a single version of Clips by its address, and checks every one of Clips' files. Raku also checks each piece of the video against its CID before handing it to Clips.");
   assert.equal(v.lines[1], "The video's record holds only the video and its details.");
   const s = badgeWords({ kind: 'played', what: 'song', name: 'Tracks' });
-  assert.equal(s.lines[0], 'This song is played by a renderer tile, Tracks, that Raku has chosen and approved. Raku fetches a single version of Tracks by its address, and checks every file.');
+  assert.equal(s.lines[0], "This song is played by a renderer tile, Tracks, that Raku has chosen and approved. Raku fetches a single version of Tracks by its address, and checks every one of Tracks' files. Raku also checks the song's audio file against its CID before handing it to Tracks.");
   for (const w of [p, v, s]) for (const line of [w.title, ...w.lines]) assert.doesNotMatch(line, /fingerprint|safe|secure/i, line);
   assert.equal(badgeWords(null), null);
 });

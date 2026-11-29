@@ -288,8 +288,8 @@ const video = (over = {}) => ({ uri: VURI, did: 'did:plc:rqbqpaaluty5v47jwciowpi
   poster: vb('poster', 67000), imageBlob: vb('card', 93000),
   links: [{ label: 'Waxahatchee', url: 'https://www.waxahatchee.com/' }, { label: 'Red Rocks Amphitheatre', url: 'https://www.redrocksonline.com/' }], ...over } });
 
-test('videos: the renderer is on the list (Videos); until its address and CID are filled in, videos open the link message', () => {
-  assert.equal(RENDERERS[VIDEO].name, 'Videos');
+test('videos: the renderer is on the list (Clips, called Videos until Nov 29); until its address and CID are filled in, videos open the link message', () => {
+  assert.equal(RENDERERS[VIDEO].name, 'Clips');
   if (RENDERERS[VIDEO].uri) {
     assert.match(RENDERERS[VIDEO].uri, /^at:\/\/did:plc:6vxjigxrqizmbo56gojxico3\/ing\.dasl\.masl\/[a-z2-7]{13}$/, 'published from thunderbird.cafe');
     assert.match(RENDERERS[VIDEO].cid, /^bafyrei[a-z2-7]{52}$/);
@@ -336,4 +336,12 @@ test('a video renderer\'s { link }: only an https link its own record lists, exa
   assert.equal(linkAllowed({ url: 'https://u:p@x.example/', from: VURI }, video({ links: [{ label: 'u', url: 'https://u:p@x.example/' }] })), null, 'no user names');
   const five = Array.from({ length: 5 }, (_, i) => ({ label: `l${i}`, url: `https://l${i}.example/` }));
   assert.equal(linkAllowed({ url: 'https://l4.example/', from: VURI }, video({ links: five })), null, 'only the first four (the lexicon\'s limit)');
+});
+
+test('the video renderer named Clips where Raku writes its name (claude/clips-rename-plan.md, R2): the post box', async () => {
+  const { VIDEO_HELP } = await import('../src/post-box.js');
+  assert.equal(VIDEO_HELP, 'Share it in Tile posts, where people can play it right in the post, in Clips. A few words, or just the video.');
+  const src = (await import('node:fs')).readFileSync(new URL('../src/post-box.js', import.meta.url), 'utf8');
+  assert.ok(src.includes("This video's media isn't stored in a way Clips plays (MUXL pieces on its account's own server)."));
+  assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /\bVideos\b/, 'no "Videos" left in what the post box shows');
 });

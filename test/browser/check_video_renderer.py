@@ -47,7 +47,7 @@ VR_RKEY = '3n3cvideostest'
 VR_CID = 'bafyreivideosrenderertestpinaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 vdir = RENDERER_TILES / 'video' / 'tile'
 vres = {('/' if f == 'index.html' else f'/{f}'): res((vdir / f).read_bytes(), TYPES[Path(f).suffix]) for f in ['index.html', 'video.css', 'video.js', 'view.js', 'cid.js', 'icon.png', 'banner.png']}
-records = {(A, TILE, VR_RKEY): (VR_CID, {'$type': TILE, 'cid': 'bafyreimanifestvideos', 'tile': {'name': 'Videos', 'description': 'Plays a video.', 'resources': vres,
+records = {(A, TILE, VR_RKEY): (VR_CID, {'$type': TILE, 'cid': 'bafyreimanifestvideos', 'tile': {'name': 'Clips', 'description': 'Plays a video.', 'resources': vres,
     'icons': [{'src': '/icon.png'}], 'screenshots': [{'src': '/banner.png'}], 'sizing': {'width': 960, 'height': 540}}, 'createdAt': '2026-11-28T12:00:00Z'})}
 
 # ---- the concert, from the real media, in the shape video-tracks' publish-video.mjs writes ----
@@ -118,7 +118,7 @@ if COPY.exists(): shutil.rmtree(COPY)
 shutil.copytree(RAKU_SRC, COPY, ignore=shutil.ignore_patterns('node_modules', '.git', 'dist', 'shots'), symlinks=True)
 os.symlink(RAKU_SRC / 'node_modules', COPY / 'node_modules')
 cfg = (COPY / 'src' / 'config.js').read_text()
-pin = (f"'{VIDEO}': Object.freeze({{ name: 'Videos', uri: 'at://{A}/{TILE}/{VR_RKEY}', cid: '{VR_CID}' }}),"
+pin = (f"'{VIDEO}': Object.freeze({{ name: 'Clips', uri: 'at://{A}/{TILE}/{VR_RKEY}', cid: '{VR_CID}' }}),"
        f"\n  '{PROBE}': Object.freeze({{ name: 'Video probe', uri: 'at://{A}/{TILE}/{PROBE_RKEY}', cid: '{PROBE_CID}' }}),")
 cfg2 = re.sub(r"'cafe\.thunderbird\.video\.track': Object\.freeze\(\{[^}]*\}\),", pin, cfg, count=1)
 assert VR_CID in cfg2, 'the video RENDERERS entry was not found'
