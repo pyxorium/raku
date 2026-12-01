@@ -120,7 +120,7 @@ if COPY.exists(): shutil.rmtree(COPY)
 shutil.copytree(RAKU_SRC, COPY, ignore=shutil.ignore_patterns('node_modules', '.git', 'dist', 'shots'), symlinks=True)
 os.symlink(RAKU_SRC / 'node_modules', COPY / 'node_modules')
 cfg = (COPY / 'src' / 'config.js').read_text()
-cfg = re.sub(r"'cafe\.thunderbird\.video\.track': Object\.freeze\(\{[^}]*\}\),", f"'{VIDEO}': Object.freeze({{ name: 'Clips', uri: 'at://{A}/{TILE}/{VR_RKEY}', cid: '{VR_CID}' }}),", cfg, count=1)
+cfg = re.sub(r"'cafe\.thunderbird\.video\.track': (?:Object\.freeze\(\{[^}]*\}\)|CLIPS),", f"'{VIDEO}': Object.freeze({{ name: 'Clips', uri: 'at://{A}/{TILE}/{VR_RKEY}', cid: '{VR_CID}' }}),", cfg, count=1)
 cfg = re.sub(r"'cafe\.thunderbird\.audio\.track': Object\.freeze\(\{[^}]*\}\),", f"'{SONG}': Object.freeze({{ name: 'Tracks', uri: 'at://{A}/{TILE}/{TR_RKEY}', cid: '{TR_CID}' }}),", cfg, count=1)
 assert VR_CID in cfg and TR_CID in cfg, 'the RENDERERS entries were not found'
 (COPY / 'src' / 'config.js').write_text(cfg)

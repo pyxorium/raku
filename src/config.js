@@ -2,6 +2,7 @@
 import { RUN_COLLECTION as COSMIC_JUNKYARD_RUN, hostRecord as cosmicJunkyardRun } from './games/cosmicjunkyard-run.js';
 import { hostRecordFor as declaredRecordFor } from './games/declared-game.js';
 import { PRISM_COLLECTION, hostRecord as prismGame, describeGame as describePrismGame, label as prismLabel, oncePer as prismOncePer, onceSince as prismOnceSince, onceTaken as prismOnceTaken } from './games/prism-game.js';
+import { CLIPS } from 'renderer-host/clips.js';
 //
 // Raku's own address lives here and only here (SITE.origin): public/CNAME, the
 // sign-in description (oauth.json, written from oauthMetadata() below by vite.config.js on build) and
@@ -573,11 +574,10 @@ export const RENDERERS = Object.freeze({
   'fm.plyr.track': Object.freeze({ name: 'Tracks', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n2sma5syva2d',
     cid: 'bafyreifdptbj6d5w33znfskwkm53aty4e2ggp4bqt7ph7ufwbuer22ebli' }),   // republished Nov 21 2026 (song posts: the compact layout, the new Bloom)
   // The video renderer, "Clips" (called Videos until Nov 29; claude/muxl-concert-plan.md, claude/clips-rename-plan.md): one video record (pyxorium/video-tracks), its MUXL
-  // pieces asked of Raku one second at a time ({ piece }), each checked; Listen only. node scripts/publish.mjs --video in
-  // C:\thunderbird-cafe\renderer-tiles prints these two values (its published.json: "video-renderer"). Until they're
-  // filled in, videos open the link message.
-  'cafe.thunderbird.video.track': Object.freeze({ name: 'Clips', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3l3vhqeqs2f',
-    cid: 'bafyreicdtfizvgevhyxu5useduhmq5qe24r47izxdkysxdlwvrzp6gxjzq' }),   // published Nov 27 2026; republished Nov 28 (Try one, the Player row); Nov 29 as Clips (3n3hqsmajta2h); Nov 30 with S2PA signatures shown (claude/s2pa-video-plan.md); keep 3n3hqsmajta2h and 3n3fk6nz7yw2i (the two video posts name the latter)
+  // pieces asked of Raku one second at a time ({ piece }), each checked; Listen only. Its pin (address and record CID)
+  // comes from renderer-host with the host code it was tested with (node scripts/publish.mjs --video in
+  // C:\thunderbird-cafe\renderer-tiles prints the two values; its published.json: "video-renderer").
+  'cafe.thunderbird.video.track': CLIPS,   // since Dec 1 2026 pinned in renderer-host (pyxorium/renderer-host, src/clips.js; claude/renderer-host-module-plan.md, RH7): at://…/3n3l3vhqeqs2f, published Nov 30 2026 with S2PA signatures shown; a Clips republish means a new pin there, a new tag, and Raku's package.json moving to it; keep 3n3hqsmajta2h and 3n3fk6nz7yw2i (the video posts name them)
 });
 /** The pinned renderer for records of this kind, or null (none, or not pinned yet). */
 export function rendererFor(collection, renderers = RENDERERS) {

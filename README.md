@@ -1215,7 +1215,8 @@ Raku holds back the keys from a new tile while it's open).
 Decided in `claude/s2pa-video-plan.md` (S8 to S11, S16, S19, S23): a video whose one-second pieces carry S2PA
 signatures (C2PA manifests signed with a key named by a DID) is checked as Clips plays it.
 
-- **Each piece, as it's handed over:** after the CID check, Raku reads the piece's signature (`src\s2pa.js`,
+- **Each piece, as it's handed over** (since Dec 1 2026 in renderer-host's `answers.js` and `s2pa.js`, same steps):
+  after the CID check, Raku reads the piece's signature (`src\s2pa.js`,
   `src\s2pa-check.js`: the C2PA box, its assertions' hashes, the media hash over the piece's boxes, and the ES256K
   signature with `@noble/curves`), hands Clips the piece as before, and then sends a second message,
   `{ pieceSigned, from, signed }`, so a slow or unreachable plc.directory never holds a piece back. Only the one-second
@@ -1235,6 +1236,28 @@ signatures (C2PA manifests signed with a key named by a DID) is checked as Clips
   `test\browser\check_video_renderer.py`'s section 8 (with the signed video's folder as a fifth argument): the marks
   and Credits through the loader, a record dated before the key was listed, the history read once, an unsigned video
   unmarked.
+
+## The shared renderer host (Dec 2026): renderer-host
+
+Decided in `claude/renderer-host-module-plan.md` (RH1 to RH11): what Raku does to host Clips moved into its own package,
+[pyxorium/renderer-host](https://github.com/pyxorium/renderer-host), so the thunderbird.cafe blog (and later the Station
+and a video library) can play the same videos with the same checks. Raku takes it as a package pinned to a GitHub tag
+(`package.json`: `"renderer-host": "github:pyxorium/renderer-host#v0.1.0"`), as it takes rooms-lab.
+
+- **What moved, unchanged:** careful fetching (`net.js`), the pinned loader (`pinned.js`; Raku hands it its collection
+  and limits), the S2PA check (`s2pa.js`, `s2pa-check.js`, with `@noble/curves`, now renderer-host's dependency), the
+  wire names and the picture, piece and link rules (`protocol.js`, with the same limits as `RENDER`), and the answers to
+  a renderer's picture, piece and link requests (`answers.js`: `createAnswers`, used by `rendererAnswers` in
+  `src\app.js` for a tab and a post's slot alike).
+- **Clips' pin** (its record's address and CID) comes from renderer-host (`CLIPS`), with the host code it was tested with;
+  `RENDERERS` still lists all four renderers. A Clips republish means a new pin there, a new tag, and a new tag here.
+- **What stayed in Raku:** its tabs and panes, its link message (passed in), `{ get }`, `{ audio }`, `{ open }`, the
+  known players and the check mark, Places, Signposts and Tracks. Raku's files `src\net.js`, `src\s2pa.js`,
+  `src\s2pa-check.js` and `src\tables\pinned.js` now pass renderer-host's on, so every other file and test imports
+  them as before; `src\renderers.js` passes on the shared rules and keeps Raku's own.
+- Updating: a new tag in renderer-host, the tag here, `npm install`, `npm test`.
+- Tests: `test\renderers.test.mjs` checks `RENDER` has renderer-host's limits and that videos play in its Clips;
+  renderer-host has its own tests (the moved ones, and the answers').
 
 ## Try it
 
@@ -1260,7 +1283,7 @@ and open http://127.0.0.1:5181/.
 |---|---|
 | `src/config.js` | every setting: Raku's address, the loading server, limits, picks, the page policy |
 | `src/address.js` | the address forms the box accepts |
-| `src/net.js` | careful fetching (https, public hosts, time and size limits) |
+| `src/net.js` | careful fetching (https, public hosts, time and size limits): renderer-host's, passed on |
 | `src/resolve.js` | handle → account → server → a tile's record (kept 5 minutes for opening; and any record, for renderer tiles); a DID's PLC history, for signed videos |
 | `src/tiles.js` | a tile's files (adapted copy of the site's `src/lib/at-tile-loader.js`), its declared size |
 | `src/prefetch.js` | preparing a tile while its card shows: its page, then its smaller files, fetched early into the kept files (no DOM) |
@@ -1290,8 +1313,8 @@ and open http://127.0.0.1:5181/.
 | `src/post-card.js` | a post drawn as a card |
 | `src/bluesky.js` | public reads of feeds and posts (one server, `APPVIEW` in config) |
 | `src/link-message.js` | the link message: where a link goes, Open / Cancel |
-| `src/renderers.js` | renderer tiles: what a renderer is handed, what it may ask for (tp-data) |
-| `src/s2pa.js`, `src/s2pa-check.js` | signed videos (S2PA): a piece's signature checked (with `@noble/curves`), and whose key it was when the record was made |
+| `src/renderers.js` | renderer tiles: what a renderer is handed, what it may ask for (tp-data); the picture, piece and link rules are renderer-host's, passed on |
+| `src/s2pa.js`, `src/s2pa-check.js` | signed videos (S2PA): a piece's signature checked (with `@noble/curves`), and whose key it was when the record was made: renderer-host's, passed on |
 | `src/ways.js` | ways: reading a tile's `/ways.json`, signposts, places and doors; the way messages; test signposts |
 | `src/sprite-games.js` | sprite games and the Game Host Kit: a game's messages (host, player, the character with its entry, open-profile), the character from rpg.actor's Compendium or the account's own record, or the account's Atmochi pet (its record, the trim's arithmetic), "Character in tiles" and the menu's line |
 | `src/pet-sheet.js` | Atmochi pets (Nov 27 2026): the browser's part of getting a pet's sheet ready (the empty band above the pet cut, drawn twice as big, pixel for pixel) |

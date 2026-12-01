@@ -47,10 +47,11 @@ import { drawYourShelf, drawAccountTiles, drawShelfTeaser } from './shelf-pages.
 import { attachTypeahead } from './typeahead.js';
 import { drawTable, createPanel } from './tables/table-page.js';
 import { createPinnedLoader, TileChanged, rawCid } from './tables/pinned.js';
-import { READY, UP, DOWN, recordPayload, recordTitle, readOpenRequest, openDecision, createOpenGate, readGetRequest, getTarget, createGetBudget, readPictureRequest, pictureSource, PICTURE_TYPES,
-  readAudioRequest, audioSource, sniffAudio, createAudioBudget, createProgress,
-  readPieceRequest, pieceSource, createPieceBudget, readLinkRequest, linkAllowed } from './renderers.js';
-import { readSignature, whoSigned } from './s2pa.js';
+import { READY, UP, DOWN, recordPayload, recordTitle, readOpenRequest, openDecision, createOpenGate, readGetRequest, getTarget, readPictureRequest,
+  readAudioRequest, audioSource, sniffAudio, createAudioBudget, createProgress, readPieceRequest, readLinkRequest } from './renderers.js';
+// A renderer's picture, piece and link requests are answered by renderer-host (claude/renderer-host-module-plan.md), the
+// same code the blog's video player runs; Raku hands it its resolver, its kept-files store and its link message.
+import { createAnswers } from 'renderer-host/answers.js';
 import { createAccountMenu } from './account-menu.js';
 import { createLinkMessage } from './link-message.js';
 import { createDiscover, drawDiscover, drawTilePostPage } from './discover.js';
@@ -1035,7 +1036,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       handleSoon.then((hd) => { if (hd && pane.trail.here) pane.trail.here.by = hd; });
       const given = { uri: record.uri, did: record.did, value: rec.value, handle: handleSoon };
       pane.renderer = { payload: async () => recordPayload({ did: record.did, collection: record.collection, rkey: record.rkey, cid: rec.cid, value: rec.value, handle: await handleSoon }),
-        given, gate: createOpenGate(), gets: createGetBudget(), audios: createAudioBudget(), pieces: createPieceBudget(), links: createGetBudget({ max: RENDER.linkMax }), seen: new Map([[record.uri, { did: record.did, value: rec.value }]]) };
+        given, ...rendererAnswers(pane, given) };
     })();
     if (typeof IntersectionObserver === 'function') {
       pane.observer = new IntersectionObserver((entries) => {
@@ -1495,6 +1496,18 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     startRenderer(p, tab, renderer, async () => recordPayload({ ...record, handle: await handleSoon }), { uri: didForm, did, value: rec.value, handle: handleSoon });
   }
 
+  // A renderer's allowances and its answers to picture, piece and link requests (renderer-host's answers.js, with RENDER's
+  // limits), for a tab or a post's slot: sent to its frame while it's that pane's current load; its links shown in Raku's
+  // link message. The open gate, the read allowance and the records seen are shared with the requests Raku answers itself
+  // ({ get }, { audio }, { open }); audios is Raku's own.
+  function rendererAnswers(p, given) {
+    const answers = createAnswers({ given, limits: RENDER, files, resolver,
+      post: (payload, transfer) => p.frame.contentWindow.postMessage({ action: DOWN, payload }, '*', transfer || []),
+      begin: () => { const mine = p.attempt; return () => mine === p.attempt && !!p.frame; },
+      showLink: ({ url, label }) => linkMessage.show({ url, from: `"${p.title}" asks to open ${label ? `"${label}", ` : ''}a link its record lists.` }) });
+    return { gate: answers.gate, gets: answers.gets, audios: createAudioBudget(), pieces: answers.pieces, links: answers.links, seen: answers.seen, answers };
+  }
+
   async function startRenderer(p, tab, renderer, payload, given) {
     const mine = p.attempt;
     const alive = () => mine === p.attempt;
@@ -1527,7 +1540,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.el.prepend(frame);
     // seen: every record handed to this renderer in this load, by the address it was sent with (PC6: the pictures it
     // may ask for are the ones these records list).
-    p.renderer = { payload, given, gate: createOpenGate(), gets: createGetBudget(), audios: createAudioBudget(), pieces: createPieceBudget(), links: createGetBudget({ max: RENDER.linkMax }), seen: new Map([[given.uri, { did: given.did, value: given.value }]]) };
+    p.renderer = { payload, given, ...rendererAnswers(p, given) };
     // RT12: the record's tab shows its renderer's own icon (the carved door, the trail signpost), read from the
     // renderer's record as a tile's tab reads its tile's; the dot until then, and if it has none.
     const rdid = (/^at:\/\/([^/]+)\//.exec(renderer.uri) || [])[1];
@@ -1603,29 +1616,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
   }
 
-  // A renderer's { picture, from } (PC6): one blob listed in a record already handed to it in this load, fetched from
-  // that record's account's own server as a tab's icon is, a PNG, JPEG, WebP or GIF (by its bytes) of at most
-  // RENDER.pictureMaxBytes; answered { gotPicture, from, type, bytes } or { gotPicture, from, error } with error one of
-  // not-allowed, too-many, too-big, not-a-picture, not-found. It counts against the same allowance as { get }.
-  async function answerPicture(pane, req) {
-    const mine = pane.attempt;
-    const r = pane.renderer;
-    const send = (payload) => { if (mine === pane.attempt && pane.frame) pane.frame.contentWindow.postMessage({ action: DOWN, payload: { gotPicture: req.cid, from: req.from, ...payload } }, '*'); };
-    const source = pictureSource(req, r.seen);
-    if (!source) return send({ error: 'not-allowed' });
-    if (!r.gets.take()) return send({ error: 'too-many' });
-    try {
-      const { pds } = await resolver.account(source.did);
-      const buf = await files.get(pds, source.did, req.cid, { left: RENDER.pictureMaxBytes });
-      if (!buf) return send({ error: 'not-found' });
-      if (buf.byteLength > RENDER.pictureMaxBytes) return send({ error: 'too-big' });
-      const type = sniffPicture(new Uint8Array(buf));
-      if (!PICTURE_TYPES.includes(type)) return send({ error: 'not-a-picture' });
-      send({ type, bytes: buf });
-    } catch (err) {
-      send({ error: err instanceof NetError && err.code === 'too-large' ? 'too-big' : 'not-found' });
-    }
-  }
+  // A renderer's { picture, from } (PC6): one blob listed in a record already handed to it in this load, a PNG, JPEG, WebP
+  // or GIF (by its bytes) of at most RENDER.pictureMaxBytes, counted against the same allowance as { get }: answered by
+  // renderer-host (answers.js).
+  function answerPicture(pane, req) { return pane.renderer.answers.picture(req); }
 
   // A renderer's { audio, from } (claude/mixtape-3c-track-renderer-notes.md, R3c-4): the song file of the record it was
   // handed (its audioBlob), fetched from that record's account's own server, never kept (it can be large), at most
@@ -1659,50 +1653,11 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   }
 
   // A video renderer's { piece, from } (claude/muxl-concert-plan.md): one media file the record it was handed lists in its
-  // muxl section (index.json, the header, an init, a one-second piece), fetched from that record's account's own server
-  // through the kept-files store (so a second watched again comes from memory), at most RENDER.pieceMaxBytes, and the very
-  // file the record names (its CID checked); answered { gotPiece, from, bytes } (handed over, not copied) or
-  // { gotPiece, from, error } with error one of not-allowed, too-big, too-many, changed, not-found. The bytes count against
-  // the tab's allowance per load (RENDER.pieceLoadBytes). No progress messages: a piece is a second of video. A
-  // one-second piece is then followed by { pieceSigned, from, signed }: its S2PA signature (s2pa.js).
-  async function answerPiece(pane, req) {
-    const mine = pane.attempt;
-    const r = pane.renderer;
-    const send = (payload, transfer) => { if (mine === pane.attempt && pane.frame) pane.frame.contentWindow.postMessage({ action: DOWN, payload: { gotPiece: req.cid, from: req.from, ...payload } }, '*', transfer || []); };
-    const source = pieceSource(req, r.given);
-    if (!source) return send({ error: 'not-allowed' });
-    if (source.size > RENDER.pieceMaxBytes) return send({ error: 'too-big' });
-    if (!r.pieces.take(source.size)) return send({ error: 'too-many' });
-    try {
-      const { pds } = await resolver.account(source.did);
-      if (mine !== pane.attempt) return;
-      const buf = await files.get(pds, source.did, req.cid, { left: Math.min(RENDER.pieceMaxBytes, r.pieces.budget.left) });
-      if (!buf) return send({ error: 'not-found' });
-      r.pieces.budget.left -= buf.byteLength;
-      if ((await rawCid(new Uint8Array(buf))) !== req.cid) return send({ error: 'changed' });
-      // A one-second piece's signature (S2PA, claude/s2pa-video-plan.md): read from the piece before it's handed over
-      // (a few milliseconds), then the signer's PLC history looked up after, in its own message, so a slow
-      // plc.directory never holds a piece back.
-      const sig = source.segment ? await readSignature(new Uint8Array(buf)) : null;
-      send({ bytes: buf }, [buf]);
-      if (sig) {
-        const signed = await whoSigned(sig, r.given.value?.createdAt, { audit: resolver.plcAudit, handle: resolver.checkedHandle });
-        if (mine === pane.attempt && pane.frame) pane.frame.contentWindow.postMessage({ action: DOWN, payload: { pieceSigned: req.cid, from: req.from, signed } }, '*');
-      }
-    } catch (err) {
-      send({ error: err instanceof NetError && err.code === 'too-large' ? 'too-big' : 'not-found' });
-    }
-  }
-
-  // A video renderer's { link, from }: one of the https links the record it was handed lists (its `links`), exactly as
-  // written there, shown in the link message (the site, the full address, who's asking, Open or Cancel): a tile can't
-  // open pages itself (the loader's containment). At most RENDER.linkMax per load; anything else is ignored.
-  function answerLink(pane, req) {
-    const r = pane.renderer;
-    const ok = linkAllowed(req, r.given);
-    if (!ok || !r.links.take() || !r.gate.take()) return;
-    linkMessage.show({ url: ok.url, from: `"${pane.title}" asks to open ${ok.label ? `"${ok.label}", ` : ''}a link its record lists.` });
-  }
+  // muxl section, fetched through the kept-files store, its CID checked, then for a one-second piece its S2PA signature
+  // ({ pieceSigned }); and its { link, from }: one of the https links its record lists, shown in the link message. Both
+  // answered by renderer-host (answers.js), with RENDER's limits.
+  function answerPiece(pane, req) { return pane.renderer.answers.piece(req); }
+  function answerLink(pane, req) { pane.renderer.answers.link(req); }
 
   // "Open in ▾" (RT3): the explorers, the remembered one ticked; choosing one opens the record in a new window (no
   // opener, no referrer) and remembers it for records, as the link message does.

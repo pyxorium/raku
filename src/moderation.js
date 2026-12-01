@@ -175,15 +175,7 @@ export function createModeration({ fetchImpl = globalThis.fetch, listUrl = HIDE_
   return { refresh, isHidden, isAccountHidden, onHideList, hiddenByBluesky, profile, profiles, get loaded() { return !!list; } };
 }
 
-// For the first screen's card pictures (not tiles): plain picture types only, checked by their first bytes.
-export function sniffPicture(bytes) {
-  const b = bytes;
-  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
-  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b.length > 12 && b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45) return 'image/webp';
-  if (b.length > 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';
-  const head = new TextDecoder().decode(b.slice(0, 512)).trimStart().toLowerCase();
-  if (head.startsWith('<svg') || (head.startsWith('<?xml') && head.includes('<svg'))) return 'image/svg+xml';
-  return null;
-}
+// For the first screen's card pictures (not tiles): plain picture types only, checked by their first bytes. Since Dec 1
+// 2026 in renderer-host (src/protocol.js), where a renderer's picture answers use it too.
+export { sniffPicture } from 'renderer-host/protocol.js';
 export { fetchLimited };

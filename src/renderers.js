@@ -30,14 +30,11 @@
 import { parseTarget } from './address.js';
 import { RENDERERS, rendererFor, RENDER } from './config.js';
 
-export const READY = 'tiles-protocol-up-data-ready';
-export const UP = 'tiles-protocol-up-data-payload';
-export const DOWN = 'tiles-protocol-down-data-payload';
-
-/** What Raku hands a renderer: the record as stored, and where it came from (RT4). The same shape for every kind. */
-export function recordPayload({ did, handle = null, collection, rkey, cid, value }) {
-  return { uri: `at://${did}/${collection}/${rkey}`, cid: typeof cid === 'string' ? cid : null, did, handle: handle || null, collection, rkey, value };
-}
+// The shared base (since Dec 1 2026 in renderer-host, pyxorium/renderer-host, src/protocol.js; claude/renderer-host-module-plan.md,
+// RH4): the wire names, the record handed over, the allowances, and the picture, piece and link rules, with the same
+// limits as RENDER (test/renderers.test.mjs checks). The answers themselves: renderer-host's answers.js, used by app.js.
+export { READY, UP, DOWN, recordPayload, createGetBudget, createOpenGate, PICTURE_TYPES, BLOBS_MAX, readPictureRequest, pictureSource,
+  readPieceRequest, pieceSource, createPieceBudget, readLinkRequest, linkAllowed } from 'renderer-host/protocol.js';
 
 /** A tab's title for a record: its own `name` when it has one, else its `title` (songs and videos; both common fields;
  *  Raku reads nothing else), else its key. */
@@ -100,54 +97,7 @@ export function getTarget(address, given) {
   return sameAccount || stringsIn(given.value).has(address) ? t : null;
 }
 
-/** How many records one renderer tab may have Raku read (SR6): at most `getMax`, counted per load. */
-export function createGetBudget({ max = RENDER.getMax } = {}) {
-  let used = 0;
-  return { take() { if (used >= max) return false; used += 1; return true; } };
-}
-
-/** A small gate per tab: one request at a time, none within `gapMs` of the last (RT5). */
-export function createOpenGate({ gapMs = RENDER.gapMs, now = () => Date.now() } = {}) {
-  let last = -Infinity;
-  return { take() { const t = now(); if (t - last < gapMs) return false; last = t; return true; } };
-}
-
-// ---------- pictures (claude/raku-places-card-plan.md, PC6) ----------
-
-/** The pictures Raku hands a renderer: no SVG (it can carry script), only these, checked from the bytes. */
-export const PICTURE_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
-
-/** The picture a renderer asks for, { cid, from }, or null when the request isn't one (a blob cid, an at:// record). */
-export function readPictureRequest(payload, limits = RENDER) {
-  if (!payload || typeof payload !== 'object') return null;
-  const { picture: cid, from } = payload;
-  if (typeof cid !== 'string' || !/^b[a-z2-7]{20,120}$/.test(cid)) return null;
-  if (typeof from !== 'string' || from.length > limits.openMaxChars || !/^at:\/\/[^\s]+$/i.test(from)) return null;
-  return { cid, from };
-}
-
-// Every blob a record lists ({ $type: "blob", ref: { $link } }, as records come from getRecord), a few levels deep, at
-// most BLOBS_MAX. (Nov 28: it was 500, and a 4:37 video lists 562 blobs; the account's server hands a record's fields back
-// shortest name first, so its muxl pieces came before its poster and filled the 500: the poster was refused. 50,000 is
-// the video lexicon's most, 8 tracks of 10,000 pieces, still quick to walk.)
-export const BLOBS_MAX = 50000;
-function blobsIn(value, out = new Set(), depth = 0) {
-  if (out.size >= BLOBS_MAX || depth > 8 || !value || typeof value !== 'object') return out;
-  if (Array.isArray(value)) { for (const v of value) blobsIn(v, out, depth + 1); return out; }
-  if (value.$type === 'blob' && value.ref && typeof value.ref.$link === 'string') out.add(value.ref.$link);
-  for (const v of Object.values(value)) blobsIn(v, out, depth + 1);
-  return out;
-}
-
-/**
- * May a renderer have Raku fetch this picture? (PC6) `seen` maps each record address Raku has handed this renderer in
- * this load (the record it was given, and each record a { get } sent back, by the address sent) to { did, value }.
- * → that record's { did } when `from` is one of them and it lists `cid` as a blob, else null.
- */
-export function pictureSource(req, seen) {
-  const rec = req && seen && typeof seen.get === 'function' ? seen.get(req.from) : null;
-  return rec && blobsIn(rec.value).has(req.cid) ? { did: rec.did } : null;
-}
+// ---------- pictures (claude/raku-places-card-plan.md, PC6): in renderer-host (protocol.js) ----------
 
 // ---------- songs (claude/mixtape-3c-track-renderer-notes.md, R3c-4) ----------
 
@@ -211,70 +161,4 @@ export function createProgress(send, { gapMs = RENDER.progressMs, now = () => Da
   };
 }
 
-// ---------- videos (claude/muxl-concert-plan.md) ----------
-
-const BLOB_CID = /^b[a-z2-7]{20,120}$/;
-const isAt = (s, limits) => typeof s === 'string' && s.length <= limits.openMaxChars && /^at:\/\/[^\s]+$/i.test(s);
-
-/** The media file a renderer asks for, { cid, from }, or null when the request isn't one (a blob cid, an at:// record). */
-export function readPieceRequest(payload, limits = RENDER) {
-  if (!payload || typeof payload !== 'object') return null;
-  const { piece: cid, from } = payload;
-  if (typeof cid !== 'string' || !BLOB_CID.test(cid) || !isAt(from, limits)) return null;
-  return { cid, from };
-}
-
-/**
- * May a renderer have Raku fetch this media file? Only a file the record it was handed lists in its `muxl` section
- * (index.json, the header, a track's init or one of its pieces), and only when `from` is that record's address as sent.
- * → { did, size, segment } (size: as the record declares it; segment: one of the one-second pieces), else null.
- */
-export function pieceSource(req, given) {
-  if (!req || !given || req.from !== given.uri) return null;
-  const m = given.value && typeof given.value === 'object' ? given.value.muxl : null;
-  if (!m || typeof m !== 'object') return null;
-  const tracks = Array.isArray(m.tracks) ? m.tracks.filter((t) => t && typeof t === 'object') : [];
-  const pieces = new Set(tracks.flatMap((t) => (Array.isArray(t.segments) ? t.segments : [])));
-  const listed = [m.index, m.header, ...tracks.flatMap((t) => [t.init, ...(Array.isArray(t.segments) ? t.segments : [])])];
-  for (const b of listed) {
-    if (b && typeof b === 'object' && b.ref && b.ref.$link === req.cid) {
-      const size = Number(b.size);
-      // segment: one of the one-second pieces (the files a signed video signs; S2PA, claude/s2pa-video-plan.md)
-      return { did: given.did, size: Number.isFinite(size) && size > 0 ? size : 0, segment: pieces.has(b) };
-    }
-  }
-  return null;
-}
-
-/** A renderer tab's allowance of media bytes per load (as a tile's): take(n) → false once it's spent. */
-export function createPieceBudget({ bytes = RENDER.pieceLoadBytes } = {}) {
-  const budget = { left: bytes };
-  return { budget, take(n) { if (budget.left <= 0 || n > budget.left) return false; return true; } };
-}
-
-/** The link a renderer asks Raku to show, { url, from }, or null when the request isn't one. */
-export function readLinkRequest(payload, limits = RENDER) {
-  if (!payload || typeof payload !== 'object') return null;
-  const { link: url, from } = payload;
-  if (typeof url !== 'string' || url.length > 2000 || !isAt(from, limits)) return null;
-  return { url, from };
-}
-
-/**
- * May a renderer have Raku show this link? Only an https address the record it was handed lists in its own `links`
- * ({ label, url }), exactly as written there, and only when `from` is that record's address as sent. → { url, label }
- * (the label as the record gives it), else null.
- */
-export function linkAllowed(req, given) {
-  if (!req || !given || req.from !== given.uri) return null;
-  const links = given.value && typeof given.value === 'object' && Array.isArray(given.value.links) ? given.value.links : [];
-  for (const l of links.slice(0, 4)) {
-    if (!l || typeof l !== 'object' || l.url !== req.url) continue;
-    try {
-      const u = new URL(l.url);
-      if (u.protocol !== 'https:' || u.username || u.password) return null;
-    } catch { return null; }
-    return { url: l.url, label: typeof l.label === 'string' ? l.label.slice(0, 64) : '' };
-  }
-  return null;
-}
+// ---------- videos (claude/muxl-concert-plan.md): in renderer-host (protocol.js) ----------

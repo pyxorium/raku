@@ -141,7 +141,7 @@ os.symlink(RAKU_SRC / 'node_modules', COPY / 'node_modules')
 cfg = (COPY / 'src' / 'config.js').read_text()
 pin = (f"'{VIDEO}': Object.freeze({{ name: 'Clips', uri: 'at://{A}/{TILE}/{VR_RKEY}', cid: '{VR_CID}' }}),"
        f"\n  '{PROBE}': Object.freeze({{ name: 'Video probe', uri: 'at://{A}/{TILE}/{PROBE_RKEY}', cid: '{PROBE_CID}' }}),")
-cfg2 = re.sub(r"'cafe\.thunderbird\.video\.track': Object\.freeze\(\{[^}]*\}\),", pin, cfg, count=1)
+cfg2 = re.sub(r"'cafe\.thunderbird\.video\.track': (?:Object\.freeze\(\{[^}]*\}\)|CLIPS),", pin, cfg, count=1)   # CLIPS: renderer-host's pin (since Dec 1 2026)
 assert VR_CID in cfg2, 'the video RENDERERS entry was not found'
 (COPY / 'src' / 'config.js').write_text(cfg2)
 site = W / 'site' / 'assets'; site.mkdir(parents=True, exist_ok=True)

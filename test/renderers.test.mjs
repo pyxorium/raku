@@ -346,3 +346,12 @@ test('the video renderer named Clips where Raku writes its name (claude/clips-re
   assert.ok(src.includes("This video's media isn't stored in a way Clips plays (MUXL pieces on its account's own server)."));
   assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /\bVideos\b/, 'no "Videos" left in what the post box shows');
 });
+
+test('the shared base comes from renderer-host (claude/renderer-host-module-plan.md): the same limits as RENDER, Clips pinned there', async () => {
+  const { HOST_LIMITS } = await import('renderer-host/protocol.js');
+  const { CLIPS } = await import('renderer-host/clips.js');
+  for (const k of Object.keys(HOST_LIMITS)) assert.equal(RENDER[k], HOST_LIMITS[k], `RENDER.${k}`);
+  assert.equal(RENDERERS[VIDEO], CLIPS, 'videos play in the Clips renderer-host pins');
+  assert.equal(rendererFor(VIDEO), CLIPS);
+});
+
