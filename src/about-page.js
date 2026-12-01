@@ -16,7 +16,7 @@ const outLink = (href, text) => h('a', { href, target: '_blank', rel: 'noopener 
 export const TALKS_TO = Object.freeze([
   ["Each tile's own account", "The tile itself, its pictures, the newest tiles of accounts on your shelf, tile posts, and hearts on them. Fetched from the author's own server."],
   ["Bluesky's public servers", 'Moderation labels on accounts, Tile news posts, profile pictures, finding accounts by handle, and which accounts have tile posts and hearts (its relay).'],
-  ['plc.directory', "Finding which server holds an account's data."],
+  ['plc.directory', "Finding which server holds an account's data, and, for a signed video, which keys its signer's account listed and when."],
   ['appmosphe.re', 'Only when you search (just the words you typed), the Recent tiles list, and pictures for the picks, Recent tiles and search results.'],
   ['lexicographer.space', 'A coded copy of its hide list, checked here in your browser, so nobody learns which tiles you open.'],
   ['typeahead.waow.tech', 'Handle suggestions while you type a handle in the address box.'],

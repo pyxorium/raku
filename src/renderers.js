@@ -14,6 +14,8 @@
 //                                                   then { gotAudio, from, type, bytes }  or  { gotAudio, from, error }
 //   tile → Raku   tiles-protocol-up-data-payload    { piece: "<blob cid>", from: "at://…" }                 (videos)
 //   Raku → tile   tiles-protocol-down-data-payload  { gotPiece, from, bytes }  or  { gotPiece, from, error }
+//                                                   then, for a one-second piece, its S2PA signature (s2pa.js):
+//                                                   { pieceSigned, from, signed: { by, handle, key } | { error } }
 //   tile → Raku   tiles-protocol-up-data-payload    { link: "https://…", from: "at://…" }                  (videos)
 //                                                   (shown in the link message; opened only if the viewer says so)
 // Raku answers every "ready" (a reloaded tile asks again) and each allowed get, and never sends anything else. Nothing
@@ -225,17 +227,20 @@ export function readPieceRequest(payload, limits = RENDER) {
 /**
  * May a renderer have Raku fetch this media file? Only a file the record it was handed lists in its `muxl` section
  * (index.json, the header, a track's init or one of its pieces), and only when `from` is that record's address as sent.
- * → { did, size } (size: as the record declares it), else null.
+ * → { did, size, segment } (size: as the record declares it; segment: one of the one-second pieces), else null.
  */
 export function pieceSource(req, given) {
   if (!req || !given || req.from !== given.uri) return null;
   const m = given.value && typeof given.value === 'object' ? given.value.muxl : null;
   if (!m || typeof m !== 'object') return null;
-  const listed = [m.index, m.header, ...(Array.isArray(m.tracks) ? m.tracks.flatMap((t) => (t && typeof t === 'object' ? [t.init, ...(Array.isArray(t.segments) ? t.segments : [])] : [])) : [])];
+  const tracks = Array.isArray(m.tracks) ? m.tracks.filter((t) => t && typeof t === 'object') : [];
+  const pieces = new Set(tracks.flatMap((t) => (Array.isArray(t.segments) ? t.segments : [])));
+  const listed = [m.index, m.header, ...tracks.flatMap((t) => [t.init, ...(Array.isArray(t.segments) ? t.segments : [])])];
   for (const b of listed) {
     if (b && typeof b === 'object' && b.ref && b.ref.$link === req.cid) {
       const size = Number(b.size);
-      return { did: given.did, size: Number.isFinite(size) && size > 0 ? size : 0 };
+      // segment: one of the one-second pieces (the files a signed video signs; S2PA, claude/s2pa-video-plan.md)
+      return { did: given.did, size: Number.isFinite(size) && size > 0 ? size : 0, segment: pieces.has(b) };
     }
   }
   return null;

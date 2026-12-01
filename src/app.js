@@ -50,6 +50,7 @@ import { createPinnedLoader, TileChanged, rawCid } from './tables/pinned.js';
 import { READY, UP, DOWN, recordPayload, recordTitle, readOpenRequest, openDecision, createOpenGate, readGetRequest, getTarget, createGetBudget, readPictureRequest, pictureSource, PICTURE_TYPES,
   readAudioRequest, audioSource, sniffAudio, createAudioBudget, createProgress,
   readPieceRequest, pieceSource, createPieceBudget, readLinkRequest, linkAllowed } from './renderers.js';
+import { readSignature, whoSigned } from './s2pa.js';
 import { createAccountMenu } from './account-menu.js';
 import { createLinkMessage } from './link-message.js';
 import { createDiscover, drawDiscover, drawTilePostPage } from './discover.js';
@@ -1662,7 +1663,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // through the kept-files store (so a second watched again comes from memory), at most RENDER.pieceMaxBytes, and the very
   // file the record names (its CID checked); answered { gotPiece, from, bytes } (handed over, not copied) or
   // { gotPiece, from, error } with error one of not-allowed, too-big, too-many, changed, not-found. The bytes count against
-  // the tab's allowance per load (RENDER.pieceLoadBytes). No progress messages: a piece is a second of video.
+  // the tab's allowance per load (RENDER.pieceLoadBytes). No progress messages: a piece is a second of video. A
+  // one-second piece is then followed by { pieceSigned, from, signed }: its S2PA signature (s2pa.js).
   async function answerPiece(pane, req) {
     const mine = pane.attempt;
     const r = pane.renderer;
@@ -1678,7 +1680,15 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       if (!buf) return send({ error: 'not-found' });
       r.pieces.budget.left -= buf.byteLength;
       if ((await rawCid(new Uint8Array(buf))) !== req.cid) return send({ error: 'changed' });
+      // A one-second piece's signature (S2PA, claude/s2pa-video-plan.md): read from the piece before it's handed over
+      // (a few milliseconds), then the signer's PLC history looked up after, in its own message, so a slow
+      // plc.directory never holds a piece back.
+      const sig = source.segment ? await readSignature(new Uint8Array(buf)) : null;
       send({ bytes: buf }, [buf]);
+      if (sig) {
+        const signed = await whoSigned(sig, r.given.value?.createdAt, { audit: resolver.plcAudit, handle: resolver.checkedHandle });
+        if (mine === pane.attempt && pane.frame) pane.frame.contentWindow.postMessage({ action: DOWN, payload: { pieceSigned: req.cid, from: req.from, signed } }, '*');
+      }
     } catch (err) {
       send({ error: err instanceof NetError && err.code === 'too-large' ? 'too-big' : 'not-found' });
     }

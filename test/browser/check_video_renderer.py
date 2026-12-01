@@ -5,11 +5,15 @@
 # (a file that changed is refused as "changed"); nothing but index.json and the inits before play; on play the
 # seconds watched; Listen only; the record's links shown in Raku's link message (only the ones it lists); a probe
 # renderer that asks for what it mayn't; a video post in Tile posts (the video's card picture, Play here running
-# Videos in the post's slot); no errors. The media are the concert's real MUXL pieces (video-tracks' make-media.mjs).
+# Videos in the post's slot); 8. a signed video (S2PA, claude/s2pa-video-plan.md): each piece's signature checked by Raku
+# (s2pa.js with @noble/curves) against thunderbirdwine's real PLC history (the fixture), the marks and Credits in Clips,
+# a record dated before the key was listed (pink-red), the history read once, the unsigned concert unmarked; no errors.
+# The media are the concert's real MUXL pieces (video-tracks' make-media.mjs) and, for 8, the signed video's.
 #
 # It sets everything up itself, as check_renderer.py: a copy of this Raku folder with test pins in RENDERERS, bundled
 # with esbuild and the stand-in sign-in, then servers.mjs and loader-replica.mjs.
-# Usage: python3 test/browser/check_video_renderer.py <work folder> <tiles-loading-server folder> <renderer-tiles folder> <video folder>
+# Usage: python3 test/browser/check_video_renderer.py <work folder> <tiles-loading-server folder> <renderer-tiles folder> <video folder> [<signed video folder>]
+#   (<signed video folder>: C:\thunderbird-cafe\video-tracks\videos\doodle-oop after make-media; without it, 8 is skipped)
 #   (<video folder>: C:\thunderbird-cafe\video-tracks\videos\waxahatchee-fruits after npm run media; needs Playwright
 #   with Chromium, esbuild, node_modules with @dasl/tile-loader and rooms-lab, and port 80 free for the loader replica)
 import base64, hashlib, json, os, re, shutil, subprocess, sys, time
@@ -21,6 +25,7 @@ W = Path(sys.argv[1]).resolve(); W.mkdir(parents=True, exist_ok=True)
 LOADING_SERVER = Path(sys.argv[2]).resolve()
 RENDERER_TILES = Path(sys.argv[3]).resolve()
 MEDIA = Path(sys.argv[4]).resolve()
+SIGNED_MEDIA = Path(sys.argv[5]).resolve() if len(sys.argv) > 5 else None
 RAKU_SRC = Path(__file__).resolve().parents[2]
 OUT = W / 'shots'; OUT.mkdir(exist_ok=True)
 RAKU = 'http://127.0.0.1:5180/'
@@ -28,6 +33,8 @@ LOADER = 'http://load.tiles.lex.localhost/.well-known/web-tiles/'
 PDS = 'https://pds.fakepds.net'
 A = 'did:plc:6vxjigxrqizmbo56gojxico3'; A_HANDLE = 'thunderbird.cafe'
 P = 'did:plc:rqbqpaaluty5v47jwciowpik'; P_HANDLE = 'pyxorium.com'
+T = 'did:plc:joer5rzmwgec3dkr4srfmq45'; T_HANDLE = 'thunderbirdwine.bsky.social'
+T_AUDIT = json.loads((Path(__file__).resolve().parents[1] / 'fixtures' / 's2pa' / 'thunderbirdwine-audit.json').read_text())
 TILE = 'ing.dasl.masl'
 VIDEO = 'cafe.thunderbird.video.track'
 POST = 'cafe.thunderbird.tile.post'
@@ -69,6 +76,20 @@ asegs = [s['ref']['$link'] for s in concert['muxl']['tracks'][AT]['segments']]
 # changed; Raku must refuse it as "changed". (Second 61: not fetched earlier in the check, so not in Raku's kept files.)
 state = {'corrupt': None}
 CHANGED_SECOND = 60
+# ---- 8. the signed video (S2PA): its record in thunderbirdwine, dated after the s2pa key was listed (Nov 30 14:20:24
+#      UTC), and the same pieces in a record dated before it ----
+if SIGNED_MEDIA:
+    sindex = json.loads((SIGNED_MEDIA / 'media' / 'index.json').read_text())
+    smeta = json.loads((SIGNED_MEDIA / 'video.json').read_text())['record']
+    srd = lambda rel: (SIGNED_MEDIA / rel).read_bytes()
+    signed = {'$type': VIDEO, **smeta, 'durationMs': round(sindex['duration'] * 1000), 'width': 1280, 'height': 720, 'format': 'muxl',
+        'muxl': {'index': blob(srd('media/index.json'), 'application/json'), 'header': blob(srd(sindex['header']['path']), 'video/mp4'),
+                 'flat': {'cid': sindex['flat']['cid'], 'size': sindex['flat']['bytes']},
+                 'tracks': [{'kind': t['kind'], 'codec': t['codec'], 'init': blob(srd(t['init']['path']), 'video/mp4'),
+                             'segments': [blob(srd(x['path']), 'application/octet-stream') for x in t['segments']]} for t in sindex['tracks']]},
+        'poster': blob(srd('poster.jpg'), 'image/jpeg'), 'imageBlob': blob(srd('card.jpg'), 'image/jpeg'), 'createdAt': '2026-12-01T18:00:00.000Z'}
+    records[(T, VIDEO, 'signed')] = ('bafyreisignedvideorecordaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', signed)
+    records[(T, VIDEO, 'early')] = ('bafyreiearlyvideorecordaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', {**signed, 'createdAt': '2026-11-30T12:00:00.000Z'})
 # ---- a probe renderer for a test kind: asks for a file its record doesn't list in muxl (the poster), a piece said
 #      to come from another record, a link its record doesn't list, then one it does ----
 PROBE = 'cafe.thunderbird.test.videoprobe'
@@ -141,13 +162,14 @@ def route(r):
     def js(obj, status=200): r.fulfill(status=status, headers={**cors, 'content-type': 'application/json'}, body=json.dumps(obj))
     if u.hostname == 'plc.directory':
         did = u.path.strip('/')
-        handle = {A: A_HANDLE, P: P_HANDLE}.get(did)
+        if did == f'{T}/log/audit': return js(T_AUDIT)
+        handle = {A: A_HANDLE, P: P_HANDLE, T: T_HANDLE}.get(did)
         if not handle: return js({'message': 'not found'}, 404)
         return js({'id': did, 'alsoKnownAs': [f'at://{handle}'], 'service': [{'id': '#atproto_pds', 'type': 'AtprotoPersonalDataServer', 'serviceEndpoint': PDS}]})
     if u.hostname == 'appmosphe.re' and u.path == '/api/tiles': return js({'page': 1, 'pages': 1, 'total': 0, 'tiles': []})
     if u.hostname == 'public.api.bsky.app':
         if u.path.endswith('resolveHandle'):
-            did = {A_HANDLE: A, P_HANDLE: P}.get(q.get('handle'))
+            did = {A_HANDLE: A, P_HANDLE: P, T_HANDLE: T}.get(q.get('handle'))
             return js({'did': did}) if did else js({'error': 'InvalidRequest'}, 400)
         if u.path.endswith('getProfile') or u.path.endswith('getProfiles'): return js({'did': q.get('actor') or q.get('actors'), 'labels': []})
         return js({})
@@ -239,6 +261,8 @@ try:
         got = [c for c in blob_calls() if c in vsegs or c in asegs]
         check('...seconds 1 to 3, picture and sound, first', set(got[:6]) == {vsegs[0], vsegs[1], vsegs[2], asegs[0], asegs[1], asegs[2]}, str([(('v' if c in vsegs else 'a'), (vsegs + asegs).index(c) % 80) for c in got[:8]]))
         check('...each second lit once checked', wait_for(lambda: ev("[...document.querySelectorAll('.cell')].slice(0, 3).every(c => c.classList.contains('ok'))"), 5))
+        time.sleep(0.6)
+        check('...an unsigned video: no signature marks, nothing in Credits (Raku says each piece is "unsigned")', ev("document.querySelector('.sigs').hidden && document.querySelector('.sheet .signed').hidden && window.__videos.marks === null"))
         page.screenshot(path=str(OUT / 'video-tab-playing.png'))
         # 3. Listen only
         n0 = len(blob_calls())
@@ -303,6 +327,41 @@ try:
         page.screenshot(path=str(OUT / 'video-post-playing.png'))
         card().query_selector('.tp-stop').click()
         check('Stop: the card picture and Play here again', wait_for(lambda: card().query_selector('.tp-play') and not inner('tp-frame'), 10))
+
+        # 8. a signed video (S2PA): Raku checks each piece's signature and the key's listing in the PLC history
+        if SIGNED_MEDIA:
+            sv = [x['ref']['$link'] for x in signed['muxl']['tracks'][0]['segments']]
+            page.goto(RAKU + '?loader=' + LOADER)
+            page.wait_for_selector('.addr')
+            page.fill('.addr', f'at://{T_HANDLE}/{VIDEO}/signed'); page.press('.addr', 'Enter')
+            check('8. a signed video opens, played by Clips', wait_for(lambda: (ev("document.querySelector('.titlebox b')?.textContent") or '') == smeta['title'], 20))
+            check('...76 seconds on the bar', wait_for(lambda: ev("document.querySelectorAll('.cell').length") == 76, 10))
+            ev("document.querySelector('.big').click()")
+            check('...▶: the first seconds marked signed (blue), by Raku\'s check of each piece', wait_for(lambda: ev("[...document.querySelectorAll('.sig')].slice(0, 3).every(c => c.classList.contains('yes'))"), 20),
+                  str(ev("[...document.querySelectorAll('.sig')].slice(0, 6).map(c => c.className)")))
+            check('...Clips was told who: thunderbirdwine.bsky.social, its key #s2pa', ev("JSON.stringify(window.__videos.signer)") == json.dumps({'cid': ev("window.__videos.signer.cid"), 'ok': True, 'by': T, 'handle': T_HANDLE, 'key': 's2pa'}, separators=(',', ':')), str(ev("JSON.stringify(window.__videos.signer)")))
+            ev("document.querySelectorAll('.bar .ctl')[3].click()")
+            box = ev("document.querySelector('.sheet .signed').innerText.replace(/\\s+/g, ' ')") or ''
+            check('...Credits: "✓ Signed by thunderbirdwine.bsky.social: … seconds checked", the key listed as #s2pa', box.startswith('✓ Signed by thunderbirdwine.bsky.social: ') and 'of 76 seconds checked' in box and '(as #s2pa)' in box, box)
+            page.screenshot(path=str(OUT / 'signed-credits.png'))
+            ev("document.querySelectorAll('.bar .ctl')[3].click()")
+            audits = [c for c in calls if 'plc.directory' in c and c.endswith('/log/audit')]
+            check('...Raku read thunderbirdwine\'s PLC history once (kept for the other pieces)', len(audits) == 1, str(audits))
+            wait_for(lambda: (ev("document.getElementById('video').currentTime") or 0) > 3, 15)
+            page.screenshot(path=str(OUT / 'signed-playing.png'))
+            ev("document.getElementById('video').pause()")
+            page.fill('.addr', f'at://{T_HANDLE}/{VIDEO}/early'); page.press('.addr', 'Enter')
+            check('...the same pieces in a record dated before the key was listed', wait_for(lambda: (ev("document.querySelector('.titlebox b')?.textContent") or '') == smeta['title'] and ev("document.querySelectorAll('.cell').length") == 76, 20))
+            ev("document.querySelector('.big').click()")
+            check('...marked not signed (pink-red): "not-listed"', wait_for(lambda: ev("[...document.querySelectorAll('.sig')].slice(0, 3).every(c => c.classList.contains('no'))"), 20),
+                  str(ev("[...document.querySelectorAll('.sig')].slice(0, 6).map(c => c.className)")))
+            check('...and it still plays (S9)', wait_for(lambda: (ev("document.getElementById('video').currentTime") or 0) > 2, 15))
+            ev("document.querySelectorAll('.bar .ctl')[3].click()")
+            box2 = ev("document.querySelector('.sheet .signed').innerText.replace(/\\s+/g, ' ')") or ''
+            check('...Credits: "Signatures that don\'t check"', box2.startswith('Signatures that don’t check: none of 76 seconds checked'), box2)
+            page.screenshot(path=str(OUT / 'signed-early.png'))
+        else:
+            print('(8. skipped: no signed video folder given)')
 
         STANDINS = ('https://pds.fakepds.net/', 'https://plc.directory/')
         errors = [c for c in console if not (c[1].startswith('Failed to load resource') and str(c[2] if len(c) > 2 else '').startswith(STANDINS)) and "directive 'form-src'" not in c[1]]

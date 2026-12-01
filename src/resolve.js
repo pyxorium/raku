@@ -55,6 +55,17 @@ export function createResolver({ fetchImpl = globalThis.fetch, now = () => Date.
     });
   }
 
+  /** A did:plc's history (plc.directory's audit log: every operation, oldest first, with its time), for checking
+   *  that a signing key was listed when a record was made (S2PA, claude/s2pa-video-plan.md S11). Kept 5 minutes. */
+  function plcAudit(did) {
+    if (!DID_PLC.test(did)) return Promise.reject(new NetError('bad-did', `${did} has no PLC history.`));
+    return remember(`a:${did}`, async () => {
+      const r = await fetchJson(`${PLC_DIRECTORY}/${did}/log/audit`, opts(LIMITS.auditBytes));
+      if (!r.ok || !Array.isArray(r.json)) throw new NetError('no-account', `Couldn't read the history of ${did}.`);
+      return r.json;
+    });
+  }
+
   /** The handle shown for an account: only when it points back to the same DID. */
   async function checkedHandle(did) {
     try {
@@ -165,5 +176,5 @@ export function createResolver({ fetchImpl = globalThis.fetch, now = () => Date.
     return { count: n, more: n >= cap && typeof r.json.cursor === 'string' };
   }
 
-  return { resolveHandle, account, checkedHandle, didFor, tileRecord, keptTileRecord, record, listTiles, countTiles, countRecords, didDocumentUrl };
+  return { resolveHandle, account, checkedHandle, didFor, tileRecord, keptTileRecord, record, listTiles, countTiles, countRecords, didDocumentUrl, plcAudit };
 }

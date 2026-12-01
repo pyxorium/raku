@@ -1210,6 +1210,32 @@ Raku holds back the keys from a new tile while it's open).
   the squirrel recognized, its panel, a changed byte, an extra script, a looser page policy, an ordinary tile, a video, the
   Otis poster before play, a song, the phone.
 
+## Signed videos (Dec 2026): S2PA signatures checked a second at a time
+
+Decided in `claude/s2pa-video-plan.md` (S8 to S11, S16, S19, S23): a video whose one-second pieces carry S2PA
+signatures (C2PA manifests signed with a key named by a DID) is checked as Clips plays it.
+
+- **Each piece, as it's handed over:** after the CID check, Raku reads the piece's signature (`src\s2pa.js`,
+  `src\s2pa-check.js`: the C2PA box, its assertions' hashes, the media hash over the piece's boxes, and the ES256K
+  signature with `@noble/curves`), hands Clips the piece as before, and then sends a second message,
+  `{ pieceSigned, from, signed }`, so a slow or unreachable plc.directory never holds a piece back. Only the one-second
+  pieces are checked (`segment` from `pieceSource`), not index.json, the header or the inits.
+- **Whose key:** the certificate names the signer's DID; the key must have been listed in that DID's document, under any
+  name (S19), when the video's record was made (its `createdAt`), by the DID's PLC history (plc.directory's audit log,
+  read once per account and kept 5 minutes: `plcAudit` in `src\resolve.js`). So a key removed later still counts for
+  videos published while it was listed (S11). A did:key signer is its own key; did:web isn't checked (no history).
+- **The answer:** `signed: { by, handle, key }` (the checked handle; the entry's name, e.g. `s2pa`) or
+  `signed: { error }`: `unsigned`, `broken`, `not-listed`, or `not-checked` (the history couldn't be read). A piece
+  whose signature doesn't check still plays (S9); only a CID mismatch stops a piece.
+- **In Clips** (renderer-tiles): a thin line under each second, blue when signed, pink-red when not; a box at the top of
+  Credits ("✓ Signed by thunderbirdwine.bsky.social: all 76 seconds checked"). An unsigned video, or a Raku without this
+  check, shows neither.
+- The first signed video: "Doodle-Oop" in thunderbirdwine.bsky.social, signed by its `#s2pa` key (added Nov 30 2026).
+- Tests: `test\s2pa.test.mjs` (a real signed second and thunderbirdwine's real history in `test\fixtures\s2pa\`);
+  `test\browser\check_video_renderer.py`'s section 8 (with the signed video's folder as a fifth argument): the marks
+  and Credits through the loader, a record dated before the key was listed, the history read once, an unsigned video
+  unmarked.
+
 ## Try it
 
 ```
@@ -1235,7 +1261,7 @@ and open http://127.0.0.1:5181/.
 | `src/config.js` | every setting: Raku's address, the loading server, limits, picks, the page policy |
 | `src/address.js` | the address forms the box accepts |
 | `src/net.js` | careful fetching (https, public hosts, time and size limits) |
-| `src/resolve.js` | handle → account → server → a tile's record (kept 5 minutes for opening; and any record, for renderer tiles) |
+| `src/resolve.js` | handle → account → server → a tile's record (kept 5 minutes for opening; and any record, for renderer tiles); a DID's PLC history, for signed videos |
 | `src/tiles.js` | a tile's files (adapted copy of the site's `src/lib/at-tile-loader.js`), its declared size |
 | `src/prefetch.js` | preparing a tile while its card shows: its page, then its smaller files, fetched early into the kept files (no DOM) |
 | `src/moderation.js` | the coded hide list and Bluesky's moderation |
@@ -1265,6 +1291,7 @@ and open http://127.0.0.1:5181/.
 | `src/bluesky.js` | public reads of feeds and posts (one server, `APPVIEW` in config) |
 | `src/link-message.js` | the link message: where a link goes, Open / Cancel |
 | `src/renderers.js` | renderer tiles: what a renderer is handed, what it may ask for (tp-data) |
+| `src/s2pa.js`, `src/s2pa-check.js` | signed videos (S2PA): a piece's signature checked (with `@noble/curves`), and whose key it was when the record was made |
 | `src/ways.js` | ways: reading a tile's `/ways.json`, signposts, places and doors; the way messages; test signposts |
 | `src/sprite-games.js` | sprite games and the Game Host Kit: a game's messages (host, player, the character with its entry, open-profile), the character from rpg.actor's Compendium or the account's own record, or the account's Atmochi pet (its record, the trim's arithmetic), "Character in tiles" and the menu's line |
 | `src/pet-sheet.js` | Atmochi pets (Nov 27 2026): the browser's part of getting a pet's sheet ready (the empty band above the pet cut, drawn twice as big, pixel for pixel) |

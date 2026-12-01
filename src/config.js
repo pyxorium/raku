@@ -56,6 +56,7 @@ export const LIMITS = Object.freeze({
   lookupMs: 10000,                 // a handle, a DID document, a record
   fileMs: 60000,                   // one of a tile's files
   docBytes: 256 * 1024,            // a DID document or a lookup answer
+  auditBytes: 1024 * 1024,         // a DID's PLC history (S2PA signatures; an account with many handle changes runs long)
   recordBytes: 2 * 1024 * 1024,    // a tile's record
   keepBytes: 150 * 1024 * 1024,    // files kept while Raku is open (shared by all tabs)
   cardImageBytes: 5 * 1024 * 1024, // a card picture on the first screen
@@ -575,8 +576,8 @@ export const RENDERERS = Object.freeze({
   // pieces asked of Raku one second at a time ({ piece }), each checked; Listen only. node scripts/publish.mjs --video in
   // C:\thunderbird-cafe\renderer-tiles prints these two values (its published.json: "video-renderer"). Until they're
   // filled in, videos open the link message.
-  'cafe.thunderbird.video.track': Object.freeze({ name: 'Clips', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3hqsmajta2h',
-    cid: 'bafyreihmhbbilqobqjnpccbdwxfhyirvntbpudnopmjalwtjgoiy5hl5li' }),   // published Nov 27 2026; republished Nov 28 (Try one, the Player row); Nov 29 as Clips (keep 3n3fk6nz7yw2i: the two video posts name it)
+  'cafe.thunderbird.video.track': Object.freeze({ name: 'Clips', uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3l3vhqeqs2f',
+    cid: 'bafyreicdtfizvgevhyxu5useduhmq5qe24r47izxdkysxdlwvrzp6gxjzq' }),   // published Nov 27 2026; republished Nov 28 (Try one, the Player row); Nov 29 as Clips (3n3hqsmajta2h); Nov 30 with S2PA signatures shown (claude/s2pa-video-plan.md); keep 3n3hqsmajta2h and 3n3fk6nz7yw2i (the two video posts name the latter)
 });
 /** The pinned renderer for records of this kind, or null (none, or not pinned yet). */
 export function rendererFor(collection, renderers = RENDERERS) {

@@ -302,7 +302,8 @@ test('a video renderer\'s { piece }: only a media file its own record lists in m
   for (const bad of [{ piece: 'nope', from: VURI }, { piece: vcid('x'), from: 'https://x.example' }, { piece: vcid('x') }, null, 'x']) assert.equal(readPieceRequest(bad), null, JSON.stringify(bad));
   const g = video();
   for (const t of ['index', 'header', 'vinit', 'vsega', 'vsegb', 'ainit', 'asegb']) assert.ok(pieceSource({ cid: vcid(t), from: VURI }, g), t);
-  assert.deepEqual(pieceSource({ cid: vcid('vsegb'), from: VURI }, g), { did: 'did:plc:rqbqpaaluty5v47jwciowpik', size: 410000 });
+  assert.deepEqual(pieceSource({ cid: vcid('vsegb'), from: VURI }, g), { did: 'did:plc:rqbqpaaluty5v47jwciowpik', size: 410000, segment: true });
+  for (const t of ['index', 'header', 'vinit', 'ainit']) assert.equal(pieceSource({ cid: vcid(t), from: VURI }, g).segment, false, `${t} isn't a one-second piece (no signature check)`);
   assert.equal(pieceSource({ cid: vcid('poster'), from: VURI }, g), null, 'the poster is a picture request, not a piece');
   assert.equal(pieceSource({ cid: vcid('card'), from: VURI }, g), null);
   assert.equal(pieceSource({ cid: vcid('elsewhere'), from: VURI }, g), null, 'a file the record doesn\'t list');
