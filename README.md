@@ -1283,7 +1283,11 @@ and a video library) can play the same videos with the same checks. Raku takes i
   the LAB tag's tooltip and the console line name whichever is on. renderer-host and Clips unchanged: a video whose
   pieces all came from the gateway shows no source line (one source); if the PDS takes over, the line and Credits name
   muxl-iroh-gateway.fly.dev. `test\lab.test.mjs`; `test\browser\check_lab_iroh.py` (the real gateway and the real
-  `sendme`: a cold play, a warm play, the gateway restarted and `sendme` closed at about 0:30).
+  `sendme`: a cold play, a warm play, the gateway restarted and `sendme` closed at about 0:30). **Since gateway 0.2.0
+  (Dec 4, the BLAKE3 round):** the gateway reads the video's record and `index.json` from the PDS and asks the holder
+  for each piece by the BLAKE3 label `index.json` gives it, so `sendme` can serve the pieces from any folder under any
+  names (the check serves a renamed copy); a holder that goes away costs one wait, then instant 404s until a
+  background check finds it again (MX28). Nothing changed in Raku itself.
 - Updating: a new tag in renderer-host, the tag here, `npm install`, `npm test`.
 - Tests: `test\renderers.test.mjs` checks `RENDER` has renderer-host's limits, that videos play in its Clips, and that
   both payloads carry Raku's name; `test\browser\check_video_renderer.py` checks Credits says "checked by Raku";

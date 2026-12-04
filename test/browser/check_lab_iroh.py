@@ -1,20 +1,26 @@
 # The lab setting's second value, #lab-pieces=iroh (src/lab.js; claude/muxl-mixed-sources-notes.md, Round C, MX20 to
-# MX27), end to end: Raku plays the signed "Doodle-Oop" through the real Clips under a replica of the tile loading
-# server, asking the REAL muxl-iroh-gateway (its release binary, behind HTTPS as muxl-iroh-gateway.fly.dev) first for
-# each piece; the gateway fetches each one over iroh, by BLAKE3 hash, from the REAL sendme v0.37.2 serving the media
-# folder (no relays here: everything on 127.0.0.1), and the stand-in PDS is the fallback. The live test's three runs:
+# MX27; since Dec 4 with muxl-iroh-gateway 0.2.0, the BLAKE3 round, claude/muxl-blake3-round-notes.md, B1 to B6),
+# end to end: Raku plays the signed "Doodle-Oop" through the real Clips under a replica of the tile loading server,
+# asking the REAL muxl-iroh-gateway (its release binary, behind HTTPS as muxl-iroh-gateway.fly.dev) first for each
+# piece. The gateway reads Doodle-Oop's record and its index.json (with BLAKE3 labels) from a stand-in PDS, then
+# fetches each piece over iroh, by the BLAKE3 hash index.json gives it, from the REAL sendme v0.37.2 serving a
+# RENAMED copy of the pieces (another folder, the files called 0001, 0002, … in another order, no index.json; no relays
+# here: everything on 127.0.0.1). Raku's stand-in PDS is the fallback. The live test's three runs:
 #   1. cold: every piece fetched by the gateway from sendme; no line in Clips (one source); the gateway's log: fetched
 #   2. warm: played again at once: every piece from the gateway's memory, nothing fetched from sendme
-#   3. the gateway restarted (memory gone), played, sendme closed at about 0:30: the gateway gives up within about 1 s
-#      and then answers 404 at once, Raku asks the PDS, it plays through, every second green and blue; Clips' line
-#      violet then grey, Credits naming muxl-iroh-gateway.fly.dev and pyxorium.com's PDS
+#   3. the gateway restarted (memory gone), played, sendme closed at about 0:30: the gateway gives up within about 1 s,
+#      once (MX28), then answers 404 at once to every ask while its background check finds sendme still gone; Raku asks
+#      the PDS, it plays through, every second green and blue; Clips' line violet then grey, Credits naming
+#      muxl-iroh-gateway.fly.dev and pyxorium.com's PDS
 # Then =on names muxl-pieces-lab again and =off turns the lab off.
 #
 # Usage: python3 test/browser/check_lab_iroh.py <work folder> <tiles-loading-server folder> <renderer-tiles folder> <doodle-oop video folder> <muxl-iroh-gateway binary> <sendme binary>
-#   (<muxl-iroh-gateway binary>: cargo build --release in C:\thunderbird-cafe\muxl-iroh-gateway; <sendme binary>: sendme
-#   v0.37.2; needs Playwright with Chromium, esbuild, openssl, node_modules with @dasl/tile-loader and rooms-lab, port 80
-#   free.) About 5 minutes: the video plays through three times at its own speed.
-import base64, hashlib, json, os, re, shutil, subprocess, sys, time
+#   (<doodle-oop video folder>: its index.json with BLAKE3 labels, video-tracks' label-blake3.mjs; <muxl-iroh-gateway
+#   binary>: 0.2.0, cargo build --release in C:\thunderbird-cafe\muxl-iroh-gateway; <sendme binary>: sendme v0.37.2;
+#   needs Playwright with Chromium, esbuild, openssl, node_modules with @dasl/tile-loader and rooms-lab, port 80 free.)
+#   About 5 minutes: the video plays through three times at its own speed.
+import base64, hashlib, json, os, re, shutil, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
@@ -30,7 +36,7 @@ OUT = W / 'shots'; OUT.mkdir(exist_ok=True)
 RAKU = 'http://127.0.0.1:5180/'
 LOADER = 'http://load.tiles.lex.localhost/.well-known/web-tiles/'
 PDS = 'https://pds.fakepds.net'
-APP_HOST = 'muxl-iroh-gateway.fly.dev'; APP_PORT = 8444; GW_PORT = 8092
+APP_HOST = 'muxl-iroh-gateway.fly.dev'; APP_PORT = 8444; GW_PORT = 8092; GW_PDS_PORT = 8093
 A = 'did:plc:6vxjigxrqizmbo56gojxico3'; A_HANDLE = 'thunderbird.cafe'
 P = 'did:plc:rqbqpaaluty5v47jwciowpik'; P_HANDLE = 'pyxorium.com'
 T = 'did:plc:joer5rzmwgec3dkr4srfmq45'; T_HANDLE = 'thunderbirdwine.bsky.social'
@@ -74,14 +80,21 @@ vsegs = [s['ref']['$link'] for s in mx['tracks'][VT]['segments']]
 asegs = [s['ref']['$link'] for s in mx['tracks'][AT]['segments']]
 SECS = len(vsegs)
 
-# ---- the holder: the real sendme, serving the media folder (a copy, so its temporary folder lands in the work folder) ----
+LINES = [index['header']] + [x for t in index['tracks'] for x in [t['init']] + t['segments']]
+assert all(re.fullmatch(r'[0-9a-f]{64}', str(l.get('blake3'))) for l in LINES), 'index.json has no BLAKE3 labels: run video-tracks\' label-blake3.mjs first'
+
+# ---- the holder: the real sendme, serving a RENAMED copy of the pieces (B6): another folder, the files numbered in
+# reverse order, no index.json, nothing where index.json says (sendme's temporary folder lands in the work folder) ----
 HOLD = W / 'holder'
 if HOLD.exists(): shutil.rmtree(HOLD)
 (HOLD / 'run').mkdir(parents=True)
-shutil.copytree(MEDIA / 'media', HOLD / 'media')
+RENAMED = HOLD / 'doodle-renamed-copy'; RENAMED.mkdir()
+for n, l in enumerate(reversed(LINES)):
+    shutil.copyfile(MEDIA / l['path'], RENAMED / f'{n + 1:04d}')
+assert not any((RENAMED / l['path']).exists() for l in LINES) and not (RENAMED / 'index.json').exists()
 SECRET = hashlib.sha256(b'check_lab_iroh: a throwaway holder key').hexdigest()
 def start_sendme():
-    p = subprocess.Popen([str(SENDME), 'send', str(HOLD / 'media'), '--relay', 'disabled', '--no-progress', '--ticket-type', 'addresses',
+    p = subprocess.Popen([str(SENDME), 'send', str(RENAMED), '--relay', 'disabled', '--no-progress', '--ticket-type', 'addresses',
                           '--magic-ipv4-addr', '127.0.0.1:47112'], cwd=str(HOLD / 'run'), env={**os.environ, 'IROH_SECRET': SECRET},
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     end = time.time() + 120
@@ -107,17 +120,49 @@ https.createServer({{ key: readFileSync({json.dumps(str(W / 'key.pem'))}), cert:
   req.pipe(up);
 }}).listen({APP_PORT}, '127.0.0.1', () => console.log('gateway https up'));
 ''')
+# ---- the PDS the gateway reads Doodle-Oop's record and index.json from (plain HTTP; plc.directory's answer too) ----
+class GatewayPds(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, status, body, ctype='application/json'):
+        body = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status); self.send_header('content-type', ctype); self.send_header('content-length', str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        gw_pds_asks.append(u.path.rsplit('.', 1)[-1] if u.path.startswith('/xrpc/') else 'plc')
+        if u.path == f'/{P}': return self.send(200, {'id': P, 'service': [{'id': '#atproto_pds', 'type': 'AtprotoPersonalDataServer', 'serviceEndpoint': f'http://127.0.0.1:{GW_PDS_PORT}'}]})
+        if u.path.endswith('getRecord'):
+            got = records.get((q.get('repo'), q.get('collection'), q.get('rkey')))
+            return self.send(200, {'uri': f"at://{q.get('repo')}/{q.get('collection')}/{q.get('rkey')}", 'cid': got[0], 'value': got[1]}) if got else self.send(400, {'error': 'RecordNotFound'})
+        if u.path.endswith('getBlob'):
+            return self.send(200, blobs[q['cid']], 'application/octet-stream') if q.get('cid') in blobs else self.send(400, {'error': 'BlobNotFound'})
+        self.send(404, {'error': 'NotFound'})
+gw_pds_asks = []
+gw_pds = ThreadingHTTPServer(('127.0.0.1', GW_PDS_PORT), GatewayPds)
+threading.Thread(target=gw_pds.serve_forever, daemon=True).start()
+
 GW_LOG = W / 'gateway.log'
+DOODLE_URI = f'at://{P}/{VIDEO}/doodle'
 def start_gateway(ticket):
-    g = subprocess.Popen([str(GATEWAY)], env={**os.environ, 'SENDME_TICKET': ticket, 'PORT': str(GW_PORT)}, stdout=open(GW_LOG, 'a'), stderr=subprocess.STDOUT)
+    genv = {k: v for k, v in os.environ.items() if k.lower() not in ('https_proxy', 'http_proxy', 'all_proxy', 'no_proxy', 'sendme_ticket')}
+    g = subprocess.Popen([str(GATEWAY)], env={**genv, 'HOLDER': ticket, 'RECORDS': DOODLE_URI, 'PLC_DIRECTORY': f'http://127.0.0.1:{GW_PDS_PORT}', 'PORT': str(GW_PORT)},
+                         stdout=open(GW_LOG, 'a'), stderr=subprocess.STDOUT)
     end = time.time() + 30
     while time.time() < end:
         try:
             import urllib.request
-            if 'Paired:' in urllib.request.urlopen(f'http://127.0.0.1:{GW_PORT}/', timeout=1).read().decode(): return g
+            if 'Video: ' in urllib.request.urlopen(f'http://127.0.0.1:{GW_PORT}/', timeout=1).read().decode(): return g
         except Exception: pass
         time.sleep(0.2)
-    raise SystemExit('the gateway did not pair')
+    raise SystemExit('the gateway did not read the record')
+# Each gateway log line with the time it appeared (MX28's checks need to know when).
+gw_timed = []
+def tail_gateway_log():
+    seen = 0
+    while True:
+        lines = [l for l in GW_LOG.read_text().splitlines() if l.strip()] if GW_LOG.exists() else []
+        for l in lines[seen:]: gw_timed.append((time.time(), l))
+        seen = len(lines); time.sleep(0.05)
+threading.Thread(target=tail_gateway_log, daemon=True).start()
 def gw_lines(): return [l for l in GW_LOG.read_text().splitlines() if l.strip()]
 def gw_home():
     import urllib.request
@@ -274,12 +319,19 @@ try:
         check('...on a phone-width screen too', wait_for(lambda: page.is_visible('.brand-small .lab-pieces'), 5))
         page.set_viewport_size({'width': 1280, 'height': 860})
 
+        # The gateway read the record and index.json from the PDS (nothing else from it), every piece labelled.
+        read = [l for l in gw_lines() if l.startswith('records  ')]
+        check('1. the gateway read Doodle-Oop\'s record and index.json from the PDS: all 155 pieces labelled, none without', read and f'{len(LINES)} pieces labelled, index.json' in read[-1] and 'without' not in read[-1], str(read[-1:]))
+        check('...asking the PDS only for the DID, the record and index.json', gw_pds_asks == ['plc', 'getRecord', 'getBlob'], str(gw_pds_asks))
+        check('...its page names the record and the holder', 'Video: (The World Is A Little Bit Under The Weather) Doodle-Oop' in gw_home() or 'Video: ' + meta['title'] in gw_home(), gw_home())
+
         # 1. cold
         n_gw = len(gw_lines())
         summary, pds_segs = play('1. cold')
         cold = gw_lines()[n_gw:]
         fetched = [l for l in cold if ' fetched ' in l]
-        check('...the gateway fetched every one-second piece and both inits from sendme (the index came in while pairing)', len(fetched) >= 2 * SECS + 2, f'{len(fetched)} fetched; {[l for l in cold if " fetched " not in l][:4]}')
+        check('...the gateway fetched every one-second piece and both inits from sendme\'s renamed copy, by BLAKE3 (index.json from the PDS)', len(fetched) >= 2 * SECS + 2, f'{len(fetched)} fetched; {[l for l in cold if " fetched " not in l][:4]}')
+        check('...each logged under the path index.json gives it, not the copy\'s name', all(re.search(r' media/(video|audio)/(init\.mp4|segment_\d{4}\.m4s) ', l) for l in fetched), str(fetched[:2]))
         check('...the PDS asked for no one-second piece', pds_segs == [], str(pds_segs[:6]))
         check('...the console summary: every piece from the app (the gateway), none rejected, none unanswered',
               re.search(r'\n  app\s+\d+ files', summary) and 'PDS ' not in summary.split('\n')[1] and 'rejected' not in summary.replace('rejected from the app (CID check): 0', '') and 'not answered: 0' in summary, summary)
@@ -298,8 +350,8 @@ try:
         # 3. the gateway restarted (memory gone), sendme closed at about 0:30
         gateway.terminate(); gateway.wait()
         gateway = start_gateway(ticket)
-        check('3. the gateway restarted: paired again, holding only index.json', 'Held in memory: 1 pieces' in gw_home(), gw_home())
-        n_gw = len(gw_lines())
+        check('3. the gateway restarted: the record read again, holding only index.json', 'Held in memory: 1 pieces' in gw_home(), gw_home())
+        n_gw = len(gw_lines()); n_timed = len(gw_timed)
         closed = {}
         def close_sendme():
             stop_sendme(sendme); closed['at'] = time.time()
@@ -310,7 +362,14 @@ try:
         gave_up = [l for l in third if ' slow ' in l or ' error ' in l]
         downs = [l for l in third if ' down ' in l]
         ms = [int(m.group(1)) for l in gave_up if (m := re.search(r' (\d+) ms ', l))]
-        check('...the gateway gave up within about 1 s each time it tried, and answered 404 at once in between (remembered)', gave_up and all(x < 1300 for x in ms) and len(downs) > len(gave_up), f'{len(gave_up)} tries {ms[:5]}; {len(downs)} instant')
+        timed = gw_timed[n_timed:]
+        t_give = [t for t, l in timed if ' slow ' in l or ' error ' in l]
+        checks = [l for _, l in timed if l.startswith('holder   still not answering')]
+        t_last_down = max((t for t, l in timed if ' down ' in l), default=0)
+        check('...MX28: the gateway gave up within about 1 s, once (the pieces in flight at the close, all within 1.5 s), then answered 404 at once',
+              gave_up and all(x < 1300 for x in ms) and t_give[-1] - t_give[0] < 1.5 and len(downs) > len(gave_up), f'{len(gave_up)} give-ups over {round(t_give[-1] - t_give[0], 2) if t_give else "-"} s, {ms[:5]} ms; {len(downs)} instant')
+        check('...no piece asked for in vain after that: every later ask a "down" while the background check found sendme still gone',
+              t_last_down - t_give[-1] > 15 and len(checks) >= 2 and not [l for t, l in timed if t > t_give[-1] + 1.5 and (' slow ' in l or ' error ' in l or ' fetched ' in l)], f'{len(checks)} background checks; down until {round(t_last_down - t_give[-1], 1)} s after')
         check('...the console summary: from the app before, from the PDS after, none unanswered', re.search(r'\n  app\s+\d+ files', summary) and re.search(r'\n  PDS\s+\d+ files', summary) and 'not answered: 0' in summary, summary)
         print(summary); (W / 'summary-closed.txt').write_text(summary + '\n')
         check('...Clips\' source line shows (pieces from two places)', ev("!document.querySelector('.srcs').hidden"))
@@ -344,6 +403,7 @@ finally:
     for p in ('gateway', 'sendme'):
         try: globals()[p].terminate()
         except Exception: pass
+    gw_pds.shutdown()
     servers.terminate(); replica.terminate(); proxy.terminate()
 
 passed = sum(1 for _, ok in results if ok)
