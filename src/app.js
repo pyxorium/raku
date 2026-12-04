@@ -105,8 +105,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // tabs in the title bar, the pot and the label are a handle for moving the window. Its picture is drawn in the
   // named --pot-… colours (light-mode groundwork, claude/raku-light-mode-plan.md).
   const pot = () => brandPot();
-  const brand = h('span', { class: 'brand' }, pot(), SITE.name, SITE.lab ? h('span', { class: 'lab' }, ' (lab)') : null,
-    lab.on ? h('span', { class: 'lab lab-pieces', title: `Lab: video pieces from ${new URL(lab.base).host} first, the PDS as fallback. To turn it off, open ${loc.origin}/#${LAB_PIECES.flag}=off` }, ' LAB') : null);
+  // The lab setting's tag (src/lab.js), beside the name in the title bar and, on phones, beside the small name by the address.
+  const labTag = () => (lab.on ? h('span', { class: 'lab lab-pieces', title: `Lab: video pieces from ${new URL(lab.base).host} first, the PDS as fallback. To turn it off, open ${loc.origin}/#${LAB_PIECES.flag}=off` }, ' LAB') : null);
+  const brand = h('span', { class: 'brand' }, pot(), SITE.name, SITE.lab ? h('span', { class: 'lab' }, ' (lab)') : null, labTag());
   const strip = h('div', { class: 'tabstrip', role: 'tablist', 'aria-label': 'Open tabs' });
   const newTabBtn = h('button', { class: 'newtab', type: 'button', title: 'New tab', 'aria-label': 'New tab', onclick: () => openNew() }, icon('plus', 18));
   const backBtn = h('button', { class: 'nav-btn', type: 'button', title: 'Back', 'aria-label': 'Back', onclick: () => tabs.back(tabs.active.id) }, icon('back', 18));
@@ -228,7 +229,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // Stage 9 (S7): in an installed window with its title bar folded away, this row is the title bar. The window
       // moves by the Raku label, the free space beside the tabs and this grip, which tabs never cover.
       h('div', { class: 'strip-row' }, brand, strip, newTabBtn, h('span', { class: 'wco-grip', 'aria-hidden': 'true' })),
-      h('div', { class: 'bar' }, h('span', { class: 'brand brand-small' }, pot(), SITE.name),
+      h('div', { class: 'bar' }, h('span', { class: 'brand brand-small' }, pot(), SITE.name, labTag()),
         h('div', { class: 'nav' }, backBtn, fwdBtn, reloadBtn, shelfBtn, discoverBtn), form, openFileBtn, saveFileBtn, filePicker, postBtn, openIn, testMark, menu.button),
       updateLine, noteLine, menu.panel),
     callSlot, stage, toolbar, sheet);

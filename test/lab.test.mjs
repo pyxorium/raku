@@ -105,6 +105,8 @@ test('app.js: the other source goes to renderer-host only when the lab is on; th
   assert.match(src, /\.\.\.\(lab\.on \? \{ other: \{ base: lab\.base, raceMs: LAB_PIECES\.raceMs \} \} : \{\}\)/);
   assert.equal((src.match(/other: \{/g) || []).length, 1, 'one place hands the other source over');
   assert.match(src, /lab\.on \? h\('span', \{ class: 'lab lab-pieces'/);
+  assert.match(src, /h\('span', \{ class: 'brand' \}, pot\(\), SITE\.name, [^\n]*labTag\(\)\);/, 'in the title bar');
+  assert.match(src, /h\('span', \{ class: 'brand brand-small' \}, pot\(\), SITE\.name, labTag\(\)\)/, "and beside the phone's small name (Dec 4: missing at first)");
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.dependencies['renderer-host'], 'github:pyxorium/renderer-host#v0.3.0');
 });

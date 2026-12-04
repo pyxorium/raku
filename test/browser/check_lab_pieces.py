@@ -211,6 +211,10 @@ try:
         check('...the console says the lab is on', any(l.startswith('Raku lab: pieces from muxl-pieces-lab.fly.dev first') for l in logs), str(logs[:3]))
         check('...remembered on this device (storage)', page.evaluate("localStorage.getItem('raku.lab.pieces')") == 'on')
         page.screenshot(path=str(OUT / 'lab-on-titlebar.png'), clip={'x': 0, 'y': 0, 'width': 640, 'height': 60})
+        page.set_viewport_size({'width': 390, 'height': 800})
+        check('...on a phone-width screen, beside the small name by the address', wait_for(lambda: page.is_visible('.brand-small .lab-pieces') and page.inner_text('.brand-small .lab-pieces').strip() == 'LAB', 5))
+        page.screenshot(path=str(OUT / 'lab-on-phone.png'), clip={'x': 0, 'y': 0, 'width': 390, 'height': 70})
+        page.set_viewport_size({'width': 1280, 'height': 860})
 
         # 2. Doodle-Oop, played through
         page.fill('.addr', f'at://{P_HANDLE}/{VIDEO}/doodle'); page.press('.addr', 'Enter')
@@ -259,7 +263,7 @@ try:
         n_app = len(app_lines())
         page.goto(RAKU + '?loader=' + LOADER + '#lab-pieces=off')
         page.wait_for_selector('.addr')
-        check('4. #lab-pieces=off: no LAB tag, forgotten, the address cleared', not page.query_selector('.brand .lab-pieces') and page.evaluate("localStorage.getItem('raku.lab.pieces')") is None and '#lab-pieces' not in page.url)
+        check('4. #lab-pieces=off: no LAB tag, forgotten, the address cleared', not page.query_selector('.lab-pieces') and page.evaluate("localStorage.getItem('raku.lab.pieces')") is None and '#lab-pieces' not in page.url)
         check('...the console says it\'s off', any(l.startswith('Raku lab: off.') for l in logs))
         check('...no rakuLab', page.evaluate('typeof rakuLab') == 'undefined')
         n_pds1 = len(blob_calls())
