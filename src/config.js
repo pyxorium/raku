@@ -588,7 +588,9 @@ export const HOST_NAME = 'Raku';
 // The lab setting for mixed sources (src/lab.js; claude/muxl-mixed-sources-notes.md, Round A, MX5, MX6, MX8): the
 // muxl-pieces-lab Fly app holds copies of "Doodle-Oop"'s pieces; with #lab-pieces=on, renderer-host 0.3.0 asks it first
 // for each piece (after 1.5 s without an answer started, the PDS too) and falls back to the PDS. Off by default.
-export const LAB_PIECES = Object.freeze({ flag: 'lab-pieces', key: 'raku.lab.pieces', base: 'https://muxl-pieces-lab.fly.dev', raceMs: 1500 });
+// Round C (MX22): #lab-pieces=iroh asks the muxl-iroh-gateway Fly app instead, which fetches each piece over iroh from
+// the owner's computer (sendme); the same fallback rules. One at a time: =on, =iroh or =off.
+export const LAB_PIECES = Object.freeze({ flag: 'lab-pieces', key: 'raku.lab.pieces', base: 'https://muxl-pieces-lab.fly.dev', iroh: 'https://muxl-iroh-gateway.fly.dev', raceMs: 1500 });
 /** The pinned renderer for records of this kind, or null (none, or not pinned yet). */
 export function rendererFor(collection, renderers = RENDERERS) {
   const r = Object.prototype.hasOwnProperty.call(renderers, collection) ? renderers[collection] : null;

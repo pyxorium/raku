@@ -14,8 +14,8 @@ const place = (hash) => {
 };
 const quiet = () => { const lines = []; return { lines, log: (l) => lines.push(l) }; };
 
-test('the settings: the app\'s address, the flag, the 1.5 s wait', () => {
-  assert.deepEqual({ ...LAB_PIECES }, { flag: 'lab-pieces', key: 'raku.lab.pieces', base: 'https://muxl-pieces-lab.fly.dev', raceMs: 1500 });
+test('the settings: the two apps\' addresses, the flag, the 1.5 s wait', () => {
+  assert.deepEqual({ ...LAB_PIECES }, { flag: 'lab-pieces', key: 'raku.lab.pieces', base: 'https://muxl-pieces-lab.fly.dev', iroh: 'https://muxl-iroh-gateway.fly.dev', raceMs: 1500 });
 });
 
 test('reading the flag: on, off, alone or beside a tile\'s address; nothing else counts', () => {
@@ -27,13 +27,17 @@ test('reading the flag: on, off, alone or beside a tile\'s address; nothing else
   assert.equal(readLabFlag('#t=at%3A%2F%2Fx&a=0'), null);
   assert.equal(readLabFlag(''), null);
   assert.equal(readLabFlag('#lab-piecesX=on'), null);
+  // Round C: =iroh is its own value; anything else still means on.
+  assert.deepEqual(readLabFlag('#lab-pieces=iroh'), { value: 'iroh', rest: '' });
+  assert.deepEqual(readLabFlag('#t=abc&lab-pieces=IROH'), { value: 'iroh', rest: '#t=abc' });
+  assert.deepEqual(readLabFlag('#lab-pieces=yes'), { value: 'on', rest: '' });
 });
 
 test('#lab-pieces=on: remembered, taken out of the address, said in the console', () => {
   const storage = memory();
   const { loc, hist } = place('#lab-pieces=on');
   const out = quiet();
-  assert.deepEqual(labPieces({ loc, hist, storage, out }), { on: true, base: 'https://muxl-pieces-lab.fly.dev' });
+  assert.deepEqual(labPieces({ loc, hist, storage, out }), { on: true, base: 'https://muxl-pieces-lab.fly.dev', which: 'on' });
   assert.equal(storage.getItem('raku.lab.pieces'), 'on');
   assert.deepEqual(hist.calls, ['/'], 'the address cleared');
   assert.match(out.lines[0], /^Raku lab: pieces from muxl-pieces-lab\.fly\.dev first \(the PDS as fallback\)\..*copy\(rakuLab\.summary\(\)\).*https:\/\/raku\.lexicographer\.space\/#lab-pieces=off$/);
@@ -54,6 +58,33 @@ test('#lab-pieces=off: forgotten; a tile\'s address beside it is kept', () => {
   assert.equal(storage.getItem('raku.lab.pieces'), null);
   assert.deepEqual(hist.calls, ['/#t=at%3A%2F%2Fx&a=0']);
   assert.match(out.lines[0], /^Raku lab: off\./);
+});
+
+test('#lab-pieces=iroh: the gateway instead, remembered; =on and =off switch from it (one at a time)', () => {
+  const storage = memory();
+  const out = quiet();
+  const first = place('#t=at%3A%2F%2Fx&a=0&lab-pieces=iroh');
+  assert.deepEqual(labPieces({ ...first, storage, out }), { on: true, base: 'https://muxl-iroh-gateway.fly.dev', which: 'iroh' });
+  assert.equal(storage.getItem('raku.lab.pieces'), 'iroh');
+  assert.deepEqual(first.hist.calls, ['/#t=at%3A%2F%2Fx&a=0'], 'the flag taken out, the tile kept');
+  assert.match(out.lines[0], /^Raku lab: pieces from muxl-iroh-gateway\.fly\.dev first \(the PDS as fallback, fetched over iroh from the holder by the gateway\)\..*#lab-pieces=off$/);
+  // the next load: still the gateway, said again
+  const out2 = quiet();
+  assert.deepEqual(labPieces({ ...place(''), storage, out: out2 }), { on: true, base: 'https://muxl-iroh-gateway.fly.dev', which: 'iroh' });
+  assert.match(out2.lines[0], /muxl-iroh-gateway\.fly\.dev first/);
+  // =on: back to muxl-pieces-lab
+  assert.deepEqual(labPieces({ ...place('#lab-pieces=on'), storage, out: quiet() }), { on: true, base: 'https://muxl-pieces-lab.fly.dev', which: 'on' });
+  assert.equal(storage.getItem('raku.lab.pieces'), 'on');
+  // =iroh again, then =off: both forgotten
+  labPieces({ ...place('#lab-pieces=iroh'), storage, out: quiet() });
+  const off = labPieces({ ...place('#lab-pieces=off'), storage, out: quiet() });
+  assert.equal(off.on, false);
+  assert.equal(storage.getItem('raku.lab.pieces'), null);
+  // storage refused: =iroh still works for this load
+  assert.equal(labPieces({ ...place('#lab-pieces=iroh'), storage: null, out: quiet() }).which, 'iroh');
+  // something unexpected stored: off
+  const odd = memory(); odd.setItem('raku.lab.pieces', 'maybe');
+  assert.equal(labPieces({ ...place(''), storage: odd, out: quiet() }).on, false);
 });
 
 test('off by default: no flag, nothing stored → off, silent, address untouched', () => {

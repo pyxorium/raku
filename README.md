@@ -1276,6 +1276,14 @@ and a video library) can play the same videos with the same checks. Raku takes i
   second split picture-left, sound-right, and Credits a "Sources" box with each source's count; a video from one place
   shows neither. `check_lab_pieces.py` checks the line at seconds 19, 20, 40 and 50, the box and its counts, a phone's
   width, and no line with the lab off; `check_video_renderer.py` checks no line for a video from one place.
+- **The iroh gateway as the other source (Dec 4 2026; Round C, MX20 to MX27):** `#lab-pieces=iroh` turns the lab on
+  with the muxl-iroh-gateway Fly app instead (`LAB_PIECES.iroh` in `src\config.js`): it fetches each piece over iroh,
+  by its BLAKE3 hash, from a `sendme` holder on the owner's computer, checks it against its sha-256 CID, keeps it in
+  memory and hands it on; Raku checks it again as always. One at a time: `=on` (muxl-pieces-lab), `=iroh` or `=off`;
+  the LAB tag's tooltip and the console line name whichever is on. renderer-host and Clips unchanged: a video whose
+  pieces all came from the gateway shows no source line (one source); if the PDS takes over, the line and Credits name
+  muxl-iroh-gateway.fly.dev. `test\lab.test.mjs`; `test\browser\check_lab_iroh.py` (the real gateway and the real
+  `sendme`: a cold play, a warm play, the gateway restarted and `sendme` closed at about 0:30).
 - Updating: a new tag in renderer-host, the tag here, `npm install`, `npm test`.
 - Tests: `test\renderers.test.mjs` checks `RENDER` has renderer-host's limits, that videos play in its Clips, and that
   both payloads carry Raku's name; `test\browser\check_video_renderer.py` checks Credits says "checked by Raku";
@@ -1304,7 +1312,7 @@ and open http://127.0.0.1:5181/.
 | | |
 |---|---|
 | `src/config.js` | every setting: Raku's address, the loading server, limits, picks, the page policy |
-| `src/lab.js` | the lab setting for mixed sources (`#lab-pieces=on` / `=off`), off by default |
+| `src/lab.js` | the lab setting for mixed sources (`#lab-pieces=on` / `=iroh` / `=off`), off by default |
 | `src/address.js` | the address forms the box accepts |
 | `src/net.js` | careful fetching (https, public hosts, time and size limits): renderer-host's, passed on |
 | `src/resolve.js` | handle → account → server → a tile's record (kept 5 minutes for opening; and any record, for renderer tiles); a DID's PLC history, for signed videos |
