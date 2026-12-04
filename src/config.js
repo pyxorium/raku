@@ -324,11 +324,12 @@ export const TABS = Object.freeze({ max: 10 });
 export const TIMES = Object.freeze({ still: 4000, retry: 8000 });
 
 // The first screen's picks: tiles the owner chooses (claude/raku-plan.md decision 6; chosen Oct 19,
-// replaced by these six Oct 21, in this order). Kept by DID, so a pick survives a handle change; the
+// replaced by these six Oct 21, in this order; Dec 4: the owner's own glass lantern in place of jackvalinsky.com's,
+// which its author deleted). Kept by DID, so a pick survives a handle change; the
 // handles are only notes. They aren't pinned: a card follows its author's changes.
 export const PICKS = Object.freeze([
   'at://did:plc:vryspragp5yyohzghxpgqm7i/ing.dasl.masl/3mx27cvoqvz2g',   // gabriellanonino.com: a sprite
-  'at://did:plc:qpdjl22sgfejceds2ibabye6/ing.dasl.masl/3mx2yq4ti6g2s',   // jackvalinsky.com: a glass lantern
+  'at://did:plc:joer5rzmwgec3dkr4srfmq45/ing.dasl.masl/3mwz4el5wug24',   // thunderbirdwine.bsky.social: a glass lantern (Dec 4: Jack's was deleted)
   'at://did:plc:jatbf7xbmjzy4uol34yyeh6t/ing.dasl.masl/3mxrdcu5qrk2d',   // justinerickson.me: Moab Red Hot
   'at://did:plc:33k6yq7knpf5ecf532kdi5xy/ing.dasl.masl/3mxrcgrmw452v',   // center.for.cybernetic.beauty: Four On The Floor
   'at://did:plc:mhu5ya2asqislku2audcqmtm/ing.dasl.masl/3mxjvqfkjo22o',   // lowpoly.gg: 3D CSS Saturn

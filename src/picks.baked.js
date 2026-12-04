@@ -1,7 +1,7 @@
 // Written by `npm run bake-picks` (scripts/bake-picks.mjs). Don't edit by hand: change PICKS in src/config.js and bake
-// again. Baked 2026-11-09T17:09:54.854Z.
+// again. Baked 2026-12-04T22:25:28.525Z.
 export const BAKED_PICKS = Object.freeze({
-  "bakedAt": "2026-11-09T17:09:54.854Z",
+  "bakedAt": "2026-12-04T22:25:28.525Z",
   "picks": [
     {
       "uri": "at://did:plc:vryspragp5yyohzghxpgqm7i/ing.dasl.masl/3mx27cvoqvz2g",
@@ -19,16 +19,16 @@ export const BAKED_PICKS = Object.freeze({
       }
     },
     {
-      "uri": "at://did:plc:qpdjl22sgfejceds2ibabye6/ing.dasl.masl/3mx2yq4ti6g2s",
-      "did": "did:plc:qpdjl22sgfejceds2ibabye6",
-      "rkey": "3mx2yq4ti6g2s",
-      "cid": "bafyreieciflicw4a57atm6yfioglqwohzjf75qa6p7iabqyyxuvrqifrfy",
-      "name": "@jackvalinsky.com's glass lantern",
-      "description": "A stained glass die. Drag to turn it, tap to roll it.",
-      "handle": "jackvalinsky.com",
+      "uri": "at://did:plc:joer5rzmwgec3dkr4srfmq45/ing.dasl.masl/3mwz4el5wug24",
+      "did": "did:plc:joer5rzmwgec3dkr4srfmq45",
+      "rkey": "3mwz4el5wug24",
+      "cid": "bafyreianzvrrn2ymgqxhtiktaiwfytnamfv2cbwbypyirywwpcycfdcbki",
+      "name": "Glass lantern",
+      "description": "A stained glass die. Drag to turn, tap to roll, pinch/scroll to zoom. Gear icon for auto-rotate. Made in Web Tile Foundry (foundry.thunderbird.cafe).",
+      "handle": "thunderbirdwine.bsky.social",
       "banner": {
-        "cid": "bafkreif3ajz6cvdfroxreo3px4qodq7mhesebdwqfjpty3eea46d4mchaq",
-        "file": "picks/3mx2yq4ti6g2s.webp",
+        "cid": "bafkreigdh22mporc46gpn6z3mi2p5dpyx4lz5nkgkoileeqg7ntkvmt4ke",
+        "file": "picks/3mwz4el5wug24.webp",
         "width": 640,
         "height": 360
       }
