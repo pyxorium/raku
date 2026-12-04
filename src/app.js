@@ -29,7 +29,7 @@
 
 import { Tile } from '@dasl/tile-loader';
 import { SITE, LIMITS, TIMES, PICKS, TAKEDOWNS_PAGE, TILE_POPUPS, TABLES, ROOMS, tableForTile, isRoomHouse, appmosphereCopy,
-  rendererFor, pinnedRenderers, RENDER, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE } from './config.js';
+  rendererFor, pinnedRenderers, RENDER, HOST_NAME, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE } from './config.js';
 import { bakedPick, bakedPictureUrl } from './picks.js';
 import { parseAddress, parseTarget, atUri, SHELF_URI, ABOUT_URI, ROOM_URI, roomInHash, tableUri, DISCOVER_URI, discoverUri, wayUri, WAY_PREFIX, FILE_PREFIX, fileUri } from './address.js';
 import { createTabs, current, stateAt } from './tabs.js';
@@ -1035,7 +1035,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       const handleSoon = Promise.race([resolver.checkedHandle(record.did).catch(() => null), new Promise((r) => setTimeout(() => r(null), RENDER.handleMs))]);
       handleSoon.then((hd) => { if (hd && pane.trail.here) pane.trail.here.by = hd; });
       const given = { uri: record.uri, did: record.did, value: rec.value, handle: handleSoon };
-      pane.renderer = { payload: async () => recordPayload({ did: record.did, collection: record.collection, rkey: record.rkey, cid: rec.cid, value: rec.value, handle: await handleSoon }),
+      pane.renderer = { payload: async () => recordPayload({ did: record.did, collection: record.collection, rkey: record.rkey, cid: rec.cid, value: rec.value, handle: await handleSoon, host: HOST_NAME }),
         given, ...rendererAnswers(pane, given) };
     })();
     if (typeof IntersectionObserver === 'function') {
@@ -1493,7 +1493,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     // The record goes out with the handle once it checks out, or without one after a moment (the tile shows the DID).
     const handleSoon = Promise.race([handle, new Promise((r) => setTimeout(() => r(null), RENDER.handleMs))]);
     const record = { did, collection: target.collection, rkey: target.rkey, cid: rec.cid, value: rec.value };
-    startRenderer(p, tab, renderer, async () => recordPayload({ ...record, handle: await handleSoon }), { uri: didForm, did, value: rec.value, handle: handleSoon });
+    startRenderer(p, tab, renderer, async () => recordPayload({ ...record, handle: await handleSoon, host: HOST_NAME }), { uri: didForm, did, value: rec.value, handle: handleSoon });
   }
 
   // A renderer's allowances and its answers to picture, piece and link requests (renderer-host's answers.js, with RENDER's

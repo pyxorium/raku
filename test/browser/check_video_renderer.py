@@ -7,7 +7,8 @@
 # renderer that asks for what it mayn't; a video post in Tile posts (the video's card picture, Play here running
 # Videos in the post's slot); 8. a signed video (S2PA, claude/s2pa-video-plan.md): each piece's signature checked by Raku
 # (s2pa.js with @noble/curves) against thunderbirdwine's real PLC history (the fixture), the marks and Credits in Clips,
-# a record dated before the key was listed (pink-red), the history read once, the unsigned concert unmarked; no errors.
+# a record dated before the key was listed (pink-red), the history read once, the unsigned concert unmarked; Credits
+# naming Raku as the page that checked (since Dec 3 2026, renderer-host 0.2.0's Clips and Raku's name); no errors.
 # The media are the concert's real MUXL pieces (video-tracks' make-media.mjs) and, for 8, the signed video's.
 #
 # It sets everything up itself, as check_renderer.py: a copy of this Raku folder with test pins in RENDERERS, bundled
@@ -343,6 +344,7 @@ try:
             ev("document.querySelectorAll('.bar .ctl')[3].click()")
             box = ev("document.querySelector('.sheet .signed').innerText.replace(/\\s+/g, ' ')") or ''
             check('...Credits: "✓ Signed by thunderbirdwine.bsky.social: … seconds checked", the key listed as #s2pa', box.startswith('✓ Signed by thunderbirdwine.bsky.social: ') and 'of 76 seconds checked' in box and '(as #s2pa)' in box, box)
+            check('...and names Raku as the page that checked: "checked by Raku as it arrives" (renderer-host 0.2.0: Raku sends host: { name })', 'checked by Raku as it arrives' in box, box)
             page.screenshot(path=str(OUT / 'signed-credits.png'))
             ev("document.querySelectorAll('.bar .ctl')[3].click()")
             audits = [c for c in calls if 'plc.directory' in c and c.endswith('/log/audit')]

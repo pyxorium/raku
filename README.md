@@ -1242,7 +1242,7 @@ signatures (C2PA manifests signed with a key named by a DID) is checked as Clips
 Decided in `claude/renderer-host-module-plan.md` (RH1 to RH11): what Raku does to host Clips moved into its own package,
 [pyxorium/renderer-host](https://github.com/pyxorium/renderer-host), so the thunderbird.cafe blog (and later the Station
 and a video library) can play the same videos with the same checks. Raku takes it as a package pinned to a GitHub tag
-(`package.json`: `"renderer-host": "github:pyxorium/renderer-host#v0.1.0"`), as it takes rooms-lab.
+(`package.json`: `"renderer-host": "github:pyxorium/renderer-host#v0.2.0"`; `v0.1.0` until Dec 3 2026), as it takes rooms-lab.
 
 - **What moved, unchanged:** careful fetching (`net.js`), the pinned loader (`pinned.js`; Raku hands it its collection
   and limits), the S2PA check (`s2pa.js`, `s2pa-check.js`, with `@noble/curves`, now renderer-host's dependency), the
@@ -1255,8 +1255,15 @@ and a video library) can play the same videos with the same checks. Raku takes i
   known players and the check mark, Places, Signposts and Tracks. Raku's files `src\net.js`, `src\s2pa.js`,
   `src\s2pa-check.js` and `src\tables\pinned.js` now pass renderer-host's on, so every other file and test imports
   them as before; `src\renderers.js` passes on the shared rules and keeps Raku's own.
+- **Raku names itself (since 0.2.0, Dec 3 2026; RH13):** with each record it hands a renderer (in a tab and in a post's
+  slot), Raku sends `host: { name: "Raku" }` (`HOST_NAME` in `src\config.js`, through renderer-host's `recordPayload`).
+  Clips (`3n3mocoaxjf2m`, renderer-host 0.2.0's pin) says "checked by Raku as it arrives" in a signed video's Credits and
+  names Raku when it can't fetch a piece; without a name it says "the page showing this video". Places, Signposts and
+  Tracks don't read it. Raku uses none of 0.2.0's player parts (the caption line, the plain link box, the resolver):
+  those are for pages that aren't Raku.
 - Updating: a new tag in renderer-host, the tag here, `npm install`, `npm test`.
-- Tests: `test\renderers.test.mjs` checks `RENDER` has renderer-host's limits and that videos play in its Clips;
+- Tests: `test\renderers.test.mjs` checks `RENDER` has renderer-host's limits, that videos play in its Clips, and that
+  both payloads carry Raku's name; `test\browser\check_video_renderer.py` checks Credits says "checked by Raku";
   renderer-host has its own tests (the moved ones, and the answers').
 
 ## Try it

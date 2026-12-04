@@ -355,3 +355,15 @@ test('the shared base comes from renderer-host (claude/renderer-host-module-plan
   assert.equal(rendererFor(VIDEO), CLIPS);
 });
 
+
+test('Raku names itself to its renderers (renderer-host 0.2.0, RH13): host: { name: "Raku" } with the record, in a tab and in a post', async () => {
+  const { HOST_NAME } = await import('../src/config.js');
+  assert.equal(HOST_NAME, 'Raku');
+  const p = recordPayload({ did: 'did:plc:x', collection: VIDEO, rkey: 'k', cid: 'bafy-video', value: {}, host: HOST_NAME });
+  assert.deepEqual(p.host, { name: 'Raku' }, 'Clips reads it as the page that checked ("checked by Raku")');
+  assert.equal('host' in recordPayload({ did: 'did:plc:x', collection: VIDEO, rkey: 'k', value: {} }), false, 'left out when not given');
+  const src = (await import('node:fs')).readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+  const sent = src.match(/recordPayload\(\{[^)]*\}\)/g) || [];
+  assert.equal(sent.filter((s) => s.includes('host: HOST_NAME')).length, 2, "both payloads Raku hands a renderer (a tab's, a post's slot) carry its name");
+  assert.equal(sent.filter((s) => !s.includes('host: HOST_NAME')).length, 1, 'only the { got } answer (a record fetched for a renderer) goes without it');
+});
