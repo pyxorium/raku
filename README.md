@@ -1242,7 +1242,7 @@ signatures (C2PA manifests signed with a key named by a DID) is checked as Clips
 Decided in `claude/renderer-host-module-plan.md` (RH1 to RH11): what Raku does to host Clips moved into its own package,
 [pyxorium/renderer-host](https://github.com/pyxorium/renderer-host), so the thunderbird.cafe blog (and later the Station
 and a video library) can play the same videos with the same checks. Raku takes it as a package pinned to a GitHub tag
-(`package.json`: `"renderer-host": "github:pyxorium/renderer-host#v0.2.0"`; `v0.1.0` until Dec 3 2026), as it takes rooms-lab.
+(`package.json`: `"renderer-host": "github:pyxorium/renderer-host#v0.3.0"`; `v0.2.0` until Dec 4 2026, `v0.1.0` until Dec 3), as it takes rooms-lab.
 
 - **What moved, unchanged:** careful fetching (`net.js`), the pinned loader (`pinned.js`; Raku hands it its collection
   and limits), the S2PA check (`s2pa.js`, `s2pa-check.js`, with `@noble/curves`, now renderer-host's dependency), the
@@ -1261,6 +1261,15 @@ and a video library) can play the same videos with the same checks. Raku takes i
   names Raku when it can't fetch a piece; without a name it says "the page showing this video". Places, Signposts and
   Tracks don't read it. Raku uses none of 0.2.0's player parts (the caption line, the plain link box, the resolver):
   those are for pages that aren't Raku.
+- **The lab setting for mixed sources (since 0.3.0, Dec 4 2026; Round A, `claude/muxl-mixed-sources-notes.md`, MX5 to
+  MX10):** off by default. Opening `https://raku.lexicographer.space/#lab-pieces=on` turns it on in that browser (kept
+  in its storage; the flag is taken out of the address, and pasting it into an open Raku reloads with it);
+  `#lab-pieces=off` turns it off. While on, a small "LAB" tag sits beside Raku's name and renderer-host's `other` option
+  asks the muxl-pieces-lab Fly app (`LAB_PIECES` in `src\config.js`) for each video piece first, the PDS as fallback (at
+  once when the app hasn't got it or fails; after 1.5 s without an answer started; when its copy fails the CID check).
+  Every piece is still checked against the record's CID before Clips gets it. The console (F12) gets a line per piece and
+  a summary at the end of a video; `copy(rakuLab.summary())` copies it. `src\lab.js`; `test\lab.test.mjs`;
+  `test\browser\check_lab_pieces.py` (the four test cases in one play-through, then the lab off).
 - Updating: a new tag in renderer-host, the tag here, `npm install`, `npm test`.
 - Tests: `test\renderers.test.mjs` checks `RENDER` has renderer-host's limits, that videos play in its Clips, and that
   both payloads carry Raku's name; `test\browser\check_video_renderer.py` checks Credits says "checked by Raku";
@@ -1289,6 +1298,7 @@ and open http://127.0.0.1:5181/.
 | | |
 |---|---|
 | `src/config.js` | every setting: Raku's address, the loading server, limits, picks, the page policy |
+| `src/lab.js` | the lab setting for mixed sources (`#lab-pieces=on` / `=off`), off by default |
 | `src/address.js` | the address forms the box accepts |
 | `src/net.js` | careful fetching (https, public hosts, time and size limits): renderer-host's, passed on |
 | `src/resolve.js` | handle → account → server → a tile's record (kept 5 minutes for opening; and any record, for renderer tiles); a DID's PLC history, for signed videos |

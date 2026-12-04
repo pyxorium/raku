@@ -29,7 +29,7 @@
 
 import { Tile } from '@dasl/tile-loader';
 import { SITE, LIMITS, TIMES, PICKS, TAKEDOWNS_PAGE, TILE_POPUPS, TABLES, ROOMS, tableForTile, isRoomHouse, appmosphereCopy,
-  rendererFor, pinnedRenderers, RENDER, HOST_NAME, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE } from './config.js';
+  rendererFor, pinnedRenderers, RENDER, HOST_NAME, LAB_PIECES, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE } from './config.js';
 import { bakedPick, bakedPictureUrl } from './picks.js';
 import { parseAddress, parseTarget, atUri, SHELF_URI, ABOUT_URI, ROOM_URI, roomInHash, tableUri, DISCOVER_URI, discoverUri, wayUri, WAY_PREFIX, FILE_PREFIX, fileUri } from './address.js';
 import { createTabs, current, stateAt } from './tabs.js';
@@ -76,6 +76,8 @@ import { petPicture } from './pet-sheet.js';
 import { recognizePlayer, createPlayerCheck, playedBy, badgeWords } from './known-players.js';
 
 export function mountRaku(root, { mothership, resolver, moderation, files, shelf, auth, storage = null, session = null, returned = null, keepForReturn = () => {}, loc = globalThis.location, hist = globalThis.history, tableDeps = {}, install = null,
+  // The lab setting for mixed sources (src/lab.js, main.js): { on, base }. Off unless the owner turned it on on this device.
+  lab = { on: false },
   // Tile files (claude/tile-files-plan.md): each picked or dropped .tile is read in a worker of its own, off this page.
   makeTileFileWorker = () => new Worker(new URL('./tile-file-worker.js', import.meta.url), { type: 'module' }),
   // Game engines (claude/prism-tile-plan.md, P3): a saved game replayed in the game's own engine, each in a worker of its own.
@@ -94,6 +96,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   const wayOverrides = testSignposts(loc);
   const ways = createWayReader({ resolver, moderation, overrides: wayOverrides });
   const panes = new Map();          // tab id -> pane state
+  const labAnswers = [];            // the lab setting: each renderer's answers this visit, for rakuLab.summary()
   const largeOk = new Set();        // tiles the visitor said "Open anyway" to, this visit
   let notice = null;
 
@@ -102,7 +105,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // tabs in the title bar, the pot and the label are a handle for moving the window. Its picture is drawn in the
   // named --pot-… colours (light-mode groundwork, claude/raku-light-mode-plan.md).
   const pot = () => brandPot();
-  const brand = h('span', { class: 'brand' }, pot(), SITE.name, SITE.lab ? h('span', { class: 'lab' }, ' (lab)') : null);
+  const brand = h('span', { class: 'brand' }, pot(), SITE.name, SITE.lab ? h('span', { class: 'lab' }, ' (lab)') : null,
+    lab.on ? h('span', { class: 'lab lab-pieces', title: `Lab: video pieces from ${new URL(lab.base).host} first, the PDS as fallback. To turn it off, open ${loc.origin}/#${LAB_PIECES.flag}=off` }, ' LAB') : null);
   const strip = h('div', { class: 'tabstrip', role: 'tablist', 'aria-label': 'Open tabs' });
   const newTabBtn = h('button', { class: 'newtab', type: 'button', title: 'New tab', 'aria-label': 'New tab', onclick: () => openNew() }, icon('plus', 18));
   const backBtn = h('button', { class: 'nav-btn', type: 'button', title: 'Back', 'aria-label': 'Back', onclick: () => tabs.back(tabs.active.id) }, icon('back', 18));
@@ -1504,7 +1508,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const answers = createAnswers({ given, limits: RENDER, files, resolver,
       post: (payload, transfer) => p.frame.contentWindow.postMessage({ action: DOWN, payload }, '*', transfer || []),
       begin: () => { const mine = p.attempt; return () => mine === p.attempt && !!p.frame; },
-      showLink: ({ url, label }) => linkMessage.show({ url, from: `"${p.title}" asks to open ${label ? `"${label}", ` : ''}a link its record lists.` }) });
+      showLink: ({ url, label }) => linkMessage.show({ url, from: `"${p.title}" asks to open ${label ? `"${label}", ` : ''}a link its record lists.` }),
+      // The lab setting (src/lab.js): the other source first for each piece, with the console log (renderer-host 0.3.0).
+      ...(lab.on ? { other: { base: lab.base, raceMs: LAB_PIECES.raceMs } } : {}) });
+    if (lab.on) { labAnswers.push(answers); if (labAnswers.length > 20) labAnswers.shift(); }
     return { gate: answers.gate, gets: answers.gets, audios: createAudioBudget(), pieces: answers.pieces, links: answers.links, seen: answers.seen, answers };
   }
 
@@ -2276,6 +2283,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (inv) { hist.replaceState(null, '', tabs.toHash()); rooms.takeInvite(inv); return; }
     if (loc.hash !== tabs.toHash()) tabs.fromHash(loc.hash);
   });
+  // The lab's summary for copying from the console (src/lab.js): copy(rakuLab.summary()).
+  // The latest renderer that asked for pieces (a video), not just the latest opened.
+  if (lab.on) globalThis.rakuLab = { summary: () => labAnswers.map((a) => a.pieceLog()).filter(Boolean).at(-1)?.summary() || 'Raku lab: no video pieces asked for yet in this window.' };
   // (for the checks and curious eyes: the table in the front tab, if any; the rooms)
   return { tabs, openNew, say, menu, showUpdate, rooms, openTileFile, saveTileFile, get table() { return paneFor(tabs.active).table; } };
 }

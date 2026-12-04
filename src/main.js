@@ -10,6 +10,7 @@ import { createFileStore } from './tiles.js';
 import { createShelf, STORAGE_KEY } from './shelf-store.js';
 import { createAuth, isSignInReturn } from './auth.js';
 import { mountRaku } from './app.js';
+import { labPieces, watchLabFlag } from './lab.js';
 import { createInstallOffer, registerWorker, createUpdateCheck, watchForUpdates, watchTitleBar } from './app-shell.js';
 
 const root = document.getElementById('raku');
@@ -59,8 +60,12 @@ async function start() {
   const shelf = createShelf({ storage });
   // Another Raku tab changed your shelf: read it again.
   globalThis.addEventListener('storage', (ev) => { if (ev.key === STORAGE_KEY) shelf.reload(); });
+  // The lab setting for mixed sources (src/lab.js): read and taken out of the address before Raku reads it; a flag
+  // pasted later is caught first (watchLabFlag) and Raku reloads with it.
+  const lab = labPieces({ storage });
+  watchLabFlag();
   const keepForReturn = (info) => guarded(() => session.setItem(SIGNIN.returnKey, JSON.stringify(info)));
-  const raku = mountRaku(root, { mothership, resolver, moderation, files: createFileStore(), shelf, auth, storage, session, returned, keepForReturn, install });
+  const raku = mountRaku(root, { mothership, resolver, moderation, files: createFileStore(), shelf, auth, storage, session, returned, keepForReturn, install, lab });
   // Stage 9's update rule: a newer version on start is taken at once; later, only a note (S2: never interrupt).
   // Just back from a sign-in in this tab there's something to finish (a save), so no reload then: the note.
   const updates = createUpdateCheck({ session, startedAt: returned ? -Infinity : Date.now(), onNewer: (build) => raku.showUpdate(build), reload: () => globalThis.location.reload() });
