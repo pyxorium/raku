@@ -577,7 +577,7 @@ export const RENDERERS = Object.freeze({
   // pieces asked of Raku one second at a time ({ piece }), each checked; Listen only. Its pin (address and record CID)
   // comes from renderer-host with the host code it was tested with (node scripts/publish.mjs --video in
   // C:\thunderbird-cafe\renderer-tiles prints the two values; its published.json: "video-renderer").
-  'cafe.thunderbird.video.track': CLIPS,   // since Dec 1 2026 pinned in renderer-host (pyxorium/renderer-host, src/clips.js; claude/renderer-host-module-plan.md, RH7); since Dec 3 2026 (renderer-host 0.2.0) at://…/3n3mocoaxjf2m, published Dec 1 2026, which names the page that checked ("checked by Raku"); a Clips republish means a new pin there, a new tag, and Raku's package.json moving to it; keep 3n3l3vhqeqs2f, 3n3hqsmajta2h and 3n3fk6nz7yw2i (the video posts name them)
+  'cafe.thunderbird.video.track': CLIPS,   // since Dec 1 2026 pinned in renderer-host (pyxorium/renderer-host, src/clips.js; claude/renderer-host-module-plan.md, RH7); since Dec 4 2026 (renderer-host 0.4.0) at://…/3n3ua655ynj2x, which draws the source line when a video's pieces came from more than one place (Round B of mixed sources); before it (0.2.0, 0.3.0) 3n3mocoaxjf2m, published Dec 1 2026, which names the page that checked ("checked by Raku"), kept for the blog; a Clips republish means a new pin there, a new tag, and Raku's package.json moving to it; keep 3n3l3vhqeqs2f, 3n3hqsmajta2h and 3n3fk6nz7yw2i (the video posts name them)
 });
 /**
  * Raku's own name, handed to a renderer with its record as host: { name } (renderer-host 0.2.0's recordPayload;

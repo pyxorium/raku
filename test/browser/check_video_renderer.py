@@ -264,6 +264,7 @@ try:
         check('...each second lit once checked', wait_for(lambda: ev("[...document.querySelectorAll('.cell')].slice(0, 3).every(c => c.classList.contains('ok'))"), 5))
         time.sleep(0.6)
         check('...an unsigned video: no signature marks, nothing in Credits (Raku says each piece is "unsigned")', ev("document.querySelector('.sigs').hidden && document.querySelector('.sheet .signed').hidden && window.__videos.marks === null"))
+        check('...every piece from the account\'s server: no source line, no Sources box (Round B, MX13)', ev("document.querySelector('.srcs').hidden && document.querySelector('.sheet .sources').hidden && window.__videos.sources === null"))
         page.screenshot(path=str(OUT / 'video-tab-playing.png'))
         # 3. Listen only
         n0 = len(blob_calls())
@@ -345,6 +346,7 @@ try:
             box = ev("document.querySelector('.sheet .signed').innerText.replace(/\\s+/g, ' ')") or ''
             check('...Credits: "✓ Signed by thunderbirdwine.bsky.social: … seconds checked", the key listed as #s2pa', box.startswith('✓ Signed by thunderbirdwine.bsky.social: ') and 'of 76 seconds checked' in box and '(as #s2pa)' in box, box)
             check('...and names Raku as the page that checked: "checked by Raku as it arrives" (renderer-host 0.2.0: Raku sends host: { name })', 'checked by Raku as it arrives' in box, box)
+            check('...a signed video from one place: no source line, no Sources box (Round B)', ev("document.querySelector('.srcs').hidden && document.querySelector('.sheet .sources').hidden"))
             page.screenshot(path=str(OUT / 'signed-credits.png'))
             ev("document.querySelectorAll('.bar .ctl')[3].click()")
             audits = [c for c in calls if 'plc.directory' in c and c.endswith('/log/audit')]

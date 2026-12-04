@@ -108,7 +108,7 @@ test('app.js: the other source goes to renderer-host only when the lab is on; th
   assert.match(src, /h\('span', \{ class: 'brand' \}, pot\(\), SITE\.name, [^\n]*labTag\(\)\);/, 'in the title bar');
   assert.match(src, /h\('span', \{ class: 'brand brand-small' \}, pot\(\), SITE\.name, labTag\(\)\)/, "and beside the phone's small name (Dec 4: missing at first)");
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.dependencies['renderer-host'], 'github:pyxorium/renderer-host#v0.3.0');
+  assert.equal(pkg.dependencies['renderer-host'], 'github:pyxorium/renderer-host#v0.4.0', 'the other source (0.3.0) and each piece naming its source (0.4.0, Round B)');
 });
 
 test('renderer-host 0.3.0 has the other source (createAnswers takes `other`)', async () => {

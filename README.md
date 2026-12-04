@@ -1242,7 +1242,7 @@ signatures (C2PA manifests signed with a key named by a DID) is checked as Clips
 Decided in `claude/renderer-host-module-plan.md` (RH1 to RH11): what Raku does to host Clips moved into its own package,
 [pyxorium/renderer-host](https://github.com/pyxorium/renderer-host), so the thunderbird.cafe blog (and later the Station
 and a video library) can play the same videos with the same checks. Raku takes it as a package pinned to a GitHub tag
-(`package.json`: `"renderer-host": "github:pyxorium/renderer-host#v0.3.0"`; `v0.2.0` until Dec 4 2026, `v0.1.0` until Dec 3), as it takes rooms-lab.
+(`package.json`: `"renderer-host": "github:pyxorium/renderer-host#v0.4.0"`; `v0.3.0` and `v0.2.0` until Dec 4 2026, `v0.1.0` until Dec 3), as it takes rooms-lab.
 
 - **What moved, unchanged:** careful fetching (`net.js`), the pinned loader (`pinned.js`; Raku hands it its collection
   and limits), the S2PA check (`s2pa.js`, `s2pa-check.js`, with `@noble/curves`, now renderer-host's dependency), the
@@ -1270,6 +1270,12 @@ and a video library) can play the same videos with the same checks. Raku takes i
   Every piece is still checked against the record's CID before Clips gets it. The console (F12) gets a line per piece and
   a summary at the end of a video; `copy(rakuLab.summary())` copies it. `src\lab.js`; `test\lab.test.mjs`;
   `test\browser\check_lab_pieces.py` (the four test cases in one play-through, then the lab off).
+- **The source line in Clips (since 0.4.0, Dec 4 2026; Round B, MX13 to MX17):** renderer-host names each piece's
+  source with its bytes, and Raku hands it on as it is (nothing else changed here). With the lab on, Doodle-Oop's
+  seconds get a thin line above them in Clips, violet for muxl-pieces-lab.fly.dev and grey for pyxorium.com's PDS, each
+  second split picture-left, sound-right, and Credits a "Sources" box with each source's count; a video from one place
+  shows neither. `check_lab_pieces.py` checks the line at seconds 19, 20, 40 and 50, the box and its counts, a phone's
+  width, and no line with the lab off; `check_video_renderer.py` checks no line for a video from one place.
 - Updating: a new tag in renderer-host, the tag here, `npm install`, `npm test`.
 - Tests: `test\renderers.test.mjs` checks `RENDER` has renderer-host's limits, that videos play in its Clips, and that
   both payloads carry Raku's name; `test\browser\check_video_renderer.py` checks Credits says "checked by Raku";

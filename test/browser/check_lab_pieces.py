@@ -8,6 +8,11 @@
 # Checked: the LAB tag and the console line; every second lit green and marked signed (blue); the console's line per
 # piece and the summary; rakuLab.summary(); the PDS asked only for those 22 pieces; no skips. Then #lab-pieces=off:
 # no tag, nothing asked of the app, every piece from the PDS, as before.
+# Round B (renderer-host 0.4.0's source field, Clips' source line; claude/muxl-mixed-sources-notes.md, MX13 to MX16):
+# the line above the seconds shows once sources mix, violet with both halves grey at 20 to 29, a grey left half (the
+# picture) at 40 and a grey right half (the sound) at 50; Credits' Sources box names muxl-pieces-lab.fly.dev with 130
+# pieces and pyxorium.com's PDS with 22, matching the console summary; the line at a phone's width; with the lab off,
+# no line and no box.
 #
 # Usage: python3 test/browser/check_lab_pieces.py <work folder> <tiles-loading-server folder> <renderer-tiles folder> <doodle-oop video folder> <muxl-pieces-lab folder>
 #   (<doodle-oop video folder>: C:\thunderbird-cafe\video-tracks\videos\doodle-oop after make-media; needs Playwright
@@ -259,6 +264,34 @@ try:
         (W / 'summary.txt').write_text(summary + '\n')
         print(summary)
 
+        # 3b. Round B: Clips' source line and Credits' Sources box
+        check('3b. the source line shows (pieces came from two places)', ev("!document.querySelector('.srcs').hidden"))
+        halves = ev("[...document.querySelectorAll('.src')].map(c => [...c.children].map(i => i.className))") or []
+        want_h = [['pds', 'pds'] if 20 <= g <= 29 else ['pds', 'other'] if g == 40 else ['other', 'pds'] if g == 50 else ['other', 'other'] for g in range(SECS)]
+        check(f'...{SECS} marks: violet throughout, both halves grey at 20 to 29, the left (picture) grey at 40, the right (sound) grey at 50', halves == want_h,
+              str([(g, halves[g] if g < len(halves) else None) for g in range(SECS) if g >= len(halves) or halves[g] != want_h[g]][:6]))
+        check('...second 19 violet, 20 grey (as the console says)', halves[19:21] == [['other', 'other'], ['pds', 'pds']], str(halves[19:21]))
+        colours = ev("(() => { const c = document.querySelectorAll('.src'); const bg = (e) => getComputedStyle(e).backgroundColor; return [bg(c[40].children[0]), bg(c[40].children[1])]; })()") or []
+        check('...the colours: grey for the PDS (rgba(241, 236, 227, 0.45)), violet for the app (#b083f0)', colours == ['rgba(241, 236, 227, 0.45)', 'rgb(176, 131, 240)'], str(colours))
+        srcinfo = ev("JSON.stringify(window.__videos.sources.counts)") or ''
+        check('...Clips counted 130 pieces from muxl-pieces-lab.fly.dev and 22 from pyxorium.com\'s PDS (the summary\'s 152)',
+              json.loads(srcinfo or '[]') == [{'name': 'muxl-pieces-lab.fly.dev', 'kind': 'other', 'count': 130}, {'name': "pyxorium.com's PDS", 'kind': 'pds', 'count': 22}], srcinfo)
+        page.screenshot(path=str(OUT / 'sources-bar.png'))
+        ev("document.querySelector('.bar .ctl[aria-expanded]').click()")
+        wait_for(lambda: ev("!document.querySelector('.sheet').hidden"), 5)
+        box = ' | '.join(l.strip() for l in (ev("document.querySelector('.sheet .sources').innerText") or '').split('\n') if l.strip())
+        check('...Credits: "Sources: where each second\'s pieces came from", the two rows and the line under them',
+              box == "Sources: where each second\u2019s pieces came from | muxl-pieces-lab.fly.dev, 130 pieces | pyxorium.com's PDS, 22 pieces | The line above each second shows it: picture on the left, sound on the right. Raku checked every piece against its address as it arrived, whichever place sent it.", box)
+        check('...under the signature box', ev("(() => { const s = document.querySelector('.sheet .signed'), b = document.querySelector('.sheet .sources'); return !s.hidden && s.nextElementSibling === b; })()"))
+        page.screenshot(path=str(OUT / 'sources-credits.png'))
+        ev("document.querySelector('.sheet .head .ctl').click()")
+        page.set_viewport_size({'width': 390, 'height': 800})
+        time.sleep(1)
+        check('...at a phone\'s width: the line still there, its marks still split', ev("!document.querySelector('.srcs').hidden && document.querySelectorAll('.src').length === %d && document.querySelector('.src').getBoundingClientRect().width > 2" % SECS),
+              str(ev("document.querySelector('.src')?.getBoundingClientRect().width")))
+        page.screenshot(path=str(OUT / 'sources-phone.png'))
+        page.set_viewport_size({'width': 1280, 'height': 860})
+
         # 4. the lab turned off
         n_app = len(app_lines())
         page.goto(RAKU + '?loader=' + LOADER + '#lab-pieces=off')
@@ -272,6 +305,7 @@ try:
         ev("document.querySelector('.big').click()")
         check('...Doodle-Oop plays as before', wait_for(lambda: (ev("document.getElementById('video').currentTime") or 0) > 4, 20))
         check('...its first seconds green and blue', wait_for(lambda: ev("[...document.querySelectorAll('.cell')].slice(0, 3).every(c => c.classList.contains('ok')) && [...document.querySelectorAll('.sig')].slice(0, 3).every(c => c.classList.contains('yes'))"), 10))
+        check('...one source: no source line, no Sources box (Round B)', ev("document.querySelector('.srcs').hidden && document.querySelector('.sheet .sources').hidden && window.__videos.sources === null"))
         check('...nothing asked of the app', len(app_lines()) == n_app, str(app_lines()[n_app:][:3]))
         check('...every piece from the PDS (the index, the inits, the seconds)', len([c for c in blob_calls()[n_pds1:] if c in vsegs or c in asegs]) >= 6)
         off_at = next((i for i, l in enumerate(logs) if l.startswith('Raku lab: off.')), len(logs))
