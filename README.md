@@ -1288,6 +1288,15 @@ and a video library) can play the same videos with the same checks. Raku takes i
   for each piece by the BLAKE3 label `index.json` gives it, so `sendme` can serve the pieces from any folder under any
   names (the check serves a renamed copy); a holder that goes away costs one wait, then instant 404s until a
   background check finds it again (MX28). Nothing changed in Raku itself.
+- **The matrix demo (Dec 4 2026; `claude/muxl-matrix-demo-notes.md`, MD1 to MD7):** `sendme` serves only some of
+  Doodle-Oop's pieces (`C:\thunderbird-cafe\tools\doodle-oop-matrix\`, made by `make-renamed-copy.mjs --matrix`):
+  5-second blocks repeating every 20 s, picture over iroh in blocks 0 and 1, sound in blocks 0 and 2. The gateway
+  answers `not-held` for the rest and Raku fetches those from the PDS, so Clips' line shows the pattern: solid violet,
+  violet|grey, grey|violet, solid grey, and again; Credits: muxl-iroh-gateway.fly.dev 80 pieces, pyxorium.com's PDS 72.
+  Nothing changed in Raku, renderer-host, Clips or the gateway. `test\browser\check_lab_matrix.py` (the real gateway,
+  the real `sendme` on a matrix folder: a cold and a warm play; every second's halves against the pattern, the PDS
+  asked for exactly the 72 others, the gateway never counting the holder as down; the line's picture at 0:20 and
+  Credits at the end).
 - Updating: a new tag in renderer-host, the tag here, `npm install`, `npm test`.
 - Tests: `test\renderers.test.mjs` checks `RENDER` has renderer-host's limits, that videos play in its Clips, and that
   both payloads carry Raku's name; `test\browser\check_video_renderer.py` checks Credits says "checked by Raku";
