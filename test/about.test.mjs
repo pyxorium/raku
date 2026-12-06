@@ -43,7 +43,7 @@ test('the Messages line says when the button shows, and the page links to the bl
 test("\"You don't need an account\" repeats the sign-in promise word for word (WP11)", () => {
   assert.ok(NO_ACCOUNT_LINE.endsWith(SIGNIN_PROMISE));
   assert.match(NO_ACCOUNT_LINE, /^Browsing, searching, joining a room with a typed name, and playing the tables against the bot need no sign-in\. /);
-  assert.match(NO_ACCOUNT_LINE, /bring your rpg\.actor character into games, post tiles from your accounts, and heart tile posts\.$/);
+  assert.match(NO_ACCOUNT_LINE, /bring your rpg\.actor character into games, post tiles from your accounts, and heart and comment on tile posts\.$/);
 });
 
 test('the About page says what a game may ask Raku to save (game saves, Nov 19 2026)', () => {

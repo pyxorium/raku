@@ -16,6 +16,7 @@ import { PICKS, SEARCH, RECENT, MAKE, FEED, NEWS_PINS, TILE_POSTS, PLAY_HERE, TA
 import { atUri, discoverUri, searchUri, accountPageUri, parseAddress, parsePost, SHELF_URI, DISCOVER_URI, ABOUT_URI, tilePostUri, TILE_POST_COLLECTION } from './address.js';
 import { shareMenu } from './post-share.js';
 import { heartRow } from './heart-row.js';
+import { commentList } from './comment-list.js';
 import { describeTile, blobCidOf } from './tiles.js';
 import { NetError, formatBytes } from './net.js';
 import { h, bannerCid } from './cards.js';
@@ -536,6 +537,7 @@ function drawTilePosts(ctx, into) {
     if (auto) auto.clear();
     list.replaceChildren(...r.items.map((post) => tilePostCard(ctx, post)));
     countHearts(ctx, fresh);
+    countComments(ctx, fresh);
     const words = [];
     if (!r.relayOk) words.push("Couldn't reach the network just now, showing accounts you know.");
     if (r.unreachable) words.push(`Couldn't reach ${r.unreachable} account${r.unreachable === 1 ? '' : 's'} just now.`);
@@ -557,6 +559,20 @@ function countHearts(ctx, fresh) {
   const a = auth && auth.current();
   if (a && a.did) hearts.readYours(a.did, { fresh }).catch(() => null);
 }
+
+// Comments (claude/raku-comments-plan.md, CM4, CM6): one pass reads every post's comments, beside the hearts' pass and
+// after the posts are drawn; the current account's own are read straight from its server. Kept a few minutes.
+function countComments(ctx, fresh) {
+  const { comments, auth } = ctx;
+  if (!comments) return;
+  comments.pass({ fresh }).catch(() => null);
+  const a = auth && auth.current();
+  if (a && a.did) comments.readYours(a.did, { fresh }).catch(() => null);
+}
+
+// The speech bubble on Tile posts opens the post's page and asks it to go down to the box (CM6): a one-shot note per
+// tab, read once by the page when it has drawn its comments.
+const toBoxNotes = new Set();
 
 // ---------- A tile post's own page (claude/raku-post-links-plan.md, SL1 to SL7) ----------
 // at://<did or handle>/cafe.thunderbird.tile.post/<rkey> in a tab: a small heading, "Tile post", with "All tile posts"
@@ -602,8 +618,15 @@ export function drawTilePostPage(ctx, target) {
     if (await moderation.isHidden(post.tile.did, post.tile.rkey)) { if (alive()) hidden(); return; }
     if (!alive()) return;
     status.remove();
-    holder.replaceChildren(tilePostCard(ctx, post, { own: true, onHandle: (hd) => { if (!alive()) return; p.title = `@${hd}'s post`; drawChrome(); } }));
+    // Comments under the post (claude/raku-comments-plan.md): the section is drawn first so the bubble can go to it.
+    const section = ctx.comments ? commentList({ post, comments: ctx.comments, auth: ctx.auth, commentSignIn: ctx.commentSignIn, moderation, resolver,
+      go: (uri) => tabs.go(tab.id, uri) }) : null;
+    holder.replaceChildren(tilePostCard(ctx, post, { own: true, toBox: section ? () => section.goToBox() : null,
+      onHandle: (hd) => { if (!alive()) return; p.title = `@${hd}'s post`; drawChrome(); } }));
+    if (section) holder.after(section.el);
     countHearts(ctx, false);
+    countComments(ctx, false);
+    if (section && toBoxNotes.delete(tab.id)) setTimeout(() => { if (alive()) section.goToBox(); }, 60);
     p.state = 'ready';
     drawChrome();
   })().catch((err) => {
@@ -667,7 +690,7 @@ function autoplayFor(ctx, list, autoSwitch) {
  * does "Open post" in the Share menu (SL3, SL4); on the post's own page (own: true) the time is plain and the menu has no
  * "Open post". onHandle(handle): the author's handle once known (the page's tab title, SL7).
  */
-function tilePostCard(ctx, post, { own = false, onHandle = null } = {}) {
+function tilePostCard(ctx, post, { own = false, onHandle = null, toBox = null } = {}) {
   const { kit, tabs, tab, openNew, resolver, moderation } = ctx;
   const av = h('span', { class: 'post-av' });
   const name = h('span', { class: 'post-name', hidden: true });
@@ -689,7 +712,9 @@ function tilePostCard(ctx, post, { own = false, onHandle = null } = {}) {
   const body = h('div', { class: 'post-body' }, post.text ? h('p', { class: 'post-text' }, post.text) : null);
   // The row (claude/raku-hearts-plan.md, HT5): the heart about the middle, Share at the right; Share alone without hearts.
   const share = shareMenu({ post, handle: () => knownHandle, open: openPage });
-  const actions = ctx.hearts ? heartRow({ post, share, hearts: ctx.hearts, auth: ctx.auth, heartSignIn: ctx.heartSignIn })
+  // The speech bubble (CM6): on the post's page it goes down to the box; on Tile posts it opens the page and goes there.
+  const openComments = !ctx.comments ? null : own ? toBox : () => { toBoxNotes.add(tab.id); openPage(); };
+  const actions = ctx.hearts ? heartRow({ post, share, hearts: ctx.hearts, auth: ctx.auth, heartSignIn: ctx.heartSignIn, comments: ctx.comments, openComments })
     : h('footer', { class: 'post-actions' }, share);
   const card = h('article', { class: 'post tile-post', 'data-uri': post.uri }, head, body, actions);
   moderation.profile(post.did).then((prof) => {

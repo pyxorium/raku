@@ -778,8 +778,8 @@ Decisions: `claude/raku-write-posts-plan.md` (WP1 to WP13; the mockup `claude/ra
   permission, "Raku" (`lexicons/cafe.thunderbird.authRaku.json`), includes it since Nov 2026: publish the lexicon from
   pyxorium/tile-posts and this set (`node scripts/publish-lexicons.mjs`) before pushing Raku.
 - **The row** under every tile post (the list and a post's page; not Tile news): Bluesky-family slots as wide as the
-  tile card: comment and a spare slot (empty for now) and the heart in a left group of 65% (`HEARTS.left`), Share at
-  the right edge, its menu opening leftward.
+  tile card: comment (the speech bubble since Dec 2026, below) and a spare slot (empty) and the heart in a left group of
+  65% (`HEARTS.left`), Share at the right edge, its menu opening leftward.
 - **The heart:** an outline with its count (no number at zero, none until counted), yours filled in the accent with a
   small pop; it shows at once and saves in the background, the last choice only; a failed save puts it back with
   "Couldn't save your heart. Try again." The current account hearts; you can heart your own posts.
@@ -793,6 +793,37 @@ Decisions: `claude/raku-write-posts-plan.md` (WP1 to WP13; the mockup `claude/ra
   `src/heart-signin.js` (the two panels), `src/config.js` (`HEARTS`, `coversHearts`, `PERMISSION_LINE`, the promise),
   `src/discover.js` (the card's row; counting after the posts), `src/app.js` (wiring; the return after signing in),
   `src/icons.js` (`heart`). Unit tests: `test/hearts.test.mjs`. Browser: `test/browser/check_hearts.py` (below).
+
+## Comments on tile posts (Dec 2026)
+
+`claude/raku-comments-plan.md` (CM1 to CM9; the approved mockup `C:\thunderbird-cafe\docs\raku-comments-mockup.html`).
+- **The record:** `cafe.thunderbird.tile.comment` (the lexicon in pyxorium/tile-posts): `subject` (a strongRef to the
+  tile post), `text` (plain, 300 characters), `createdAt`, optional `langs`, in the commenter's own repo; deleting it
+  takes the comment back. Raku's one permission, "Raku", includes it since Dec 2026: publish the lexicon from
+  pyxorium/tile-posts and this set (`node scripts/publish-lexicons.mjs`) before pushing Raku.
+- **The speech bubble** in every tile post's row (the first slot), with its count (no number at zero, none until
+  counted). On Tile posts it opens the post's page and goes down to the box (a short glow, the cursor in the box); on the
+  page it goes down to the box.
+- **Under a post's page:** "Comments" and the count; a flat list, oldest first (no replies yet); the first 20, then "Show
+  more comments"; each row the avatar, name, @handle · time, the words (plain text); the name opens their tiles in Raku;
+  "No comments yet." / "Reading comments…". Comments belong to the post, so a post whose tile was revised keeps them.
+- **Writing one** (the current account): "Comment as @handle", the counter (graphemes, 0 / 300), "Post comment" (off
+  while empty or over 300; Ctrl+Enter posts too). It shows at once, faded with "Posting…", and saves in the background;
+  a failure takes it back out, keeps the words and says so. Signed out: a dashed panel, "Sign in to comment", then the
+  box with the cursor in it. A sign-in from before comments gets "Sign in again to comment" when posting
+  (`coversComments`), then the kept words are posted. Signing in in this tab comes back to the post and posts them
+  (`keepForReturn`, kind `comment`, with the words).
+- **Deleting your own** (only the writer can): ⋯ → Delete comment → "Delete this comment? It's removed from your account."
+  [Delete] [Cancel]; the count drops; a failure says "Couldn't delete your comment. Try again." under it.
+- **Reading, as hearts:** the relay lists the accounts with comments, each one's comments are read from its own server,
+  one pass groups every post's comments (hidden accounts left out and not read; comments on anything but a tile post
+  ignored); kept five minutes, Refresh reads again; your own are read straight from your server and merged in by address.
+- **Not this round:** replies, links in comments, notifications, the post's author hiding comments, comments on Tile news.
+- Code: `src/comments.js` (reading, grouping, posting, deleting; no DOM), `src/comment-list.js` (the section under a
+  post's page), `src/heart-row.js` (the bubble), `src/heart-signin.js` (the panels, worded for hearts or comments),
+  `src/config.js` (`COMMENTS`, `coversComments`, the words), `src/discover.js` (the section; reading beside the hearts),
+  `src/app.js` (wiring; the return after signing in), `src/icons.js` (`comment`, `more`, `bin`). Unit tests:
+  `test/comments.test.mjs`. Browser: `test/browser/check_comments.py` (below).
 
 ## Named colours (light-mode groundwork, Nov 2026)
 
@@ -1411,6 +1442,13 @@ stand-in loader, `servers.mjs`, everything outside a Playwright route; the sign-
 hearts out of the grant): the row's place, counts (distinct, hidden accounts left out), giving and taking back, the
 record, quick taps, a failed save, Refresh, the Share menu leftward, switching accounts, a post's page, signed out,
 an older sign-in (approved again, or not), the light look, the phone.
+
+`check_comments.py` (52 checks, Dec 2026: comments on tile posts) runs as `check_hearts.py` does (the sign-in stand-in's
+`standin-nocomments` leaves comments out of the grant): the bubble and its counts (hidden accounts left out and not read),
+the bubble opening the page and going to the box, the rows (oldest first, plain text), the counter, posting (shown at
+once, the record, after a reload, the count on the list), a failed post, deleting (only yours, Cancel, a failed delete),
+Show more, no comments, reading, a revised tile's post, signed out, an older sign-in (approved again, or not), signing
+in in this tab, the light look, the phone. It fails on a build without comments (no bubble).
 
 `check_sprite_games.py` (55 checks since Nov 27 2026: `<work> <tiles-loading-server> <cosmic-junkyard tile folder>`)
 runs the real Cosmic Junkyard through the loader replica with stand-ins for rpg.actor and an account server: signed out,

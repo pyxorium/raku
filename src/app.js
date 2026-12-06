@@ -57,7 +57,8 @@ import { createLinkMessage } from './link-message.js';
 import { createDiscover, drawDiscover, drawTilePostPage } from './discover.js';
 import { createPostBox } from './post-box.js';
 import { createHearts } from './hearts.js';
-import { createHeartSignIn } from './heart-signin.js';
+import { createHeartSignIn, createCommentSignIn } from './heart-signin.js';
+import { createComments } from './comments.js';
 import { canPostTile } from './tile-post-write.js';
 import { POSTABLE_KINDS, songOf } from './tile-posts.js';
 import { drawAbout } from './about-page.js';
@@ -249,13 +250,17 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // panels a heart can open ("Sign in to heart", "Sign in again to heart").
   const hearts = createHearts({ resolver, moderation, auth });
   const heartSignIn = createHeartSignIn({ auth, host: () => stage, keepForReturn: (info) => keep(info) });
+  // Comments on tile posts (claude/raku-comments-plan.md): read as hearts are, yours from your own server; the same two
+  // panels worded for comments ("Sign in to comment", "Sign in again to comment").
+  const comments = createComments({ resolver, moderation, auth });
+  const commentSignIn = createCommentSignIn({ auth, host: () => stage, keepForReturn: (info) => keep(info) });
   // The Post button follows the accounts signed in here (signing in or out, another account added); so do the hearts
   // shown as yours (HT7: the current account's).
   auth.onChange(() => {
     drawChrome();
     const a = auth.current();
-    if (a && a.did) hearts.readYours(a.did).catch(() => null);
-    else hearts.redraw();
+    if (a && a.did) { hearts.readYours(a.did).catch(() => null); comments.readYours(a.did).catch(() => null); }
+    else { hearts.redraw(); comments.redraw(); }
   });
 
   // Rooms (rooms step 1): at most one room in this window (RR6). A raku:page tab (not a room) or a first screen can
@@ -511,7 +516,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const mine = p.attempt;
     return {
       p, tab, kit, shelf, tabs, resolver, moderation, openNew, say, drawChrome, discover, linkMessage, player, autoplay, postBox,
-      auth, hearts, heartSignIn,
+      auth, hearts, heartSignIn, comments, commentSignIn,
       alive: () => mine === p.attempt,
       status: (kind, text, ...actions) => status(p, kind, text, ...actions),
       hideStatus: () => hideStatus(p),
@@ -2259,6 +2264,15 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const a = auth.current();
     if (a && a.did && auth.coversHearts(a.did) && typeof r.uri === 'string' && typeof r.cid === 'string') {
       hearts.readYours(a.did).catch(() => null).finally(() => { if (!hearts.hearted(a.did, r.uri)) hearts.set(a.did, { uri: r.uri, cid: r.cid }, true).catch(() => say("Couldn't save your heart. Try again.")); });
+    }
+  }
+  // Back from signing in in this tab to comment (CM3): the tab is back on the post's page; post the kept words, if the
+  // sign-in allows comments (shown at once, as from the box).
+  if (pendingReturn && pendingReturn.kind === 'comment') {
+    const r = pendingReturn; pendingReturn = null;
+    const a = auth.current();
+    if (a && a.did && auth.coversComments(a.did) && typeof r.uri === 'string' && typeof r.cid === 'string' && typeof r.text === 'string' && r.text.trim()) {
+      comments.post(a.did, { uri: r.uri, cid: r.cid }, r.text).catch(() => say("Couldn't post your comment. Try again."));
     }
   }
   if (returned) say(returned.did && auth.current() ? `Signed in as @${auth.current().handle}.` : "Sign-in didn't finish. Try again.");

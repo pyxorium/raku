@@ -39,6 +39,11 @@ const PATHS = {
   link: ['M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1', 'M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1'],
   // a tile post's heart (claude/raku-hearts-plan.md, HT4): an outline; filled by CSS when it's yours
   heart: ['M12 20.2s-7.6-4.6-9.4-9.3C1.4 7.6 3.6 4.4 7 4.4c2.1 0 3.7 1.2 5 3 1.3-1.8 2.9-3 5-3 3.4 0 5.6 3.2 4.4 6.5-1.8 4.7-9.4 9.3-9.4 9.3z'],
+  // comments (claude/raku-comments-plan.md, CM6, the approved mockup): a round speech bubble; three dots (a comment's
+  // More menu); a bin (Delete comment)
+  comment: ['M12 4.5c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L4.8 19.8l1.3-3.7C4.5 14.8 3.5 13.2 3.5 11.5c0-3.9 3.8-7 8.5-7z'],
+  more: ['M6 12h.01', 'M12 12h.01', 'M18 12h.01'],
+  bin: ['M4.5 7h15', 'M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7', 'M6.5 7l.8 11.6c.1.8.7 1.4 1.5 1.4h6.4c.8 0 1.4-.6 1.5-1.4L17.5 7'],
   // opening a .tile file (claude/tile-files-plan.md): a page with its corner turned, an arrow coming out of it
   'file-open': ['M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5z', 'M14 3.5v4h4', 'M12 17.5v-6', 'M9.5 14l2.5-2.5 2.5 2.5'],
   // saving a tile as a file (part 2a): the same page, the arrow going in

@@ -30,7 +30,7 @@ PDS = 'https://pds.fakepds.net'
 SALT = 'lexicographer.space hide list v1'
 FULL = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*'
 OLD = FULL.replace('&collection=cafe.thunderbird.tile.like', '')
-PROMISE = "Signing in lets Raku save your match results and game runs, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart tile posts."
+PROMISE = "Signing in lets Raku save your match results and game runs, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts."
 
 blobs = {}
 def cid_for(data):
@@ -259,7 +259,7 @@ with sync_playwright() as pw:
     page.click(f'{card(U3)} .ht-btn')
     page.wait_for_selector('.rk-dialog .signin-handle')
     check('...tapping opens "Sign in to heart", with the permission line and the promise',
-          page.inner_text('.rk-dialog h2') == 'Sign in to heart' and 'hearting tile posts' in page.inner_text('.rk-dialog .rk-details') and page.inner_text('.rk-dialog .rk-promise') == PROMISE)
+          page.inner_text('.rk-dialog h2') == 'Sign in to heart' and 'hearting and commenting on tile posts' in page.inner_text('.rk-dialog .rk-details') and page.inner_text('.rk-dialog .rk-promise') == PROMISE)
     page.screenshot(path=str(OUT / 'h-signin.png'))
     page.fill('.rk-dialog .signin-handle', T_H)
     with ctx.expect_page() as pop: page.click('.rk-dialog .signin-row button.primary')

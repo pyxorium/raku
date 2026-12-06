@@ -7,18 +7,19 @@ import { runPublish, readLexicons, ACCOUNT, SCHEMA, PUBLISHED_FILE } from '../sc
 import { TABLES, ROOMS, GAME_SAVES, rakuSet } from '../src/config.js';
 import { POST_COLLECTION } from '../src/tile-posts.js';
 import { HEART_COLLECTION } from '../src/hearts.js';
+import { COMMENT_COLLECTION } from '../src/comments.js';
 
 const PDS = 'https://fibercap.us-west.host.bsky.network';
 const ID = 'cafe.thunderbird.authRaku';
 
-test('the set: "Raku", the wording agreed (WP6; hearts added HT15; game runs, Nov 19 2026), only repo and rpc, no wildcards', () => {
+test('the set: "Raku", the wording agreed (WP6; hearts added HT15; game runs, Nov 19 2026; comments, Dec 2026), only repo and rpc, no wildcards', () => {
   const [l, ...more] = readLexicons();
   assert.equal(more.length, 0);
   assert.equal(l.id, ID);
   const m = l.defs.main;
   assert.equal(m.type, 'permission-set');
   assert.equal(m.title, 'Raku');
-  assert.equal(m.detail, 'Lets Raku save your match results and game runs, show you in rooms and game lounges, post tiles from your account, and heart tile posts.');
+  assert.equal(m.detail, 'Lets Raku save your match results and game runs, show you in rooms and game lounges, post tiles from your account, and heart and comment on tile posts.');
   assert.deepEqual(m.permissions.map((p) => p.resource).sort(), ['repo', 'rpc']);
   for (const p of m.permissions) {
     assert.equal(p.type, 'permission');
@@ -34,7 +35,7 @@ test("the set covers exactly what Raku writes and asks passes for (config.js), a
   const repo = m.permissions.find((p) => p.resource === 'repo');
   const rpc = m.permissions.find((p) => p.resource === 'rpc');
   const lounges = Object.values(TABLES).filter((t) => t.lounge);
-  assert.deepEqual([...repo.collection].sort(), [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((t) => t.lounge.collection), POST_COLLECTION, HEART_COLLECTION,
+  assert.deepEqual([...repo.collection].sort(), [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((t) => t.lounge.collection), POST_COLLECTION, HEART_COLLECTION, COMMENT_COLLECTION,
     ...Object.values(GAME_SAVES).map((g) => g.collection)].sort());
   assert.deepEqual([...rpc.lxm].sort(), [...lounges.map((t) => t.lounge.enter), ROOMS.join].sort());
   // and the same lists config.js reads a grant against
@@ -130,6 +131,7 @@ test('the committed lexicons-published.json matches the set on disk: nothing due
   const r = await runPublish({ fetchImpl: server().fetchImpl, log: () => {}, dryRun: true, env: {}, readPublished: () => committed, ask: () => {}, askHidden: () => {} });
   assert.deepEqual(r.due, [], 'the set changed since it was last published: publish it, then commit lexicons-published.json');
   assert.ok(committed.lexicons[ID].text.includes(HEART_COLLECTION), 'the published set includes hearts (HT2)');
+  assert.ok(committed.lexicons[ID].text.includes(COMMENT_COLLECTION), 'the published set includes comments (CM1)');
 });
 
 test('hearts (HT2): a set published before hearts is due again', async () => {
@@ -137,6 +139,16 @@ test('hearts (HT2): a set published before hearts is due again', async () => {
   const before = structuredClone(committed);
   before.lexicons[ID].text = before.lexicons[ID].text.replace(`,"${HEART_COLLECTION}"`, "");
   assert.notEqual(before.lexicons[ID].text, committed.lexicons[ID].text);
+  const r = await runPublish({ fetchImpl: server().fetchImpl, log: () => {}, dryRun: true, env: {}, readPublished: () => before, ask: () => {}, askHidden: () => {} });
+  assert.deepEqual(r.due, [ID]);
+});
+
+test('comments (CM1): a set published before comments is due again', async () => {
+  const committed = JSON.parse(readFileSync(PUBLISHED_FILE, 'utf8'));
+  const before = structuredClone(committed);
+  before.lexicons[ID].text = before.lexicons[ID].text.replace(`,"${COMMENT_COLLECTION}"`, '').replace('hearting and commenting on tile posts', 'hearting tile posts').replace('heart and comment on tile posts', 'heart tile posts');
+  assert.notEqual(before.lexicons[ID].text, committed.lexicons[ID].text);
+  assert.ok(!before.lexicons[ID].text.includes(COMMENT_COLLECTION));
   const r = await runPublish({ fetchImpl: server().fetchImpl, log: () => {}, dryRun: true, env: {}, readPublished: () => before, ask: () => {}, askHidden: () => {} });
   assert.deepEqual(r.due, [ID]);
 });

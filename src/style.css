@@ -1272,6 +1272,71 @@ a { color: var(--glaze-light); }
 .ht-note { margin: 8px 0 0; font-size: 12.5px; color: var(--warn); transition: opacity .6s; }
 .ht-note.gone { opacity: 0; }
 @media (max-width: 640px) { .tile-post .ha-row { max-width: none; } }
+/* Comments on tile posts (claude/raku-comments-plan.md, CM1 to CM9; as the approved mockup,
+   C:\thunderbird-cafe\docs\raku-comments-mockup.html, lifted word for word). */
+/* (CM6) the comment button in the row's first slot: as the heart, an outline bubble and its count, no number at zero */
+.cm-btn { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 8px 0 6px; margin-left: -6px; border: 0; border-radius: 999px;
+  background: none; color: var(--muted); cursor: pointer; }
+.cm-btn:hover, .cm-btn:focus-visible { color: var(--glaze-light); background: rgba(var(--tint-rgb),.07); }
+.cm-btn .icon { width: 18px; height: 18px; }
+.cm-count { font-size: 13px; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: left; }
+.cm-btn.waiting .cm-count { opacity: 0; }
+
+/* (CM4) the comments under a post's page: oldest first, 20 then "Show more comments", the box at the bottom */
+.cm-sec { margin-top: 22px; }
+.cm-head { margin: 0 0 10px; font-size: 16px; font-weight: 650; color: var(--text); }
+.cm-head-n { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.cm-reading { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13.5px; padding: 6px 0 12px; }
+.cm-spin { width: 18px; height: 18px; border-width: 2px; }
+.cm-empty { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; }
+.cm-list { list-style: none; margin: 0; padding: 0; border-radius: 12px; background: var(--card); border: 1px solid var(--edge); overflow: visible; }
+.cm-list:empty { display: none; }
+.cm { position: relative; display: grid; grid-template-columns: 32px 1fr; gap: 10px; padding: 10px 12px 11px 14px; }
+.cm + .cm { border-top: 1px solid var(--edge); }
+.cm-av { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: var(--avatar); }
+.cm-av img { width: 100%; height: 100%; display: block; }
+.cm-main { min-width: 0; }
+.cm-top { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding-right: 30px; }
+.cm-who { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.cm-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 0 auto; max-width: 14em; }
+.cm-handle { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cm-who:hover .cm-handle { color: var(--glaze-light); }
+.cm-time { color: var(--faint); font-size: 12.5px; flex: none; }
+.cm-time::before { content: '·'; margin-right: 6px; }
+.cm-text { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; font-size: 14px; }
+.cm.saving { opacity: .6; }
+.cm.going { opacity: .35; transition: opacity .3s; }
+/* (CM5) your own comments: a small menu with Delete; an "Are you sure?" step in place */
+.cm-menu-btn { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: pointer; }
+.cm-menu-btn .icon { stroke-width: 3; }
+.cm-menu-btn:hover, .cm-menu-btn:focus-visible, .cm-menu-btn[aria-expanded="true"] { color: var(--glaze-light); background: rgba(var(--tint-rgb),.07); }
+.cm .ps-menu { left: auto; right: 6px; top: 38px; min-width: 170px; }
+.cm-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 8px 0 0; padding: 8px 10px; border-radius: 9px;
+  background: rgba(var(--warn-rgb),.08); border: 1px solid rgba(var(--warn-rgb),.35); font-size: 13.5px; }
+.cm-confirm p { margin: 0; flex: 1 1 200px; }
+.cm-confirm button { min-height: 32px; padding: 3px 12px; border-radius: 7px; border: 1px solid var(--line); background: rgba(var(--tint-rgb),.06); color: var(--text); cursor: pointer; font-size: 13px; }
+.cm-confirm button.cm-del-yes { border-color: var(--warn); color: var(--warn); font-weight: 600; }
+.cm-note { margin: 6px 0 0; font-size: 12.5px; color: var(--warn); }
+.cm-more { display: block; margin: 10px auto 0; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--edge); background: none; color: var(--glaze-light); cursor: pointer; font: inherit; font-size: 13.5px; }
+.cm-more:hover { border-color: var(--glaze); }
+/* the box for writing one (Raku's post box words, smaller) */
+.cm-write { margin-top: 14px; }
+.cm-words.wp-words { min-height: 72px; }
+.cm-as b { color: var(--glaze-light); font-weight: 600; }
+.cm-send { display: flex; justify-content: flex-end; margin-top: 8px; }
+.cm-post, .cm-signin { min-height: 36px; padding: 4px 16px; border-radius: 8px; border: 1px solid var(--glaze-btn); background: var(--glaze-btn); color: var(--glaze-ink);
+  font: inherit; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+.cm-post:disabled { opacity: .45; cursor: default; }
+.cm-warn { margin-top: 8px; }
+.cm-out { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--edge-strong); color: var(--muted); font-size: 13.5px; }
+.cm-box { border-radius: 10px; }
+.cm-flash { animation: cm-flash 1.4s ease-out; }
+@keyframes cm-flash { 0% { box-shadow: 0 0 0 3px rgba(var(--glaze-rgb),.45); } 100% { box-shadow: 0 0 0 3px rgba(var(--glaze-rgb),0); } }
+@media (prefers-reduced-motion: reduce) { .cm-flash { animation: none; } }
+@media (max-width: 640px) { .cm { padding: 10px 10px 11px 12px; } .cm-name { max-width: 10em; } }
+/* (the mockup hid these with its own [hidden] rule; Raku's stylesheet has none, so each says so, as .ps-menu[hidden]) */
+.cm-reading[hidden], .cm-empty[hidden], .cm-more[hidden], .cm-out[hidden], .cm-box[hidden], .cm-warn[hidden] { display: none; }
 
 /* Play here (claude/raku-play-here-plan.md, PH1 to PH8; from claude/raku-play-here-mockup.html): a tile post's tile
    runs in a 16:9 slot above the card's words */

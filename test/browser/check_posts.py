@@ -237,10 +237,12 @@ with sync_playwright() as pw:
     check('...a post with no text shows just its tile', got[3] == '' and page.eval_on_selector_all('.tile-post', 'ps => !ps[3].querySelector(".post-text") && !!ps[3].querySelector(".post-tile")'))
     check("...a hidden account's post isn't shown, nor is its account's server asked", 'From a hidden account' not in got and not any(f'repo={H}' in c and 'listRecords' in c for c in calls))
     check('...a post about a hidden tile isn\'t shown', 'A post about a hidden tile' not in got)
-    # (since hearts, Nov 2026: the relay is also asked once for the accounts with hearts, claude/raku-hearts-plan.md, HT9)
+    # (since hearts, Nov 2026: the relay is also asked once for the accounts with hearts, claude/raku-hearts-plan.md, HT9;
+    # since comments, Dec 2026: once more for the accounts with comments, claude/raku-comments-plan.md)
     relay_posts = lambda: [c for c in calls if 'listReposByCollection' in c and f'collection={COLL}' in c]
-    check('...the relay asked once for tile posts, 100 at a time (and once for hearts)', len(relay_posts()) == 1 and 'limit=100' in relay_posts()[0]
-          and len([c for c in calls if 'listReposByCollection' in c and 'collection=cafe.thunderbird.tile.like' in c]) == 1)
+    check('...the relay asked once for tile posts, 100 at a time (and once each for hearts and comments)', len(relay_posts()) == 1 and 'limit=100' in relay_posts()[0]
+          and len([c for c in calls if 'listReposByCollection' in c and 'collection=cafe.thunderbird.tile.like' in c]) == 1
+          and len([c for c in calls if 'listReposByCollection' in c and 'collection=cafe.thunderbird.tile.comment' in c]) == 1)
     check('...each account read from its own server, newest few', all('limit=10' in c for c in calls if 'listRecords' in c and COLL in c))
     check('...no network note when the relay answers', page.is_hidden('.tp-note'))
     first = '.tile-post:nth-child(1)'

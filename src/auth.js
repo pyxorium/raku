@@ -15,7 +15,7 @@
 //   - "Always" choices per account and game, in this browser (Q37).
 // Uses @atproto/oauth-client-browser 0.5.8 (as the site and the Foundry). createAuth takes the library's
 // exports (loaded when needed), so the browser checks can hand in a stand-in (test/browser/oauth-standin.js).
-import { SIGNIN, fullScope, RAKU_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversRaku, coversGame, TABLES, GAME_SAVES, ROOMS } from './config.js';
+import { SIGNIN, fullScope, RAKU_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, TABLES, GAME_SAVES, ROOMS } from './config.js';
 
 export class SignInNeeded extends Error {}
 export class SignInStopped extends Error {}
@@ -220,6 +220,7 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
     /** Does this account's sign-in cover writing tile posts (claude/raku-write-posts-plan.md)? (Known without waiting.) */
     coversPosts(did) { return coversPosts(scopes.get(did)); },
     coversHearts(did) { return coversHearts(scopes.get(did)); },
+    coversComments(did) { return coversComments(scopes.get(did)); },
     /** Does this account's sign-in cover saving this game's records (GAME_SAVES, CJ2-10)? (Known without waiting.) */
     coversGame(did, gameId) { return coversGame(scopes.get(did), GAME_SAVES[gameId]); },
     /** Does this account's sign-in cover everything Raku does (the whole "Raku" set)? */

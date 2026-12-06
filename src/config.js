@@ -228,10 +228,11 @@ export const SIGNIN = Object.freeze({
 });
 // Shown beside sign-in, in the account menu and on the About page (Q43; since WP11, Nov 2026: one sign-in, tile posts;
 // since HT15, Nov 2026: hearts; since SG5, Nov 17 2026: your rpg.actor character in games, and only what Raku does:
-// claude/raku-sprite-games-plan.md; since Nov 19 2026: game runs, claude/cosmic-junkyard-v2-plan.md).
-export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results and game runs, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart tile posts.';
-// The line under a sign-in form naming the one permission (post box, hearts, tables; HT15).
-export const PERMISSION_LINE = 'saving your match results and game runs, showing you in rooms and game lounges, posting tiles from your account, and hearting tile posts';
+// claude/raku-sprite-games-plan.md; since Nov 19 2026: game runs, claude/cosmic-junkyard-v2-plan.md; since Dec 2026:
+// comments, claude/raku-comments-plan.md).
+export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results and game runs, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.';
+// The line under a sign-in form naming the one permission (post box, hearts, comments, tables; HT15).
+export const PERMISSION_LINE = 'saving your match results and game runs, showing you in rooms and game lounges, posting tiles from your account, and hearting and commenting on tile posts';
 export const recordLink = (uri) => `https://pdsls.dev/${uri}`;
 
 /** Everything Raku asks for, at every sign-in (client-metadata.json's scope too): the one set, "Raku". */
@@ -242,7 +243,7 @@ export function rakuSet() {
   const lounges = Object.values(TABLES).filter((t) => t.lounge).map((t) => t.lounge);
   return {
     repo: [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((L) => L.collection), TILE_POSTS.collection, HEARTS.collection,
-      ...Object.values(GAME_SAVES).map((g) => g.collection)],
+      COMMENTS.collection, ...Object.values(GAME_SAVES).map((g) => g.collection)],
     rpc: [...lounges.map((L) => L.enter), ROOMS.join],
   };
 }
@@ -297,6 +298,8 @@ export function coversPosts(scope) { return has(readGrant(scope), 'repo', TILE_P
 export function coversGame(scope, game) { return !!game && has(readGrant(scope), 'repo', game.collection); }
 /** Does a sign-in's permissions cover hearts (HT14)? A sign-in from before hearts doesn't: "Sign in again to heart". */
 export function coversHearts(scope) { return has(readGrant(scope), 'repo', HEARTS.collection); }
+/** Does a sign-in's permissions cover comments (CM1)? A sign-in from before comments doesn't: "Sign in again to comment". */
+export function coversComments(scope) { return has(readGrant(scope), 'repo', COMMENTS.collection); }
 /** Does a sign-in's permissions cover everything in "Raku"? (A sign-in from before WP5 doesn't, nor a refused one.) */
 export function coversRaku(scope) {
   const g = readGrant(scope);
@@ -440,6 +443,17 @@ export const HEARTS = Object.freeze({
   relay: TILE_POSTS.relay, relayPage: 100, relayMs: 8000,
   maxAccounts: 500, pageSize: 100, pages: 10, atOnce: 4, accountMs: 10000, keepMs: 5 * 60 * 1000,
   noteMs: 3500, left: '65%',
+});
+// Comments on tile posts (claude/raku-comments-plan.md, CM1 to CM9): cafe.thunderbird.tile.comment records (the lexicon
+// in pyxorium/tile-posts) in each commenter's own repo. Read as hearts are (the relay, then each account's own server,
+// pageSize at a time, at most pages pages, atOnce accounts at a time, kept keepMs). shown: how many a post's page shows
+// before "Show more comments" (CM4); textMax: graphemes (CM3, the lexicon's maxGraphemes); noteMs: how long a short note
+// shows; flashMs: the box's glow when the speech bubble brings you to it (CM6).
+export const COMMENTS = Object.freeze({
+  collection: 'cafe.thunderbird.tile.comment',
+  relay: TILE_POSTS.relay, relayPage: 100, relayMs: 8000,
+  maxAccounts: 500, pageSize: 100, pages: 10, atOnce: 4, accountMs: 10000, keepMs: 5 * 60 * 1000,
+  shown: 20, textMax: 300, textBytes: 3000, noteMs: 3500, flashMs: 1400,
 });
 // "Play here" (claude/raku-play-here-plan.md): a tile post's tile running in its post. awayMs: how long fully out of view
 // before it stops (PH2); hintMs: how long "Keys go to the tile" shows after Play (PH8). Round C
