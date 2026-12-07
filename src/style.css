@@ -823,7 +823,14 @@ a { color: var(--glaze-light); }
 .panel-list li.drop { color: var(--warn); }
 /* ordinary tiles: the panel over the tile's right side, its button as a small pill */
 .pane > .panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; box-shadow: -8px 0 24px rgba(var(--shadow-rgb),.4); }
-.panel-pill { position: absolute; right: 12px; bottom: 12px; z-index: 2; background: rgba(var(--kiln-rgb),.92); }
+.panel-pill-wrap { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 4px; }
+.panel-pill-wrap[hidden] { display: none; }
+.panel-pill { background: rgba(var(--kiln-rgb),.92); }
+/* its ×: hides the pill for the rest of the tile's visit; only there when the pill is */
+.panel-pill-x { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line);
+  background: rgba(var(--kiln-rgb),.92); color: var(--muted); cursor: pointer; }
+.panel-pill-x:hover { color: var(--text); }
+.panel-pill[hidden] + .panel-pill-x { display: none; }
 .table-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 10px;
   padding: 8px 8px 8px 14px; border-radius: 999px; background: rgba(var(--kiln-rgb),.95); border: 1px solid var(--edge-strong); color: var(--text); font-size: 13.5px;
   box-shadow: 0 6px 20px rgba(var(--shadow-rgb),.4); max-width: calc(100% - 24px); }

@@ -72,6 +72,7 @@ import { readSaveMessage, gamesForTile, runningTile, runningSource, canSaveMessa
 import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
 import { GAME_SAVE_LIMITS, SPRITE_GAMES } from './config.js';
+import { readBlocksMessage, answerBlocks } from './blocks.js';
 import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterChoice, createCharacterNotes, peekPet, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
 import { petPicture } from './pet-sheet.js';
 import { recognizePlayer, createPlayerCheck, playedBy, badgeWords } from './known-players.js';
@@ -709,7 +710,12 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.panel = createPanel({ label: `What "${d.name}" asks of Raku` });
     p.panel.button.classList.add('panel-pill');
     p.panel.button.hidden = true;
-    p.el.append(p.panel.el, p.panel.button);
+    // Its × (Thunderbird Blocks round 7, R3): hides the pill for the rest of this visit (messages are still logged;
+    // the pill comes back when the tile is opened again, which makes a new one). Shown only with the pill.
+    const pill = h('div', { class: 'panel-pill-wrap' }, p.panel.button,
+      h('button', { type: 'button', class: 'panel-pill-x', 'aria-label': 'Hide the Messages button until this tile is opened again',
+        title: 'Hide until this tile is opened again', onclick: () => { p.panel.toggle(false); pill.hidden = true; } }, icon('close', 14)));
+    p.el.append(p.panel.el, pill);
     // One of a table's own tiles, opened on its own: say so, and offer the table (decision Q34).
     const table = keep && tableForTile(keep.did, keep.rkey);
     if (keep && isRoomHouse(keep.did, keep.rkey)) {
@@ -1942,7 +1948,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
 
   // Messages from ordinary tiles (tiles-protocol-up-…): logged on their tab's panel. Raku doesn't answer
   // other protocols yet; the panel just shows what was asked. (A renderer's are answered: fromRenderer; a tile with
-  // ways has its way messages answered: fromWayTile.)
+  // ways has its way messages answered: fromWayTile; a block-building tile's: blocks.js.)
   addEventListener('message', (e) => {
     const d = e.data;
     if (!d || typeof d.action !== 'string' || !d.action.startsWith('tiles-protocol-up-')) return;
@@ -1952,6 +1958,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       const pane = playing;
       if (pane.renderer) { fromRenderer(pane, d); return; }     // a song post's Tracks (PB1)
       if (pane.ways && d.action === WAY_UP) { fromWayPost(pane, d); return; }
+      // A block-building tile (Thunderbird Blocks, R1 and R2): its hello answered with who Raku is; none of its
+      // messages logged.
+      const blocks = readBlocksMessage(d);
+      if (blocks) { const reply = answerBlocks(blocks); if (reply) sendGame(pane, reply); return; }
       const saving = readSaveMessage(d);
       if (saving) { fromGameSave(pane, saving); return; }
       const game = readSpriteGameMessage(d);
@@ -1962,6 +1972,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       if (!pane.frame || pane.frame.contentWindow !== e.source) continue;
       if (pane.renderer) { fromRenderer(pane, d); return; }
       if (pane.ways && d.action === WAY_UP) { fromWayTile(pane, id, d); return; }
+      // A block-building tile (Thunderbird Blocks, R1 and R2): its hello answered with who Raku is; none of its
+      // messages logged.
+      const blocks = readBlocksMessage(d);
+      if (blocks) { const reply = answerBlocks(blocks); if (reply) sendGame(pane, reply); return; }
       // A game saving a record (CJ2-5): answered, whichever tile asks (only its own game's tile is allowed).
       const saving = readSaveMessage(d);
       if (saving && pane.frame) { fromGameSave(pane, saving); return; }
