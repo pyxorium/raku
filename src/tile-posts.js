@@ -20,7 +20,7 @@
 // (discover.js). A `record` of a kind Raku has no card for is left aside: the post shows its tile, as before. A song
 // whose account is hidden leaves the post out, as a hidden tile does.
 
-import { TILE_POSTS, COLLECTION, rendererFor } from './config.js';
+import { TILE_POSTS, COLLECTION, WORLDS, rendererFor } from './config.js';
 import { fetchJson, NetError } from './net.js';
 import { atUri, DID_PLC, DID_WEB } from './address.js';
 import { tidTime } from './following.js';
@@ -71,6 +71,18 @@ export function songRefOf(ref, renderers) {
   const m = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(typeof ref.uri === 'string' ? ref.uri : '');
   if (!m || !isDid(m[1]) || !POSTABLE_KINDS.includes(m[2]) || !RKEY.test(m[3])) return null;
   if (!(renderers ? renderers[m[2]] : rendererFor(m[2]))) return null;
+  return { did: m[1], collection: m[2], rkey: m[3], uri: `at://${m[1]}/${m[2]}/${m[3]}`, cid: ref.cid };
+}
+
+/**
+ * A world post's `record` (W6, round 7 stage 3 step 5): a strongRef to a block world (cafe.thunderbird.blocks.world, by
+ * DID); the post's `tile` is the block-building tile that plays it (Thunderbird Blocks), opened at its current version
+ * (W11). → { did, collection, rkey, uri, cid } | null
+ */
+export function worldRefOf(ref) {
+  if (!ref || typeof ref !== 'object' || typeof ref.cid !== 'string' || !CID.test(ref.cid)) return null;
+  const m = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(typeof ref.uri === 'string' ? ref.uri : '');
+  if (!m || !isDid(m[1]) || m[2] !== WORLDS.collection || !RKEY.test(m[3])) return null;
   return { did: m[1], collection: m[2], rkey: m[3], uri: `at://${m[1]}/${m[2]}/${m[3]}`, cid: ref.cid };
 }
 
@@ -154,6 +166,7 @@ export function readTilePost(rec, did, now = Date.now()) {
     time: postTime(v, rkey, now),
     tile: { ...tile, cid: ref.cid },
     record: songRefOf(v.record),
+    world: worldRefOf(v.record),
   };
 }
 
@@ -255,6 +268,7 @@ export function createTilePosts({ resolver, moderation, shelf, fetchImpl = globa
           for (const post of await accountPosts(did)) {
             if (await moderation.isHidden(post.tile.did, post.tile.rkey)) continue;   // a hidden tile, or its account
             if (post.record && await moderation.isAccountHidden(post.record.did)) continue;   // a song post: the song's account
+            if (post.world && await moderation.isAccountHidden(post.world.did)) continue;     // a world post: the world's account
             out.push(post);
           }
           return out;

@@ -1,0 +1,185 @@
+// Block worlds as records (claude/classicube-round7-notes.md, W1 to W10, Dec 2026): what Raku checks in a world a
+// block-building tile hands it (world-saved), the licences on offer, the record it writes
+// (cafe.thunderbird.blocks.world, published from thunderbird.cafe), and the upload permission it asks for only when a
+// world is first saved (W10). No DOM here (tested in Node); world-save-ui.js draws the sheet, app.js wires it to tiles.
+import { WORLDS } from './config.js';
+
+const LICENCE = 'place.stream.metadata.contentRights#';
+/** The licences Raku offers (W3), in the order shown, each with its one line. */
+export const LICENCES = Object.freeze([
+  { value: `${LICENCE}cc0_1__0`, name: 'CC0', line: 'Anyone may copy, change and share it, with or without credit.', copies: true },
+  { value: `${LICENCE}cc-by_4__0`, name: 'CC BY 4.0', line: 'Anyone may copy, change and share it, crediting you.', copies: true },
+  { value: `${LICENCE}cc-by-sa_4__0`, name: 'CC BY-SA 4.0', line: 'Anyone may copy and change it, crediting you, and share their copy under the same licence.', copies: true },
+  { value: `${LICENCE}all-rights-reserved`, name: 'All rights reserved', line: 'Others can visit it and build while they visit, but Raku won’t save them a copy.', copies: false },
+]);
+// The other values the lexicon knows (other tools may write them): read correctly, treated as "no copies" (W3).
+const OTHER_NAMES = { 'cc-by-nc_4__0': 'CC BY-NC 4.0', 'cc-by-nc-sa_4__0': 'CC BY-NC-SA 4.0', 'cc-by-nd_4__0': 'CC BY-ND 4.0', 'cc-by-nc-nd_4__0': 'CC BY-NC-ND 4.0' };
+
+/** One of Raku's four (W3)? */
+export const offeredLicence = (value) => LICENCES.find((l) => l.value === value) || null;
+/** A licence value's name, whatever wrote it (an unknown one shown as it is, shortened). */
+export function licenceName(value) {
+  const l = offeredLicence(value);
+  if (l) return l.name;
+  const tail = typeof value === 'string' && value.startsWith(LICENCE) ? value.slice(LICENCE.length) : null;
+  if (tail && OTHER_NAMES[tail]) return OTHER_NAMES[tail];
+  return typeof value === 'string' && value ? value.slice(0, 60) : 'No licence given';
+}
+/** Does the licence let Raku save someone a copy (W2)? Only CC0, CC BY and CC BY-SA; anything else: no. */
+export const copiesAllowed = (value) => !!offeredLicence(value)?.copies;
+
+const bytesOf = (b) => (b instanceof ArrayBuffer ? new Uint8Array(b) : ArrayBuffer.isView(b) ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : null);
+const whole = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
+
+/**
+ * A world-saved payload, checked before anyone is asked (W4). →
+ *   { world: { name, bytes (Uint8Array), size: { x, y, z }, blocks, poster: { bytes, width, height } | null } }
+ *   { tooBig: 'file' | 'blocks', bytes, blocks, size }   (a real world, past Raku's limits: the sheet says so plainly)
+ *   { error }                                             (not a world: quietly let go)
+ * The poster is optional (the tile leaves it out when no frame came in time); a poster that isn't a small JPEG is dropped.
+ */
+export function readWorldSaved(p, limits = WORLDS) {
+  if (!p || p.kind !== 'world-saved') return { error: 'not world-saved' };
+  const name = typeof p.name === 'string' ? p.name.slice(0, 200) : '';
+  const bytes = bytesOf(p.bytes);
+  if (!name || !bytes) return { error: 'no name or bytes' };
+  if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return { error: 'not a gzip .cw' };
+  const s = p.size;
+  if (!s || !whole(s.x, 1, 32767) || !whole(s.y, 1, 32767) || !whole(s.z, 1, 32767)) return { error: 'no size' };
+  const size = { x: s.x, y: s.y, z: s.z };
+  const blocks = size.x * size.y * size.z;
+  if (bytes.length > limits.maxBytes) return { tooBig: 'file', bytes: bytes.length, blocks, size };
+  if (blocks > limits.maxBlocks) return { tooBig: 'blocks', bytes: bytes.length, blocks, size };
+  let poster = null;
+  const pb = p.poster && bytesOf(p.poster.bytes);
+  if (pb && pb.length >= 3 && pb.length <= limits.posterMaxBytes && pb[0] === 0xff && pb[1] === 0xd8 && pb[2] === 0xff
+      && whole(p.poster.width, 1, 8192) && whole(p.poster.height, 1, 8192)) {
+    poster = { bytes: pb, width: p.poster.width, height: p.poster.height };
+  }
+  return { world: { name, bytes, size, blocks, poster } };
+}
+
+/** At most `max` characters as a reader counts them (graphemes). */
+export function clip(text, max) {
+  const t = String(text || '');
+  try {
+    const parts = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t)].map((s) => s.segment);
+    return parts.length > max ? parts.slice(0, max).join('') : t;
+  } catch { return [...t].slice(0, max).join(''); }
+}
+/** The sheet's title to start from: the game's file name without .cw, tidied (W5). */
+export function titleFromName(name) {
+  const t = String(name || '').replace(/\.(cw|dat|lvl|fcm|mine|mclevel)$/i, '').replace(/[_\s]+/g, ' ').trim();
+  return clip(t || 'My world', WORLDS.titleMax);
+}
+/** A title as typed, ready for the record: spaces tidied, at most 100 characters; '' when empty. */
+export const cleanTitle = (t) => clip(String(t || '').replace(/\s+/g, ' ').trim(), WORLDS.titleMax);
+
+/** "320 × 96 × 320 blocks" */
+export const sizeLine = (size) => `${size.x} × ${size.y} × ${size.z} blocks`;
+/** "2.2 MB", "212 KB" */
+export function bytesLine(n) {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(n / 1e3))} KB`;
+}
+/** W4's plain words for a world past the limits. */
+export function tooBigWords(r, limits = WORLDS) {
+  if (r.tooBig === 'file') return `Its file is ${bytesLine(r.bytes)}; Raku saves world files up to ${bytesLine(limits.maxBytes)}.`;
+  return `It has ${r.blocks.toLocaleString('en-US')} blocks (${sizeLine(r.size)}); Raku saves worlds up to ${limits.maxBlocks.toLocaleString('en-US')} blocks, for example 512 × 128 × 512.`;
+}
+
+/**
+ * The record (cafe.thunderbird.blocks.world, W8). world and poster: the blob references uploadBlob gave back (they carry
+ * the type the account server stored). For a world saved again (W5), createdAt stays and updatedAt is now.
+ */
+export function worldRecord({ title, world, poster = null, posterSize = null, size, license, tile = null, basedOn = null, createdAt, updatedAt = null }) {
+  const r = { $type: WORLDS.collection, title: cleanTitle(title), world, size: { x: size.x, y: size.y, z: size.z }, contentRights: { license } };
+  if (poster && posterSize) r.poster = { image: poster, aspectRatio: { width: posterSize.width, height: posterSize.height }, alt: `A view in the block world “${r.title}”.` };
+  if (tile) r.tile = { uri: tile.uri, cid: tile.cid };
+  if (basedOn) r.basedOn = { uri: basedOn.uri, cid: basedOn.cid };
+  r.createdAt = createdAt;
+  if (updatedAt) r.updatedAt = updatedAt;
+  return r;
+}
+
+// ---------- the upload permission (W10) ----------
+// What a sign-in's granted permissions allow for uploads: a list of accepted types (e.g. "image/jpeg", "image/" plus a
+// star, or star/star, which an old wide grant counts as). Reads the forms a server writes: blob:<type>,
+// blob?accept=<type>&accept=<type>, transition:generic.
+export function grantedUploads(scope) {
+  const out = [];
+  for (const tok of String(scope || '').split(/\s+/).filter(Boolean)) {
+    if (tok === 'transition:generic') { out.push('*/*'); continue; }
+    const m = /^blob(?::([^?]*))?(?:\?(.*))?$/.exec(tok);
+    if (!m) continue;
+    if (m[1]) out.push(decodeURIComponent(m[1]));
+    for (const a of new URLSearchParams(m[2] || '').getAll('accept')) out.push(a);
+  }
+  return out;
+}
+const typeMatches = (pattern, type) => pattern === '*/*' || pattern === type || (pattern.endsWith('/*') && type.startsWith(pattern.slice(0, -1)));
+/** Does a sign-in's grant allow uploading every one of these types? */
+export function coversUploads(scope, types = WORLDS.uploads) {
+  const g = grantedUploads(scope);
+  return types.every((t) => g.some((p) => typeMatches(p, t)));
+}
+
+// ---------- the licence each account chose last (W3: asked the first time, then remembered) ----------
+export function createLicenceMemory(storage, key = WORLDS.licenceKey) {
+  const read = () => { try { const v = JSON.parse(storage.getItem(key)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
+  return {
+    get(did) { const v = read()[did]; return offeredLicence(v) ? v : null; },
+    set(did, value) { if (!offeredLicence(value)) return; const all = read(); all[did] = value; try { storage.setItem(key, JSON.stringify(all)); } catch { /* full or refused */ } },
+  };
+}
+
+// ---------- opening a world (step 4: W2, W4, W5) ----------
+/**
+ * A world record as read from its account, checked before its file is fetched (W4: Raku checks the limits first). →
+ *   { world: { title, size, blocks, license, file: { cid, size }, poster: cid | null, tile: at-uri | null, basedOn, createdAt } }
+ *   { tooBig, bytes, blocks, size }   (past Raku's limits, from the record's own numbers)
+ *   { error }                          (not a world Raku can open)
+ */
+export function readWorldRecord(v, limits = WORLDS) {
+  if (!v || typeof v !== 'object') return { error: 'no record' };
+  const s = v.size;
+  if (!s || !whole(s.x, 1, 32767) || !whole(s.y, 1, 32767) || !whole(s.z, 1, 32767)) return { error: 'no size' };
+  const size = { x: s.x, y: s.y, z: s.z };
+  const blocks = size.x * size.y * size.z;
+  const w = v.world;
+  const cid = w && w.ref && typeof w.ref.$link === 'string' ? w.ref.$link : null;
+  if (!cid || !/^b[a-z2-7]{20,}$/.test(cid)) return { error: 'no file' };
+  const fileSize = Number.isInteger(w.size) && w.size > 0 ? w.size : null;
+  if (fileSize && fileSize > limits.maxBytes) return { tooBig: 'file', bytes: fileSize, blocks, size };
+  if (blocks > limits.maxBlocks) return { tooBig: 'blocks', bytes: fileSize || 0, blocks, size };
+  const pc = v.poster && v.poster.image && v.poster.image.ref && typeof v.poster.image.ref.$link === 'string' ? v.poster.image.ref.$link : null;
+  const tile = v.tile && typeof v.tile.uri === 'string' && /^at:\/\/[^/]+\/ing\.dasl\.masl\/[^/]+$/.test(v.tile.uri) ? v.tile.uri : null;
+  const basedOn = v.basedOn && typeof v.basedOn.uri === 'string' && typeof v.basedOn.cid === 'string' ? { uri: v.basedOn.uri, cid: v.basedOn.cid } : null;
+  const license = v.contentRights && typeof v.contentRights.license === 'string' ? v.contentRights.license : '';
+  return { world: { title: cleanTitle(v.title) || 'Untitled world', size, blocks, license, file: { cid, size: fileSize }, poster: pc, tile, basedOn,
+    createdAt: typeof v.createdAt === 'string' ? v.createdAt : null, updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : null } };
+}
+
+/** The name the game gives an opened world's file (and offers when it's saved again): its title, in the letters the
+ *  game's files may have, at most 40, ending .cw. */
+export function worldFileName(title) {
+  const t = String(title || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 _.-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+  return `${t || 'world'}.cw`;
+}
+
+/**
+ * What a copy of someone else's world may be (W2), by its licence:
+ *   all rights reserved, or any other value → { allowed: false }
+ *   CC0 → { allowed: true, credit: false, lock: null }
+ *   CC BY → { allowed: true, credit: true, lock: null }       ("based on … by @handle")
+ *   CC BY-SA → { allowed: true, credit: true, lock: CC BY-SA } (the copy's licence locked)
+ */
+export function copyRule(license) {
+  const l = offeredLicence(license);
+  if (!l || !l.copies) return { allowed: false };
+  if (l.value.endsWith('#cc-by-sa_4__0')) return { allowed: true, credit: true, lock: l.value };
+  return { allowed: true, credit: l.value.endsWith('#cc-by_4__0'), lock: null };
+}
+
+/** "Dec 7, 2026" */
+export const dateLine = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };

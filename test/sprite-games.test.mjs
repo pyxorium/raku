@@ -423,7 +423,7 @@ test('what a hello and the button lead to (SG2 to SG4)', () => {
 });
 
 test('the sign-in promise says only what Raku does, the character included (SG5)', () => {
-  assert.equal(SIGNIN_PROMISE, 'Signing in lets Raku save your match results and game runs, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.');
+  assert.equal(SIGNIN_PROMISE, 'Signing in lets Raku save your match results, game runs and block worlds, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.');
 });
 
 // ---------- the Game Host Kit's additions (claude/raku-kit-round-notes.md, RK1 to RK9) ----------

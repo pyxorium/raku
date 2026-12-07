@@ -115,6 +115,8 @@ const TABLE_SUB = /^(bot|[a-z0-9]{8,32})$/;
 // both run the same pinned house through the same relay (stage 5, Q44).
 const DAISY_PAGE = { host: 'thunderbird.cafe', path: '/webtiles/daisy/' };
 export const accountPageUri = (actor) => `raku:tiles/${actor}`;
+// An account's block worlds (claude/classicube-round7-notes.md, W5): raku:worlds/<actor> ("My worlds" for your own).
+export const worldsPageUri = (actor) => `raku:worlds/${actor}`;
 // A room (rooms step 1, RR2): just raku:room. The room code stays out of Raku's address (this browser tab keeps
 // it); an invite link (Raku's own https://raku.lexicographer.space/#r=…, or the lab page's) opens a room tab.
 export const ROOM_URI = 'raku:room';
@@ -354,6 +356,13 @@ export function parseTarget(input, { inner = false } = {}) {
     if (tp) return tp;
     const other = otherRecord(s.replace(/^at:\/\//i, 'at://'));
     if (other) return other;
+  }
+  const worlds = s.match(/^raku:worlds\/([^/\s]+)$/);
+  if (worlds) {
+    let actor;
+    try { actor = decodeURIComponent(worlds[1]); } catch { return fail("That address can't be read."); }
+    const a = account(actor);
+    return a.ok ? { ok: true, kind: 'worlds', actor: a.actor, uri: worldsPageUri(a.actor) } : a;
   }
   const page = s.match(/^raku:tiles\/([^/\s]+)$/);
   if (page) return account(decodeURIComponent(page[1]));

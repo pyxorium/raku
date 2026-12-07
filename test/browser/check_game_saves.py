@@ -265,7 +265,7 @@ try:
         B.screenshot(path=str(OUT / 'save-always-menu.png'))
         B.click('.account-menu .acct-always button:has-text("Turn off")')
         check('...Turn off: gone', wait_for(lambda: B.evaluate("() => JSON.parse(localStorage.getItem('raku-always'))") == {}, 3))
-        check('the promise says game runs', 'save your match results and game runs' in B.inner_text('.account-menu .rk-promise'))
+        check('the promise says game runs', 'save your match results, game runs and block worlds' in B.inner_text('.account-menu .rk-promise'))
         check('no errors on the page (Always)', not errsB, str(errsB))
         check('no errors on the page (the copy)', not errsD, str(errsD))
         b.close()

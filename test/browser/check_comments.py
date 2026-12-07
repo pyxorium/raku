@@ -35,7 +35,7 @@ PDS = 'https://pds.fakepds.net'
 SALT = 'lexicographer.space hide list v1'
 FULL = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.tile.comment&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*'
 OLD = FULL.replace('&collection=cafe.thunderbird.tile.comment', '')
-PROMISE = "Signing in lets Raku save your match results and game runs, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts."
+PROMISE = "Signing in lets Raku save your match results, game runs and block worlds, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts."
 WRITE_FAILED = 'Couldn’t post your comment: your account’s server didn’t answer. Your words are kept; press Post comment to try again.'
 
 blobs = {}

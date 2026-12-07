@@ -20,12 +20,12 @@ test('every blocks message is recognised (so none is logged); anything else is n
   assert.equal(readBlocksMessage(null), null);
 });
 
-test('the hello is answered with who Raku is, and that it doesn\'t keep worlds yet', () => {
+test('the hello is answered with who Raku is, and (since stage 3, worlds as records) that it keeps worlds', () => {
   assert.deepEqual(answerBlocks({ kind: 'hello', v: 1 }),
-    { action: BLOCKS_DOWN, payload: { kind: 'welcome', v: 1, host: 'raku', worlds: false } });
-  assert.deepEqual(welcomeMessage({ worlds: true }).payload.worlds, true);
+    { action: BLOCKS_DOWN, payload: { kind: 'welcome', v: 1, host: 'raku', worlds: true } });
+  assert.deepEqual(welcomeMessage({ worlds: false }).payload.worlds, false);
 });
 
-test('the rest are let go quietly for now (no answer)', () => {
+test('the rest get no answer (world-saved is offered to the account by app.js; net-* let go for now)', () => {
   for (const kind of ['world-saved', 'net-open', 'net-send', 'net-close', 'something-new']) assert.equal(answerBlocks({ kind }), null);
 });

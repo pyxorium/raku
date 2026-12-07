@@ -229,21 +229,24 @@ export const SIGNIN = Object.freeze({
 // Shown beside sign-in, in the account menu and on the About page (Q43; since WP11, Nov 2026: one sign-in, tile posts;
 // since HT15, Nov 2026: hearts; since SG5, Nov 17 2026: your rpg.actor character in games, and only what Raku does:
 // claude/raku-sprite-games-plan.md; since Nov 19 2026: game runs, claude/cosmic-junkyard-v2-plan.md; since Dec 2026:
-// comments, claude/raku-comments-plan.md).
-export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results and game runs, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.';
+// comments, claude/raku-comments-plan.md; since Dec 2026: block worlds, claude/classicube-round7-notes.md).
+export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results, game runs and block worlds, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.';
 // The line under a sign-in form naming the one permission (post box, hearts, comments, tables; HT15).
-export const PERMISSION_LINE = 'saving your match results and game runs, showing you in rooms and game lounges, posting tiles from your account, and hearting and commenting on tile posts';
+export const PERMISSION_LINE = 'saving your match results, game runs and block worlds, showing you in rooms and game lounges, posting tiles from your account, and hearting and commenting on tile posts';
 export const recordLink = (uri) => `https://pdsls.dev/${uri}`;
 
-/** Everything Raku asks for, at every sign-in (client-metadata.json's scope too): the one set, "Raku". */
+/** Everything Raku asks for at an ordinary sign-in: the one set, "Raku". */
 export const fullScope = () => RAKU_SCOPE;
+/** Everything Raku may ask for (client-metadata.json's scope, and the loopback sign-in's on this computer): the set, and
+ *  since worlds (W10) the two upload permissions, asked only by "Sign in again to allow saving worlds". */
+export const declaredScope = () => WORLD_SCOPE;
 /** What the "Raku" set holds: the same lists as lexicons/cafe.thunderbird.authRaku.json (test/publish-lexicons.test.mjs
  *  checks they agree). The records Raku writes, and the methods it asks passes for. */
 export function rakuSet() {
   const lounges = Object.values(TABLES).filter((t) => t.lounge).map((t) => t.lounge);
   return {
     repo: [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((L) => L.collection), TILE_POSTS.collection, HEARTS.collection,
-      COMMENTS.collection, ...Object.values(GAME_SAVES).map((g) => g.collection)],
+      COMMENTS.collection, ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection],
     rpc: [...lounges.map((L) => L.enter), ROOMS.join],
   };
 }
@@ -300,6 +303,9 @@ export function coversGame(scope, game) { return !!game && has(readGrant(scope),
 export function coversHearts(scope) { return has(readGrant(scope), 'repo', HEARTS.collection); }
 /** Does a sign-in's permissions cover comments (CM1)? A sign-in from before comments doesn't: "Sign in again to comment". */
 export function coversComments(scope) { return has(readGrant(scope), 'repo', COMMENTS.collection); }
+/** Does a sign-in's permissions cover saving block worlds' records? A sign-in from before worlds doesn't. (Uploading the
+ *  world file and its picture is a separate permission, asked only when needed: W10.) */
+export function coversWorlds(scope) { return has(readGrant(scope), 'repo', WORLDS.collection); }
 /** Does a sign-in's permissions cover everything in "Raku"? (A sign-in from before WP5 doesn't, nor a refused one.) */
 export function coversRaku(scope) {
   const g = readGrant(scope);
@@ -314,7 +320,7 @@ export function oauthMetadata() {
     client_name: SITE.lab ? `${SITE.name} (lab)` : SITE.name,
     client_uri: `${SITE.origin}/`,
     redirect_uris: [SIGNIN.redirectUri],
-    scope: fullScope(),
+    scope: declaredScope(),
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
     token_endpoint_auth_method: 'none',
@@ -455,6 +461,28 @@ export const COMMENTS = Object.freeze({
   maxAccounts: 500, pageSize: 100, pages: 10, atOnce: 4, accountMs: 10000, keepMs: 5 * 60 * 1000,
   shown: 20, textMax: 300, textBytes: 3000, noteMs: 3500, flashMs: 1400,
 });
+// Worlds as records (claude/classicube-round7-notes.md, W1 to W10, Dec 2026): block worlds saved from Thunderbird Blocks
+// (and any tile speaking its blocks messages) to the player's own account, as cafe.thunderbird.blocks.world records
+// (the lexicon published from thunderbird.cafe; its source in C:\thunderbird-cafe\thunderbird-blocks\lexicons\).
+// Limits (W4, measured Dec 7): world files up to 5 MB; worlds up to 33,554,432 blocks (512 x 128 x 512, about 46 MB in the
+// game); a poster up to 1 MB (the lexicon's). uploads: the two file types a world record carries (W10: asked for only when
+// someone first saves a world, beside the "Raku" set, since a permission set can't hold upload permissions).
+// licenceKey: localStorage, the licence each account chose last (W3). openGapMs: at most one world sheet opened this
+// often by a tile (a tile can't pop sheets up over and over).
+export const WORLDS = Object.freeze({
+  collection: 'cafe.thunderbird.blocks.world',
+  maxBytes: 5000000, maxBlocks: 33554432, posterMaxBytes: 1000000, titleMax: 100,
+  uploads: ['application/gzip', 'image/jpeg'],
+  licenceKey: 'raku-world-licence',
+  openGapMs: 2000,
+  // Opening a world (step 4): the tile its record names runs it, at its current version (owner, Dec 7: option A, since a
+  // republished tile replaces its record); a record naming no tile opens in Thunderbird Blocks. A world's file is fetched
+  // before the tile starts (the tile waits for its welcome only 0.6 s). "My worlds" lists 50 at a time.
+  tile: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3zem5m6qktq',
+  fetchMs: 30000, pageSize: 50,
+});
+// "Sign in again to allow saving worlds" (W10): the "Raku" set and the two upload permissions together.
+export const WORLD_SCOPE = `${RAKU_SCOPE} ${WORLDS.uploads.map((t) => `blob:${t}`).join(' ')}`;
 // "Play here" (claude/raku-play-here-plan.md): a tile post's tile running in its post. awayMs: how long fully out of view
 // before it stops (PH2); hintMs: how long "Keys go to the tile" shows after Play (PH8). Round C
 // (claude/raku-expand-plan.md): expanding opens the tile to Raku's window in expandMs, expandEase (EX4: window, 400 ms,

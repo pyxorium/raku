@@ -1,0 +1,280 @@
+// Saving a block world to your account (claude/classicube-round7-notes.md, W1 to W5, W10, Dec 2026): Raku's own sheet,
+// drawn outside the tile (as game-save-ui.js), when a block-building tile hands it a world it just saved (world-saved).
+//   - a picture of the view (the tile's poster), the world's size, a title (from the game's file name, editable) and the
+//     licence: the first save asks, with one line on each (W3, no silent default); later saves show the one this
+//     account chose last, with Change;
+//   - said plainly (W1, W2): saved worlds are public; the licence says whether Raku saves others a copy, a request Raku
+//     honours, not a lock;
+//   - saving the same world again in this visit updates its record (Save), or makes another (Save as a new world) (W5);
+//   - signed out: sign in here (asking for the upload permission at the same time); signed in without it: "Sign in again
+//     to allow saving worlds" (W10), from the click (the small window opens first);
+//   - too big (W4): said plainly, with what Raku's limits are, and nothing saved;
+//   - a world the tab opened (step 4, opened()): your own saves back to its record (Save) or as a new one; someone
+//     else's is saved as your own copy naming it (basedOn) only when its licence allows (W2): CC0 and CC BY ("based on …
+//     by @handle"), CC BY-SA (credited, the copy's licence locked to CC BY-SA); all rights reserved or any other licence:
+//     no copy, said plainly (a request Raku honours). Renaming it in the game doesn't change that.
+// The file goes up as it is (application/gzip, W8), then the poster (image/jpeg), then the record, written with the blob
+// references the account server gave back. Nothing is told to the tile (the game has already saved it in its own files).
+// host: where the sheet goes (a tab's pane); wide: over Raku's whole window (a tile playing in a post).
+import { WORLDS, WORLD_SCOPE, SIGNIN_PROMISE, recordLink } from './config.js';
+import { SignInNeeded } from './auth.js';
+import { h } from './cards.js';
+import { openDialog, signInForm, blockedBox } from './signin-ui.js';
+import { newTid } from './tables/daisy-shared/tid.js';
+import { LICENCES, offeredLicence, licenceName, titleFromName, cleanTitle, sizeLine, bytesLine, tooBigWords, worldRecord, createLicenceMemory, copyRule } from './worlds.js';
+
+const at = (hd) => `@${hd}`;
+
+export function createWorldSaver({ auth, host, wide = false, storage = globalThis.localStorage, tileRef = () => null, onPost = null,
+  beforeOpen = () => {}, onClosed = () => {}, newKey = () => newTid(), now = () => new Date().toISOString(), makeUrl = (b) => URL.createObjectURL(b) }) {
+  const licences = createLicenceMemory(storage);
+  // This visit's saved worlds, by the game's file name: { rkey, uri, cid, createdAt, title, license } (W5: saving the same
+  // world again updates its record).
+  const saved = new Map();
+  // The world this tab opened, if any (step 4): { uri, cid, did, rkey, name, title, license, handle, createdAt, basedOn }.
+  let origin = null;
+  let dialog = null;
+  let job = null;                       // { world, title, license, choosing, busy, posterUrl }
+
+  const actions = (...b) => h('div', { class: 'actions' }, ...b.filter(Boolean));
+  const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, label);
+  const SA = LICENCES[2].value;
+
+  // What saving this world means for this account: its own world saved again ('mine', with the record it updates), a
+  // copy of someone else's ('copy' or, when its licence doesn't allow copies, 'nocopy'), or a new world ('new').
+  function modeFor(account, name) {
+    const s = saved.get(name);
+    if (s && s.did === account.did) return { kind: 'mine', before: s };
+    if (origin && origin.did === account.did && origin.name === name) {
+      const lock = origin.basedOn && origin.license === SA ? SA : null;      // (a copy of a CC BY-SA world stays CC BY-SA)
+      return { kind: 'mine', before: { rkey: origin.rkey, uri: origin.uri, cid: origin.cid, createdAt: origin.createdAt, title: origin.title,
+        license: origin.license, did: origin.did, basedOn: origin.basedOn, lock } };
+    }
+    if (origin && origin.did !== account.did) {
+      const rule = copyRule(origin.license);
+      return rule.allowed ? { kind: 'copy', from: origin, rule } : { kind: 'nocopy', from: origin };
+    }
+    return { kind: 'new' };
+  }
+
+  function show(build) {
+    if (!dialog || dialog.closed) {
+      beforeOpen();
+      dialog = openDialog(host, { label: 'Save this world to your account', cls: wide ? 'rk-wide rk-world-dialog' : 'rk-world-dialog',
+        onClose: () => { const j = job; job = null; if (j?.posterUrl) { try { URL.revokeObjectURL(j.posterUrl); } catch { /* fine */ } } onClosed(); } });
+    }
+    dialog.body.replaceChildren(...build().filter(Boolean));
+    dialog.body.querySelector('button.primary, input:not([readonly])')?.focus();
+  }
+
+  /** A world the tile saved, as readWorldSaved() found it ({ world } or { tooBig }). */
+  function request(found) {
+    if (job && job.busy) return false;                       // saving the last one: this one waits for the game's next save
+    if (found.tooBig) { job = { tooBig: found }; tooBig(found); return true; }
+    const w = found.world;
+    const before = saved.get(w.name);
+    const title = job && job.world && job.world.name === w.name ? job.title
+      : (before ? before.title : origin && origin.name === w.name ? origin.title : titleFromName(w.name));
+    if (job?.posterUrl) { try { URL.revokeObjectURL(job.posterUrl); } catch { /* fine */ } }
+    job = { world: w, title, license: null, choosing: false, busy: false,
+      posterUrl: w.poster ? makeUrl(new Blob([w.poster.bytes], { type: 'image/jpeg' })) : null };
+    const cur = auth.current();
+    if (!cur) askSignIn(); else ask(cur);
+    return true;
+  }
+
+  function tooBig(r) {
+    show(() => [
+      h('h2', {}, 'This world is too big to save to your account'),
+      h('p', { class: 'rk-lede' }, tooBigWords(r)),
+      h('p', {}, 'It is still saved in the game for this visit. Download (on the game’s save screen) keeps a copy on your computer where the site allows it.'),
+      actions(btn('Close', () => dialog.close(), 'primary')),
+    ]);
+  }
+
+  const poster = () => (job.posterUrl ? h('img', { class: 'rk-world-poster', src: job.posterUrl, alt: 'The view in the game when it was saved',
+    width: job.world.poster.width, height: job.world.poster.height }) : null);
+  const facts = () => h('p', { class: 'rk-world-facts' }, `${sizeLine(job.world.size)} · ${bytesLine(job.world.bytes.length)}`);
+
+  function askSignIn({ reason = '', notice = '' } = {}) {
+    const form = signInForm({
+      auth, button: 'Sign in',
+      scope: () => WORLD_SCOPE,
+      onDone: () => ask(auth.current(), { notice: `Signed in as ${at(auth.current().handle)}.` }),
+      goHere: (who, scope) => auth.signInHere(who, scope, 'world-save'),
+      hereNote: 'Other tabs will reload, and this world goes with the tile: save it in the game again afterwards.',
+    });
+    show(() => [
+      h('h2', {}, 'Save this world to your account?'),
+      notice ? h('p', { class: 'rk-notice' }, notice) : null,
+      poster(), facts(),
+      h('p', { class: 'rk-lede' }, reason || 'Sign in to save it. Saving worlds also needs permission to upload the world’s file and its picture; your account server asks for both at once.'),
+      form.el,
+      actions(btn('Not now', () => dialog.close())),
+      h('div', { class: 'rk-details' }, h('p', { class: 'rk-promise' }, SIGNIN_PROMISE)),
+    ]);
+  }
+
+  // The licence: Raku's four, each with its line (W3). The first save asks; afterwards the last choice is shown, with Change.
+  function licencePart(account, refresh, mode) {
+    const lock = mode.kind === 'copy' ? mode.rule.lock : mode.kind === 'mine' ? mode.before.lock : null;
+    if (lock) {
+      job.license = lock;
+      return h('div', { class: 'rk-world-licence' }, h('p', {}, h('b', {}, 'Licence: '), licenceName(lock)),
+        h('p', { class: 'small' }, 'Copies of a CC BY-SA world stay CC BY-SA.'));
+    }
+    // (a world saved again starts from its own licence; a new one from the one this account chose last)
+    const start = mode.kind === 'mine' && offeredLicence(mode.before.license) ? mode.before.license : licences.get(account.did);
+    if (!job.license && start && !job.choosing) job.license = start;
+    if (job.license && !job.choosing) {
+      return h('div', { class: 'rk-world-licence' },
+        h('p', {}, h('b', {}, 'Licence: '), licenceName(job.license), ' ', h('button', { type: 'button', class: 'linkish', onclick: () => { job.choosing = true; refresh(); } }, 'Change')),
+        h('p', { class: 'small' }, offeredLicence(job.license)?.line || ''));
+    }
+    const name = `rk-licence-${Math.random().toString(36).slice(2, 8)}`;
+    return h('fieldset', { class: 'rk-world-licences' },
+      h('legend', {}, 'Licence: what others may do with a copy'),
+      ...LICENCES.map((l) => h('label', { class: 'rk-world-licence-row' },
+        h('input', { type: 'radio', name, value: l.value, checked: job.license === l.value,
+          onchange: () => { job.license = l.value; job.choosing = false; refresh(); } }),
+        h('span', {}, h('b', {}, l.name), h('span', { class: 'rk-world-licence-line' }, l.line)))));
+  }
+
+  function noCopy(mode) {
+    const f = mode.from;
+    const why = offeredLicence(f.license)
+      ? `“${f.title}” by @${f.handle} is ${licenceName(f.license)}: its builder asked that copies not be saved, and Raku honours that.`
+      : `“${f.title}” by @${f.handle} has no licence that allows copies (${licenceName(f.license)}), so Raku doesn’t save one.`;
+    show(() => [
+      h('h2', {}, 'Raku doesn’t save copies of this world'),
+      h('p', { class: 'rk-lede' }, why),
+      h('p', {}, 'Your changes stay in the game for this visit.'),
+      actions(btn('Close', () => dialog.close(), 'primary')),
+    ]);
+  }
+
+  function ask(account, { notice = '' } = {}) {
+    const j = job;
+    const refresh = () => { if (job === j) ask(account, { notice }); };
+    const canWrite = auth.coversWorlds(account.did) && auth.coversUploads(account.did);
+    const mode = modeFor(account, j.world.name);
+    if (mode.kind === 'nocopy') { noCopy(mode); return; }
+    const before = mode.kind === 'mine' ? mode.before : null;
+    const status = h('p', { class: 'rk-status', role: 'status', 'aria-live': 'polite' });
+    const blockedHolder = h('div', {});
+    const title = h('input', { type: 'text', class: 'rk-world-title', maxlength: '300', 'aria-label': 'The world’s title', value: j.title,
+      oninput: () => { j.title = title.value; } });
+    const others = auth.list().filter((a) => a.did !== account.did);
+    const go = (asNew) => {
+      blockedHolder.replaceChildren();
+      const t = cleanTitle(title.value);
+      if (!t) { status.textContent = 'Give the world a title.'; title.focus(); return; }
+      if (!j.license) { status.textContent = 'Choose a licence.'; return; }
+      j.title = t;
+      if (canWrite) { save(account, { asNew, status, setBusy, mode }); return; }
+      // "Sign in again to allow saving worlds" (W10): the small window opens first, from this click.
+      const popup = auth.openWindow();
+      if (!popup) {
+        blockedHolder.replaceChildren(blockedBox({
+          onRetry: () => go(asNew),
+          onHere: () => { auth.signInHere(account.handle.includes('.') ? account.handle : account.did, WORLD_SCOPE, 'world-save').catch((err) => { status.textContent = `Couldn't sign in: ${err.message}`; }); },
+          hereNote: 'Other tabs will reload, and this world goes with the tile: allow pop-ups and try again, or save it in the game again afterwards.',
+        }));
+        return;
+      }
+      const waiting = new AbortController();
+      status.replaceChildren('Approve in the small window… ', h('button', { type: 'button', class: 'linkish', onclick: () => waiting.abort() }, 'Cancel'));
+      setBusy(true);
+      auth.signIn(account.handle.includes('.') ? account.handle : account.did, WORLD_SCOPE, { signal: waiting.signal }).then((did) => {
+        if (job !== j) return;
+        setBusy(false);
+        if (did !== account.did) { ask(auth.current(), { notice: `Signed in as ${at(auth.current().handle)}.` }); return; }
+        if (!(auth.coversWorlds(did) && auth.coversUploads(did))) { status.textContent = 'Saving worlds wasn’t allowed, so Raku can’t save this world.'; return; }
+        const cur = auth.current();
+        save(cur, { asNew, status, setBusy, mode: modeFor(cur, j.world.name) });
+      }, (err) => { if (job !== j) return; setBusy(false); status.textContent = err?.message || "Couldn't sign in."; });
+    };
+    const label = !canWrite ? 'Sign in again to allow saving worlds' : before ? 'Save' : mode.kind === 'copy' ? 'Save a copy to my account' : 'Save to my account';
+    const yes = btn(label, () => go(false), 'primary');
+    const asNew = before ? btn('Save as a new world', () => go(true)) : null;
+    const no = btn('Not now', () => dialog.close());
+    const setBusy = (on) => { j.busy = on; yes.disabled = on; if (asNew) asNew.disabled = on; };
+    show(() => [
+      h('h2', {}, before ? `Save “${before.title}” again to ${at(account.handle)}?`
+        : mode.kind === 'copy' ? `Save a copy of “${mode.from.title}” to ${at(account.handle)}?` : `Save this world to ${at(account.handle)}?`),
+      notice ? h('p', { class: 'rk-notice' }, notice) : null,
+      poster(), facts(),
+      mode.kind === 'copy' ? h('p', { class: 'rk-world-based' }, `Based on “${mode.from.title}” by @${mode.from.handle} (${licenceName(mode.from.license)}). Your copy names it${mode.rule.credit ? ', crediting its builder' : ''}; the original isn’t changed.`) : null,
+      h('label', { class: 'rk-world-title-label' }, 'Title', title),
+      licencePart(account, refresh, mode),
+      h('p', { class: 'small rk-world-public' }, 'Saved worlds are public: anyone with the link can open one and look around. “All rights reserved” asks Raku not to save copies for others; it’s a request Raku honours, not a lock.'),
+      before ? h('p', { class: 'small' }, 'Save updates the world you saved earlier in this visit; Save as a new world keeps that one and adds another.') : null,
+      canWrite ? null : h('p', { class: 'rk-ask' }, 'Saving worlds needs one more permission: uploading the world’s file and its picture. Your account server asks in a small window.'),
+      blockedHolder, status,
+      actions(yes, asNew, no),
+      h('p', { class: 'rk-other' }, h('button', { type: 'button', class: 'linkish', onclick: () => choose(account) }, others.length ? 'Use another account' : 'Use another account (sign in)')),
+    ]);
+  }
+
+  function choose(account) {
+    const rows = auth.list().map((a) => h('li', {},
+      h('button', { type: 'button', class: `acct-row${a.did === account.did ? ' on' : ''}`, onclick: () => { auth.switchTo(a.did); job.license = null; job.choosing = false; ask(auth.current()); } },
+        h('span', {}, at(a.handle)), a.did === account.did ? h('span', { class: 'tick', 'aria-label': 'current' }, '✓') : null)));
+    show(() => [
+      h('h2', {}, 'Save to which account?'),
+      h('ul', { class: 'acct-list' }, ...rows),
+      actions(btn('Add another account', () => askSignIn()), btn('Back', () => ask(auth.current() || account))),
+    ]);
+  }
+
+  async function save(account, { asNew, status, setBusy, mode }) {
+    const j = job;
+    const w = j.world;
+    const mine = mode.kind === 'mine' ? mode.before : null;
+    const before = asNew ? null : mine;
+    // A copy names the world it came from (W2); a world that is itself a copy keeps naming it, saved again or as a new one.
+    const basedOn = mode.kind === 'copy' ? { uri: mode.from.uri, cid: mode.from.cid } : mine ? mine.basedOn || null : null;
+    const lock = mode.kind === 'copy' ? mode.rule.lock : mine ? mine.lock || null : null;
+    setBusy(true);
+    status.textContent = 'Uploading the world…';
+    try {
+      const world = await auth.uploadBlob(account.did, w.bytes, 'application/gzip');
+      let posterRef = null;
+      if (w.poster) { if (job === j) status.textContent = 'Uploading the picture…'; posterRef = await auth.uploadBlob(account.did, w.poster.bytes, 'image/jpeg'); }
+      if (job === j) status.textContent = 'Saving…';
+      const stamp = now();
+      const record = worldRecord({ title: j.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: j.license,
+        tile: tileRef(), basedOn, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
+      const rkey = before ? before.rkey : newKey();
+      const { uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey, record });
+      if (!lock) licences.set(account.did, j.license);
+      saved.set(w.name, { rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: j.license, did: account.did, basedOn, lock });
+      if (job !== j || !dialog || dialog.closed) return;
+      j.busy = false;
+      const link = uri ? h('a', { href: recordLink(uri), target: '_blank', rel: 'noopener noreferrer' }, 'See the record ↗') : null;
+      show(() => [h('h2', {}, before ? 'World saved again' : basedOn && mode.kind === 'copy' ? 'Copy saved' : 'World saved'),
+        h('p', { class: 'rk-saved' }, `“${record.title}” is saved to ${at(account.handle)} (${licenceName(j.license)}). `, link),
+        h('p', { class: 'small' }, 'Saving it in the game again brings this back, to update it or save another.'),
+        // "Post it" (W6): a world post in Tile posts (the post box opens over Raku's window once this closes)
+        actions(btn('Close', () => dialog.close(), 'primary'), onPost ? btn('Post it', () => { dialog.close(); onPost({ did: account.did, rkey }); }) : null)]);
+    } catch (err) {
+      if (job !== j) return;
+      setBusy(false);
+      if (err instanceof SignInNeeded) askSignIn({ reason: `${at(account.handle)}'s sign-in has run out. Sign in again to save; the world is kept until the tile closes.` });
+      else if (err?.code === 'scope' || err?.code === 'upload-scope') ask(account, { notice: err.message });
+      else { console.error('[raku] saving a world failed', err); status.textContent = `Couldn't save: ${err?.message || 'try again'}.`; }
+    }
+  }
+
+  return {
+    request,
+    /** The world this tab opened (step 4), so saving it knows whose it is and what its licence allows. */
+    opened(info) { origin = info || null; },
+    /** What this visit saved, by the game's file name (W5). */
+    savedWorld: (name) => saved.get(name) || null,
+    /** The tile went (closed, reloaded): the sheet goes too. */
+    dispose() { job = null; if (dialog && !dialog.closed) dialog.close(); },
+    get busy() { return !!job && !!job.busy; },
+    get open() { return !!dialog && !dialog.closed; },
+  };
+}

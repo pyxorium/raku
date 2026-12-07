@@ -15,7 +15,8 @@
 //   - "Always" choices per account and game, in this browser (Q37).
 // Uses @atproto/oauth-client-browser 0.5.8 (as the site and the Foundry). createAuth takes the library's
 // exports (loaded when needed), so the browser checks can hand in a stand-in (test/browser/oauth-standin.js).
-import { SIGNIN, fullScope, RAKU_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, TABLES, GAME_SAVES, ROOMS } from './config.js';
+import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, coversWorlds, TABLES, GAME_SAVES, ROOMS } from './config.js';
+import { coversUploads } from './worlds.js';
 
 export class SignInNeeded extends Error {}
 export class SignInStopped extends Error {}
@@ -23,11 +24,12 @@ export class SignInStopped extends Error {}
 export const isLocal = (loc) => ['127.0.0.1', 'localhost', '[::1]'].includes(loc.hostname);
 
 // On this computer: a loopback sign-in (no description file needed; the account server builds one from
-// this address). Raku must be opened at 127.0.0.1, not localhost (the library moves it).
+// this address). Raku must be opened at 127.0.0.1, not localhost (the library moves it). Its scope is everything Raku
+// may ask for (since worlds, W10: the "Raku" set and the two upload permissions), as client-metadata.json's.
 export function clientIdFor(loc = globalThis.location) {
   if (!isLocal(loc)) return SIGNIN.clientId;
   const port = loc.port ? `:${loc.port}` : '';
-  return `http://localhost?redirect_uri=${encodeURIComponent(`http://127.0.0.1${port}/`)}&scope=${encodeURIComponent(fullScope())}`;
+  return `http://localhost?redirect_uri=${encodeURIComponent(`http://127.0.0.1${port}/`)}&scope=${encodeURIComponent(declaredScope())}`;
 }
 
 /** Is this page load the end of a sign-in (the account server sent the browser back here)? */
@@ -123,6 +125,13 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
     if (makeCurrent) accounts.setCurrent(session.did);
     emit({ type: 'signed-in', did: session.did });
     return session.did;
+  }
+  // An account that may already upload worlds' files (W10) keeps that when it signs in again for anything else (hearts,
+  // a game, a post): asking only "Raku" would replace its sign-in with one that can't (as the Foundry's Post step keeps
+  // the importer's permission).
+  function keepUploads(input, scope) {
+    const did = accounts.list().find((a) => a.did === input || a.handle === input)?.did;
+    return did && scope === RAKU_SCOPE && coversUploads(scopes.get(did)) ? WORLD_SCOPE : scope;
   }
   function forget(did, why = 'signed-out') {
     sessions.delete(did);
@@ -223,6 +232,10 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
     coversComments(did) { return coversComments(scopes.get(did)); },
     /** Does this account's sign-in cover saving this game's records (GAME_SAVES, CJ2-10)? (Known without waiting.) */
     coversGame(did, gameId) { return coversGame(scopes.get(did), GAME_SAVES[gameId]); },
+    /** Block worlds (W8 to W10): may this account's sign-in write world records, and upload a world's file and poster?
+     *  (The upload permission is asked only when someone first saves a world: WORLD_SCOPE.) */
+    coversWorlds(did) { return coversWorlds(scopes.get(did)); },
+    coversUploads(did) { return coversUploads(scopes.get(did)); },
     /** Does this account's sign-in cover everything Raku does (the whole "Raku" set)? */
     coversAll(did) { return coversRaku(scopes.get(did)); },
 
@@ -240,7 +253,7 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
     async signIn(input, scope, { signal } = {}) {
       if (!client) throw new Error(problem ? "Signing in isn't working here right now." : 'Raku is still getting ready. Try again in a moment.');
       try {
-        const session = await client.signInPopup(input, { popupName: SIGNIN.windowName, popupFeatures: SIGNIN.windowFeatures, signal, scope });
+        const session = await client.signInPopup(input, { popupName: SIGNIN.windowName, popupFeatures: SIGNIN.windowFeatures, signal, scope: keepUploads(input, scope) });
         return await adopt(session);
       } catch (err) {
         if (signal?.aborted) throw new SignInStopped('Sign-in cancelled.');
@@ -252,8 +265,9 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
     // "Sign in in this tab instead": the account server in this tab, then back to Raku (start() picks it up).
     async signInHere(input, scope, state) {
       if (!client) throw new Error('Raku is still getting ready. Try again in a moment.');
-      if (typeof client.signInRedirect === 'function') return client.signInRedirect(input, { scope, state });
-      return client.signIn(input, { scope, state });
+      const s = keepUploads(input, scope);
+      if (typeof client.signInRedirect === 'function') return client.signInRedirect(input, { scope: s, state });
+      return client.signIn(input, { scope: s, state });
     },
 
     restore,
@@ -327,6 +341,29 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
       }
       if (!res.ok) throw new Error(body.message || body.error || `The server answered ${res.status}`);
       return { uri: body.uri, cid: body.cid };
+    },
+
+    // Uploads one file (com.atproto.repo.uploadBlob; Raku's first, for worlds: W8, W10). → the blob reference the server
+    // gives back (it carries the type the server stored after looking at the bytes: a world's .cw is application/gzip),
+    // to be written into a record as it is. type: the file's type, as the server will read it.
+    async uploadBlob(did, bytes, type) {
+      if (!sessions.has(did) && !(await restore(did))) throw new SignInNeeded('signed out');
+      let res;
+      try {
+        res = await sessions.get(did).fetchHandler('/xrpc/com.atproto.repo.uploadBlob', { method: 'POST', headers: { 'content-type': type }, body: bytes });
+      } catch (err) {
+        if (/token|session|refresh|revoked|auth/i.test(String(err && (err.name + ' ' + err.message)))) { forget(did, 'ran-out'); throw new SignInNeeded(String(err.message)); }
+        throw err;
+      }
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401) { forget(did, 'ran-out'); throw new SignInNeeded(body.message || 'unauthorized'); }
+      if (res.status === 403 || body.error === 'ScopeMissingError' || /scope/i.test(String(body.error || ''))) {
+        scopes.set(did, RAKU_SCOPE);            // the server says this sign-in can't upload: "Sign in again to allow saving worlds"
+        throw Object.assign(new Error('This sign-in no longer allows saving worlds. Sign in again to allow it.'), { code: 'upload-scope' });
+      }
+      if (!res.ok) throw new Error(body.message || body.error || `The server answered ${res.status}`);
+      if (!body.blob || typeof body.blob !== 'object') throw new Error('The server gave back no file reference.');
+      return body.blob;
     },
   };
 }

@@ -6,19 +6,22 @@
 // The box (WP9): the tile, Your words (300, counted by graphemes), More (alt text, the tile's description as the grey
 // hint; a language box), From (your signed-in accounts, starting on the tile's own, WP2), Post to Raku. After posting
 // (WP10) it becomes a note and you stay where you are; the post is added to Tile posts straight away.
-import { SIGNIN_PROMISE, RAKU_SCOPE, PERMISSION_LINE, rendererFor } from './config.js';
+import { SIGNIN_PROMISE, RAKU_SCOPE, PERMISSION_LINE, WORLDS, rendererFor } from './config.js';
 import { h, bannerCid } from './cards.js';
 import { icon } from './icons.js';
 import { openDialog, signInForm, blockedBox } from './signin-ui.js';
 import { buildPostRecord, writePost, fromChoices, canPostTile, yourTiles, graphemeCount, POST_LIMITS } from './tile-post-write.js';
 import { describeTile, blobCidOf } from './tiles.js';
-import { songOf } from './tile-posts.js';
+import { songOf, tileOf } from './tile-posts.js';
+import { readWorldRecord, sizeLine, licenceName } from './worlds.js';
 
 export const POST_HELP = 'Share it in Tile posts, where people can play it right in the post. A few words, or just the tile.';
 // A song (PB1, PB4): the post box as approved in claude/raku-song-posts-mockup.html.
 export const SONG_HELP = 'Share it in Tile posts, where people can play it right in the post, in Tracks. A few words, or just the song.';
 // A video (claude/muxl-concert-plan.md): the same post box, in its own words.
 export const VIDEO_HELP = 'Share it in Tile posts, where people can play it right in the post, in Clips. A few words, or just the video.';
+// A block world (W6, round 7 stage 3 step 5): the same post box, in its own words.
+export const WORLD_HELP = 'Share it in Tile posts, where people can play it right in the post, in Thunderbird Blocks. A few words, or just the world.';
 export const READBACK_WARNING = 'Raku couldn’t check the post afterwards. It may still have been posted; look in Tile posts before trying again.';
 
 const at = (handle) => (String(handle).startsWith('did:') ? handle : `@${handle}`);
@@ -75,7 +78,33 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
       song: { line, record: { uri, cid: rec.cid }, tile: { uri: renderer.uri, cid: renderer.cid }, renderer, video: s.video, picture: s.picture } };
   }
 
+  /** A block world ready to post (W6): its record at its current version, and the tile that plays it at the tile's
+   *  current version (W11), as a song is posted with the renderer that plays it. */
+  async function worldFrom({ did, rkey }) {
+    const rec = await resolver.record(did, WORLDS.collection, rkey);
+    const r = readWorldRecord(rec.value);
+    if (!r.world) throw new Error(r.tooBig ? 'This world is too big for Raku to open, so it can’t be posted.' : "Raku can't read this world's record.");
+    const w = r.world;
+    const tile = tileOf(w.tile || WORLDS.tile) || tileOf(WORLDS.tile);
+    const trec = await resolver.tileRecord(tile.did, tile.rkey);
+    const d = describeTile(trec);
+    if (!d.ok) throw new Error(`The tile that plays this world can't be shown: ${d.reason}`);
+    const by = await resolver.checkedHandle(did).catch(() => null);
+    const uri = `at://${did}/${WORLDS.collection}/${rkey}`;
+    return { did, uri, cid: rec.cid, name: w.title, description: `A block world: ${w.title}, ${sizeLine(w.size)}`, by: by || did,
+      song: { world: true, line: `${sizeLine(w.size)} · ${licenceName(w.license)}`, record: { uri, cid: rec.cid },
+        tile: { uri: tile.uri, cid: trec.cid }, renderer: { name: d.name }, poster: w.poster } };
+  }
+
   function tileLine(t) {
+    if (t.song && t.song.world) {
+      // a world's line: its picture, the title, "size · licence", who shares it, played in Thunderbird Blocks
+      const pic = h('div', { class: 'wp-tile-pic' });
+      if (t.song.poster) resolver.account(t.did).then((acct) => kit.picture(pic, { pds: acct.pds, did: t.did, cid: t.song.poster })).catch(() => {});
+      return h('div', { class: 'wp-tile' }, pic,
+        h('div', { class: 'wp-tile-words' }, h('span', { class: 'wp-tile-name' }, t.name),
+          h('span', { class: 'wp-tile-by' }, t.song.line, h('br'), `shared by ${at(t.by)} · played in ${t.song.renderer.name}`)));
+    }
     if (t.song && t.song.video) {
       // a video's line: its own card picture, the title, "band · date · length", who shares it, played by Videos
       const pic = h('div', { class: 'wp-tile-pic' });
@@ -109,7 +138,7 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
   // ---------- the post box (WP9) ----------
   function postForm(t, { back = null, words = {} } = {}) {
     const accounts = auth.list();
-    const what = t.song ? (t.song.video ? 'video' : 'song') : 'tile';
+    const what = t.song ? (t.song.world ? 'world' : t.song.video ? 'video' : 'song') : 'tile';
     const heading = `Post this ${what}`;
     if (!canPostTile(t.did, accounts)) {
       show(heading, [h('h2', {}, heading), h('p', {}, `Only ${what}s from your accounts signed in on this browser can be posted from Raku.`), actions(btn('Close', () => dialog.close(), 'primary'))]);
@@ -192,7 +221,7 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
     show(heading, [
       back ? h('button', { type: 'button', class: 'wp-back', onclick: () => back(kept()) }, icon('back', 16), 'Your tiles') : null,
       h('h2', {}, heading),
-      h('p', { class: 'wp-help' }, t.song ? (t.song.video ? VIDEO_HELP : SONG_HELP) : POST_HELP),
+      h('p', { class: 'wp-help' }, t.song ? (t.song.world ? WORLD_HELP : t.song.video ? VIDEO_HELP : SONG_HELP) : POST_HELP),
       tileLine(t),
       h('label', { class: 'wp-label', for: 'wp-words' }, h('span', {}, 'Your words'), count),
       text, more,
@@ -276,6 +305,10 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
     /** From a song's tab (PB1). song: { did, collection, rkey } (read again, so the version is the current one). */
     async openForSong({ did, collection, rkey }) {
       try { postForm(await songFrom({ did, collection, rkey })); } catch (err) { say(`Couldn't open the post box: ${err.message || err}`); }
+    },
+    /** A block world (W6): from My worlds' Post, or "Post it" after saving one. world: { did, rkey } (read again). */
+    async openForWorld({ did, rkey }) {
+      try { postForm(await worldFrom({ did, rkey })); } catch (err) { say(`Couldn't open the post box: ${err.message || err}`); }
     },
     /** From Tile posts (WP8 C). */
     openWrite() { if (auth.list().length) pick(); else signInFirst(); },

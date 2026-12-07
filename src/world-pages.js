@@ -1,0 +1,191 @@
+// An account's block worlds (claude/classicube-round7-notes.md, W5; round 7, stage 3, step 4): raku:worlds/<actor>, a page
+// inside a tab like an account's tiles. "My worlds" when it's the current account's (from the account menu, and the
+// Worlds link on your tiles page): each world's picture, title, size, licence and date, newest first, 50 at a time;
+// Open (Thunderbird Blocks with that world, in this tab; Back returns), Copy link, and for your own: Post (W6), Rename, Change licence
+// (locked for a copy of a CC BY-SA world), Delete (asked once more). Someone else's worlds: Open and Copy link only (W2:
+// opening is a visit; saving it makes your copy, if its licence allows). Saved worlds never appear in Discover (W6).
+import { WORLDS, LIMITS, TAKEDOWNS_PAGE } from './config.js';
+import { worldsPageUri, shareLink } from './address.js';
+import { NetError, fetchJson, fetchLimited } from './net.js';
+import { rawCid } from './tables/pinned.js';
+import { h } from './cards.js';
+import { LICENCES, offeredLicence, licenceName, readWorldRecord, sizeLine, dateLine, cleanTitle, copyRule } from './worlds.js';
+
+const worldUri = (did, rkey) => `at://${did}/${WORLDS.collection}/${rkey}`;
+
+/** One page of an account's world records, newest first. → { records: [{ uri, cid, value }], cursor } */
+export async function listWorlds({ pds, did, cursor = null, limit = WORLDS.pageSize, fetchImpl = globalThis.fetch }) {
+  const q = new URLSearchParams({ repo: did, collection: WORLDS.collection, limit: String(limit) });
+  if (cursor) q.set('cursor', cursor);
+  const r = await fetchJson(`${pds}/xrpc/com.atproto.repo.listRecords?${q}`, { timeoutMs: LIMITS.lookupMs, maxBytes: LIMITS.recordBytes, fetchImpl });
+  if (!r.ok || !r.json || !Array.isArray(r.json.records)) throw new NetError('upstream', "The account's server didn't answer properly.");
+  return { records: r.json.records.filter((x) => x && typeof x.uri === 'string' && x.value), cursor: typeof r.json.cursor === 'string' ? r.json.cursor : null };
+}
+
+/** A world's picture, checked against its record (as a sprite sheet is), as a blob: URL; null when there's none. */
+export async function posterUrl({ pds, did, cid, fetchImpl = globalThis.fetch }) {
+  if (!cid) return null;
+  const got = await fetchLimited(`${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(cid)}`,
+    { timeoutMs: LIMITS.lookupMs, maxBytes: WORLDS.posterMaxBytes, fetchImpl });
+  if (!got.ok || (await rawCid(got.bytes)) !== cid) return null;
+  return URL.createObjectURL(new Blob([got.bytes], { type: 'image/jpeg' }));
+}
+
+export async function drawWorlds(ctx, actor) {
+  const { p, tabs, tab, resolver, moderation, status, alive, drawChrome, auth, say } = ctx;
+  p.title = 'Worlds';
+  p.shownAddress = worldsPageUri(actor);
+  p.keep = null;
+  p.state = 'finding';
+  drawChrome();
+  status('loading', 'Finding these worlds…');
+  let did, pds;
+  try {
+    did = await resolver.didFor(actor);
+    if (!alive()) return;
+    if (await moderation.isAccountHidden(did)) {
+      if (!alive()) return;
+      p.state = 'hidden'; p.title = 'Not shown'; drawChrome();
+      status('hidden', "These worlds aren't shown in Raku.", h('a', { href: TAKEDOWNS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Reporting and takedowns ↗'));
+      return;
+    }
+    ({ pds } = await resolver.account(did));
+  } catch (err) {
+    if (!alive()) return;
+    p.state = 'error';
+    status('error', err instanceof NetError ? err.message : "Couldn't find this account.");
+    return;
+  }
+  const handle = await resolver.checkedHandle(did);
+  if (!alive()) return;
+  const who = handle ? `@${handle}` : did;
+  const mineNow = () => auth.current()?.did === did;
+  p.title = mineNow() ? 'My worlds' : `${who}'s worlds`;
+  p.shownAddress = worldsPageUri(handle || did);
+  p.state = 'ready';
+  drawChrome();
+  ctx.hideStatus();
+
+  const urls = [];
+  p.dispose = () => urls.forEach((u) => URL.revokeObjectURL(u));
+  const list = h('ul', { class: 'world-list' });
+  const more = h('button', { type: 'button', class: 'more', hidden: true }, 'More');
+  const empty = h('p', { class: 'empty', hidden: true }, mineNow() ? 'No worlds yet. Save one in Thunderbird Blocks (the game’s pause menu, Save level) and Raku offers to keep it here.' : 'No worlds yet.');
+  const note = h('p', { class: 'small world-note' }, mineNow()
+    ? 'Your saved worlds are public: anyone with a link can open one. Worlds show in Discover only when you post them.'
+    : 'Opening a world is a visit: build as you like; saving makes your own copy, if its licence allows.');
+  p.el.append(h('div', { class: 'shelf-page world-page' },
+    h('div', { class: 'account-head' }, h('div', {}, h('h1', {}, mineNow() ? 'My worlds' : `${who}'s worlds`), h('p', { class: 'sub' }, mineNow() ? who : ''))),
+    note, list, empty, more));
+
+  const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, label);
+  function row(rec) {
+    const rkey = rec.uri.split('/').pop();
+    const uri = worldUri(did, rkey);
+    let value = rec.value;
+    const read = () => readWorldRecord(value);
+    const pic = h('div', { class: 'world-pic' });
+    const words = h('div', { class: 'world-words' });
+    const tools = h('div', { class: 'world-tools' });
+    const extra = h('div', { class: 'world-extra' });
+    const li = h('li', { class: 'world-row', 'data-rkey': rkey }, pic, h('div', { class: 'world-main' }, words, tools, extra));
+    const r0 = read();
+    if (r0.world && r0.world.poster) posterUrl({ pds, did, cid: r0.world.poster }).then((u) => {
+      if (!u) return;
+      if (!alive()) { URL.revokeObjectURL(u); return; }
+      urls.push(u); pic.replaceChildren(h('img', { src: u, alt: '' }));
+    }).catch(() => {});
+    const write = async (next, done) => {
+      const cur = auth.current();
+      try {
+        await auth.putRecord(cur.did, { collection: WORLDS.collection, rkey, record: next });
+        value = next; draw(); say(done);
+      } catch (err) { say(err?.code === 'scope' ? 'Approve “Raku” again (the account menu: sign in again) to change your worlds.' : `Couldn't save the change: ${err?.message || 'try again'}.`); }
+    };
+    function draw() {
+      const r = read();
+      extra.replaceChildren();
+      if (!r.world) {
+        words.replaceChildren(h('b', {}, cleanTitle(value && value.title) || 'A world'),
+          h('span', { class: 'world-facts' }, r.tooBig ? 'Too big for Raku to open.' : 'Raku can’t open this record.'));
+        tools.replaceChildren(...(mineNow() ? [btn('Delete', () => askDelete())] : []));
+        return;
+      }
+      const w = r.world;
+      words.replaceChildren(...[h('b', { class: 'world-title' }, w.title),
+        h('span', { class: 'world-facts' }, [sizeLine(w.size), licenceName(w.license), dateLine(w.updatedAt || w.createdAt)].filter(Boolean).join(' · ')),
+        w.basedOn ? h('span', { class: 'world-facts' }, 'A copy of another world') : null].filter(Boolean));
+      const open = btn('Open', () => tabs.go(tab.id, uri), 'primary');
+      const copy = btn('Copy link', async () => { try { await navigator.clipboard.writeText(shareLink(uri)); say('Link copied.'); } catch { say(`The world's address: ${uri}`); } });
+      // Post (W6): a world post in Tile posts, through Raku's post box (your own worlds only).
+      const post = ctx.postBox ? btn('Post', () => ctx.postBox.openForWorld({ did, rkey })) : null;
+      tools.replaceChildren(...[open, copy, ...(mineNow() ? [post, btn('Rename', () => askRename()), btn('Change licence', () => askLicence()), btn('Delete', () => askDelete())] : [])].filter(Boolean));
+    }
+    function askRename() {
+      const w = read().world;
+      const input = h('input', { type: 'text', class: 'rk-world-title', 'aria-label': 'New title', maxlength: '300', value: w.title });
+      extra.replaceChildren(h('div', { class: 'world-edit' }, input, btn('Save', () => {
+        const t = cleanTitle(input.value);
+        if (!t) { input.focus(); return; }
+        write({ ...value, title: t, updatedAt: new Date().toISOString() }, `Renamed “${t}”.`);
+      }, 'primary'), btn('Cancel', () => draw())));
+      input.focus(); input.select();
+    }
+    async function askLicence() {
+      const w = read().world;
+      // A copy of a CC BY-SA world stays CC BY-SA (W2): the world it came from decides.
+      if (w.basedOn) {
+        extra.replaceChildren(h('p', { class: 'small' }, 'Checking the world it came from…'));
+        let locked = false;
+        try {
+          const m = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(w.basedOn.uri);
+          const src = m ? await resolver.record(m[1], m[2], m[3]) : null;
+          locked = !!(src && copyRule(src.value?.contentRights?.license).lock);
+        } catch { locked = w.license === LICENCES[2].value; }
+        if (locked) { extra.replaceChildren(h('p', { class: 'small' }, 'This is a copy of a CC BY-SA world, so it stays CC BY-SA.'), btn('OK', () => draw())); return; }
+      }
+      const name = `rk-wl-${rkey}`;
+      const rows = LICENCES.map((l) => h('label', { class: 'rk-world-licence-row' },
+        h('input', { type: 'radio', name, value: l.value, checked: w.license === l.value }),
+        h('span', {}, h('b', {}, l.name), h('span', { class: 'rk-world-licence-line' }, l.line))));
+      extra.replaceChildren(h('fieldset', { class: 'rk-world-licences' }, h('legend', {}, 'Licence: what others may do with a copy'), ...rows),
+        h('div', { class: 'world-edit' }, btn('Save', () => {
+          const v = extra.querySelector(`input[name="${name}"]:checked`)?.value;
+          if (!offeredLicence(v)) return;
+          write({ ...value, contentRights: { ...(value.contentRights || {}), license: v }, updatedAt: new Date().toISOString() }, `Now ${licenceName(v)}.`);
+        }, 'primary'), btn('Cancel', () => draw())));
+    }
+    function askDelete() {
+      const t = read().world?.title || cleanTitle(value && value.title) || 'this world';
+      extra.replaceChildren(h('p', {}, `Delete “${t}” from your account? This can’t be undone; copies others saved stay theirs.`),
+        h('div', { class: 'world-edit' }, btn('Delete', async () => {
+          const cur = auth.current();
+          try {
+            await auth.call(cur.did, 'com.atproto.repo.deleteRecord', { body: { repo: cur.did, collection: WORLDS.collection, rkey } });
+            li.remove(); say(`Deleted “${t}”.`);
+            if (!list.children.length) empty.hidden = false;
+          } catch (err) { say(`Couldn't delete it: ${err?.message || 'try again'}.`); }
+        }, 'danger'), btn('Cancel', () => draw())));
+    }
+    draw();
+    return li;
+  }
+
+  let cursor = null;
+  async function page() {
+    more.disabled = true;
+    try {
+      const got = await listWorlds({ pds, did, cursor });
+      if (!alive()) return;
+      got.records.forEach((rec) => list.append(row(rec)));
+      cursor = got.cursor;
+      more.hidden = !cursor || got.records.length < WORLDS.pageSize;
+      empty.hidden = list.children.length > 0;
+    } catch (err) {
+      if (!alive()) return;
+      status('error', err instanceof NetError ? err.message : "Couldn't read these worlds.");
+    } finally { more.disabled = false; }
+  }
+  more.addEventListener('click', page);
+  await page();
+}

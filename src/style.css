@@ -1796,3 +1796,43 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
   .file-hint { font-size: 12.5px; }
   .file-hint-name { display: none; }
 }
+
+/* Saving a block world (claude/classicube-round7-notes.md, stage 3, W3 and W5): the poster small enough that the heading and
+   the licence stay in view; the title box as the sign-in box; the licences one to a row, each with its line. */
+.rk-world-poster { display: block; width: 100%; height: auto; max-height: 140px; object-fit: cover; border-radius: 8px; margin: 0 0 6px; background: var(--pic); }
+.rk-world-facts { color: var(--muted); font-size: 13px; }
+.rk-world-title-label { display: flex; flex-direction: column; gap: 5px; margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.rk-world-title { height: 38px; padding: 0 12px; border-radius: 8px; background: var(--well); color: var(--text); border: 1px solid var(--line); font: inherit; font-size: 15px; }
+.rk-world-title:focus { outline: none; border-color: var(--glaze); box-shadow: 0 0 0 2px rgba(var(--glaze-rgb),.25); }
+.rk-world-licences { border: 0; padding: 0; margin: 0 0 10px; min-width: 0; }
+.rk-world-licences legend { padding: 0; margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.rk-world-licence-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+.rk-world-licence-row input { flex: none; margin: 3px 0 0; accent-color: var(--glaze); }
+.rk-world-licence-row > span { display: flex; flex-direction: column; gap: 1px; }
+.rk-world-licence-line { color: var(--muted); font-size: 13px; }
+.rk-world-licence p { margin: 0 0 4px; }
+.rk-world-licence .small { margin-bottom: 10px; }
+.rk-world-public { margin-top: 4px; }
+/* "My worlds" (W5): in the account menu, and a page of an account's worlds, one row each. */
+.acct-worlds { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 8px 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.acct-worlds:hover { text-decoration: underline; }
+.account-worlds { margin-top: 4px; }
+.world-page .world-note { margin: 0 0 14px; }
+.world-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.world-row { display: flex; gap: 14px; padding: 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--edge); }
+.world-pic { flex: none; width: 160px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--pic); }
+.world-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.world-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
+.world-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.world-title { overflow-wrap: anywhere; }
+.world-facts { color: var(--muted); font-size: 13px; }
+.world-tools, .world-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.world-tools button, .world-edit button { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
+.world-tools button.primary, .world-edit button.primary { background: var(--glaze-btn); border-color: var(--glaze-btn); color: var(--glaze-ink); font-weight: 600; }
+.world-tools button.danger, .world-edit button.danger { border-color: var(--warn); color: var(--warn); }
+.world-edit .rk-world-title { flex: 1; min-width: 160px; }
+.rk-world-based { color: var(--text); font-size: 13.5px; }
+@media (max-width: 640px) {
+  .world-row { flex-direction: column; }
+  .world-pic { width: 100%; }
+}

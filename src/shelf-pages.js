@@ -8,7 +8,7 @@
 // An account's tiles are read live from the account's own server, newest first, 100 at a time.
 
 import { TAKEDOWNS_PAGE, tableForTile, isRoomHouse } from './config.js';
-import { atUri, accountPageUri, SHELF_URI, ROOM_URI, tableUri, searchUri } from './address.js';
+import { atUri, accountPageUri, SHELF_URI, ROOM_URI, tableUri, searchUri, worldsPageUri } from './address.js';
 import { describeTile } from './tiles.js';
 import { NetError } from './net.js';
 import { h, bannerCid } from './cards.js';
@@ -199,7 +199,9 @@ export async function drawAccountTiles(ctx, actor) {
   const sub = h('p', { class: 'sub' }, prof.displayName || '');
   const head = h('div', { class: 'account-head' },
     prof.avatar ? h('img', { class: 'account-av', src: prof.avatar, alt: '', referrerpolicy: 'no-referrer' }) : h('span', { class: 'account-av' }),
-    h('div', {}, h('h1', {}, `${who}'s tiles`), sub));
+    h('div', {}, h('h1', {}, `${who}'s tiles`), sub,
+      // Their block worlds (W5): a page of its own.
+      h('button', { type: 'button', class: 'linkish account-worlds', onclick: () => tabs.go(tab.id, worldsPageUri(handle || did)) }, 'Worlds')));
   const empty = h('p', { class: 'empty', hidden: true }, 'No tiles yet.');
   p.el.append(h('div', { class: 'shelf-page' }, head, grid, empty, more));
 

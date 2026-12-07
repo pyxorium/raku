@@ -31,7 +31,7 @@ import { Tile } from '@dasl/tile-loader';
 import { SITE, LIMITS, TIMES, PICKS, TAKEDOWNS_PAGE, TILE_POPUPS, TABLES, ROOMS, tableForTile, isRoomHouse, appmosphereCopy,
   rendererFor, pinnedRenderers, RENDER, HOST_NAME, LAB_PIECES, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE } from './config.js';
 import { bakedPick, bakedPictureUrl } from './picks.js';
-import { parseAddress, parseTarget, atUri, SHELF_URI, ABOUT_URI, ROOM_URI, roomInHash, tableUri, DISCOVER_URI, discoverUri, wayUri, WAY_PREFIX, FILE_PREFIX, fileUri } from './address.js';
+import { parseAddress, parseTarget, atUri, SHELF_URI, ABOUT_URI, ROOM_URI, roomInHash, tableUri, DISCOVER_URI, discoverUri, wayUri, WAY_PREFIX, FILE_PREFIX, fileUri, worldsPageUri } from './address.js';
 import { createTabs, current, stateAt } from './tabs.js';
 import { WAY_UP, readWays, entranceFor, readWayMessage, statusMessage, arriveMessage, testSignposts, createWayReader, chosenDoor, keepDoor,
   signpostGoTo, parseAtUri } from './ways.js';
@@ -71,8 +71,11 @@ import { createPrefetcher } from './prefetch.js';
 import { readSaveMessage, gamesForTile, runningTile, runningSource, canSaveMessage, statusMessage as saveStatusMessage, resultMessage, decideWrite, decideOpen, createSaveBudget, savedBefore } from './game-saves.js';
 import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
-import { GAME_SAVE_LIMITS, SPRITE_GAMES } from './config.js';
-import { readBlocksMessage, answerBlocks } from './blocks.js';
+import { createWorldSaver } from './world-save-ui.js';
+import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
+import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS } from './config.js';
+import { readBlocksMessage, answerBlocks, welcomeMessage } from './blocks.js';
+import { drawWorlds } from './world-pages.js';
 import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterChoice, createCharacterNotes, peekPet, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
 import { petPicture } from './pet-sheet.js';
 import { recognizePlayer, createPlayerCheck, playedBy, badgeWords } from './known-players.js';
@@ -212,7 +215,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       () => characterNotes.set(did, choice, { kind: 'error' }));
   };
   const menu = createAccountMenu({ auth, moderation, keepForReturn: keep, say: (t) => say(t), onAbout: () => goAbout(), install, autoplay, look,
-    character, characterNotes, noteFor });
+    character, characterNotes, noteFor, onWorlds: (a) => goWorlds(a) });
   let pendingReturn = returned && returned.pending ? returned.pending : null;
   const stage = h('main', { class: 'stage' });
   const sheetList = h('ul', { class: 'sheet-list' });
@@ -350,6 +353,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (r.kind === 'post') { tabAddress(); linkMessage.show({ post: { actor: r.actor, rkey: r.rkey }, from: 'A post address you typed. Raku shows tiles, so posts open in their app.' }); return; }
     // A record whose kind has a renderer (renderer tiles, RT2, RT8): in this tab, shown by the renderer.
     if (r.kind === 'record' && rendererFor(r.collection)) { tabs.go(tabs.active.id, r.uri); return; }
+    // A block world (W5): Thunderbird Blocks with that world, in this tab.
+    if (r.kind === 'record' && r.collection === WORLDS.collection) { tabs.go(tabs.active.id, r.uri); return; }
     // A record or collection that isn't tiles (open links, OL1/OL5): the link message with the explorers' menu.
     if (r.kind === 'record' || r.kind === 'collection') { tabAddress(); showRecord(r); return; }
     // An invite link (rooms step 1): the room's join screen, the code kept out of the address (RR2); one room at a
@@ -376,6 +381,15 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // shows a first screen or one of Raku's pages; else a new tab (a running tile stays open).
   // The About page (Q134): an open About tab comes forward; else this tab if it shows one of Raku's own pages (so a
   // running tile stays open), else a new tab.
+  // "My worlds" (W5) from the account menu: the current account's worlds page, in this tab when it shows one of Raku's
+  // own pages, else in a new one (as About).
+  function goWorlds(account) {
+    const uri = worldsPageUri(account.handle && account.handle.includes('.') ? account.handle : account.did);
+    const open = tabs.list.find((t) => current(t) === uri);
+    if (open) { tabs.activate(open.id); return; }
+    if (ownPage(current(tabs.active))) tabs.go(tabs.active.id, uri);
+    else openNew(uri);
+  }
   function goAbout() {
     const open = tabs.list.find((t) => current(t) === ABOUT_URI);
     if (open) { tabs.activate(open.id); return; }
@@ -453,6 +467,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.ways = null;
     p.spriteGame = null;
     if (p.gameSave) { p.gameSave.saver.dispose(); p.gameSave = null; }
+    if (p.worldSave) { p.worldSave.saver.dispose(); p.worldSave = null; }
+    p.worldOpen = null;
     p.onlyReady = null;
     p.saveSource = null;
     if (p.screen?.url) URL.revokeObjectURL(p.screen.url);
@@ -474,6 +490,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (target.ok && target.kind === 'about') { drawAbout(pageContext(p, tab)); return; }
     if (target.ok && target.kind === 'room') { rooms.draw(p, tab); drawChrome(); return; }
     if (target.ok && target.kind === 'account') { drawAccountTiles(pageContext(p, tab), target.actor); return; }
+    if (target.ok && target.kind === 'worlds') { drawWorlds(pageContext(p, tab), target.actor); return; }
+    if (target.ok && target.kind === 'record' && target.collection === WORLDS.collection) { openWorld(p, tab, target); return; }
     if (target.ok && target.kind === 'table') { openTable(p, tab, target.id, target.sub); return; }
     if (target.ok && target.kind === 'discover') { drawDiscover(pageContext(p, tab), { source: target.source }); return; }
     if (target.ok && target.kind === 'search') { drawDiscover(pageContext(p, tab), { source: 'search', query: target.query }); return; }
@@ -562,7 +580,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const way = opts.way || null;
     p.arrival = way ? { entrance: way.entrance } : opts.arrival || null;
     p.state = 'finding';
-    if (!way) {
+    // (a world opened in its tile, step 4: the tab keeps the world's title and address)
+    const world = opts.world || null;
+    if (world) p.worldOpen = world;
+    if (!way && !world) {
       p.title = parsed.ok ? parsed.rkey : 'Tile';
       p.shownAddress = uri;
     }
@@ -615,6 +636,11 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       if (p.screen) screenPicture(p, did, account.pds, d.manifest);
       resolver.checkedHandle(did).then((handle) => { if (handle) keep.by = handle; });
       drawChrome();
+    } else if (world) {
+      p.title = world.title;
+      p.shownAddress = world.uri;
+      resolver.checkedHandle(did).then((handle) => { if (handle) keep.by = handle; });
+      drawChrome();
     } else {
       p.title = d.name;
       p.shownAddress = atUri(did, parsed.rkey);
@@ -647,11 +673,12 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // check (PT1, PT5): { did, rkey, cid } when the tile started from a kept copy of its record: read again once its page
   // is in, and a note if it has changed or been deleted since.
   function startTile(p, tab, uri, did, pds, d, check = null) {
-    const keep = p.keep, screen = p.screen, arrival = p.arrival;
+    const keep = p.keep, screen = p.screen, arrival = p.arrival, worldOpen = p.worldOpen;
     p.screen = null;                                   // (kept: clearPane would let go of its picture)
     clearPane(p);
     p.keep = keep;
     p.arrival = arrival;
+    p.worldOpen = worldOpen;                           // (a world the tab opened, handed to the tile in its welcome)
     if (screen) { p.screen = screen; p.el.append(screen.el); }
     // What "Save this tile as a file" saves (part 2a): this tile, at the version read (an ordinary tile only: tables,
     // renderer tiles and the rooms house open elsewhere and never reach here).
@@ -997,10 +1024,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // expand(): the slot expanded to Raku's window (a promise, once it has grown); expanded(): whether it is.
   // quiet (Autoplay, AU3): started by itself, so it takes no keys until it is clicked or tapped (or expanded).
   // Games in tile posts (claude/raku-play-here-games-plan.md, PG1 to PG4): spriteGame and gameSave as a tab's, per frame.
-  function playInPost({ slot, uri, did, pds, d, onState, expand = null, expanded = () => false, quiet = false }) {
+  function playInPost({ slot, uri, did, pds, d, onState, expand = null, expanded = () => false, quiet = false, world = null }) {
     const pane = { post: true, el: slot, slot, frame: null, ways: null, attempt: 0, arrival: null, timers: [], observer: null, state: 'loading', failed: null,
       onState, expand, expanded, quiet, inView: true, big: false, screen: null, tripStarted: null, trip: 0, spriteGame: null, gameSave: null,
-      trail: createTrail({ uri, did, pds, d, name: d.name, by: null }) };
+      worldOpen: world, trail: createTrail({ uri, did, pds, d, name: d.name, by: null }) };
     postSlots.start(slot, () => endPost(pane));
     playing = pane;
     onState('starting');
@@ -1013,6 +1040,24 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       pane.observer.observe(slot);
     }
   }
+  // A world post's Play here (W6): the world fetched and checked first (loadWorld; the tile waits only 0.6 s for its
+  // welcome), then its tile in the slot as any tile post's, the world handed over in the welcome (fromBlocks). The tile is
+  // the one the card worked out (W11: the current version of the tile the world names).
+  function playWorldInPost({ slot, world, tile, onState, expand = null, expanded = () => false, quiet = false }) {
+    onState('starting');
+    const mark = Symbol('world');
+    playWorldLoads.set(slot, mark);
+    loadWorld(world.did, world.rkey).then((loaded) => {
+      if (playWorldLoads.get(slot) !== mark) return;
+      playWorldLoads.delete(slot);
+      playInPost({ slot, uri: tile.uri, did: tile.did, pds: tile.pds, d: tile.d, onState, expand, expanded, quiet, world: loaded.info });
+    }, (err) => {
+      if (playWorldLoads.get(slot) !== mark) return;
+      playWorldLoads.delete(slot);
+      onState('error', err instanceof NetError ? err.message : "Couldn't open this world.");
+    });
+  }
+  const playWorldLoads = new Map();
   // A song post's Play here (PB1, PB5): the pinned renderer for the record's kind (Tracks) in the slot, handed that record
   // over the data protocol as in a tab (fromRenderer answers its ready, its audio and picture requests, its opens). The
   // song record is the one the card read (rec), by its address with the DID. Expand, Stop and one-at-a-time as for tiles.
@@ -1304,6 +1349,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     allow: (key) => { playOk.add(key); largeOk.add(key); },
     play: playInPost,
     playRecord: playRecordInPost,
+    playWorld: playWorldInPost,
     stop: (slot) => (slot ? postSlots.stop(slot) : postSlots.stop()),
     get current() { return postSlots.current; },
     // round C
@@ -1850,6 +1896,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   function endGame(pane) {
     pane.spriteGame = null;
     if (pane.gameSave) { const g = pane.gameSave; pane.gameSave = null; g.saver.dispose(); }
+    if (pane.worldSave) { const w = pane.worldSave; pane.worldSave = null; w.saver.dispose(); }
   }
   auth.onChange(feedAllGames);
   character.onChange(feedAllGames);
@@ -1946,6 +1993,99 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     });
   }
 
+  // ---------- block worlds (claude/classicube-round7-notes.md, stage 3: W1 to W10) ----------
+  // A block-building tile's messages (R1, R2): the hello answered (since worlds: worlds: true, so the tile hands over each
+  // world the player saves in the game); a saved world checked (worlds.js: a gzip .cw, its size, W4's limits) and offered
+  // to save to the player's account on Raku's own sheet (world-save-ui.js), over the tile, or over Raku's window for a
+  // tile playing in a post. Any tile speaking the blocks messages may hand worlds over (the shared layer, CC6); the record
+  // names the tile that saved it. A tile can't pop the sheet up over and over (WORLDS.openGapMs); while the sheet is open,
+  // a newer save of the world takes the older one's place. Nothing logged.
+  function worldSaverFor(pane) {
+    if (!pane.worldSave || pane.worldSave.attempt !== pane.attempt) {
+      if (pane.worldSave) pane.worldSave.saver.dispose();
+      const tileRef = () => { const t = runningTile(pane); return t ? { uri: `at://${t.did}/ing.dasl.masl/${t.rkey}`, cid: t.cid } : null; };
+      pane.worldSave = { attempt: pane.attempt, gate: createOpenGate({ gapMs: WORLDS.openGapMs }),
+        saver: pane.post
+          ? createWorldSaver({ auth, host: stage, wide: true, tileRef, onPost: (w) => postBox.openForWorld(w), beforeOpen: () => { leaveFullscreen(); }, onClosed: () => { if (playing === pane) focusPost(pane); } })
+          : createWorldSaver({ auth, host: pane.el, tileRef, onPost: (w) => postBox.openForWorld(w) }) };
+    }
+    return pane.worldSave;
+  }
+  function fromBlocks(pane, msg) {
+    if (msg.kind === 'world-saved') {
+      const found = readWorldSaved(msg);
+      if (found.error) { console.warn(`[raku] a saved world was let go (${found.error})`); return; }
+      const w = worldSaverFor(pane);
+      if (!w.saver.open && !w.gate.take()) return;
+      w.saver.request(found);
+      return;
+    }
+    if (msg.kind === 'hello') {
+      // A world the tab opened (step 4): handed over in the welcome, and the sheet told whose it is (saving it again,
+      // or a copy, W2).
+      const w = pane.worldOpen || null;
+      sendGame(pane, welcomeMessage({ world: w ? { name: w.name, bytes: w.bytes } : null }));
+      if (w) worldSaverFor(pane).saver.opened(w);
+      return;
+    }
+    const reply = answerBlocks(msg);
+    if (reply) sendGame(pane, reply);
+  }
+
+  // Opening a world (W5, step 4): its record read and checked (W4: the size and the file's size from the record, before
+  // anything is fetched), its file fetched and checked against its address (the CID), then the tile the record names
+  // started at its current version (owner, Dec 7: option A; Thunderbird Blocks when it names none), the tab keeping the
+  // world's title and address. The tile gets the world in its welcome (it waits only 0.6 s, so the file comes first).
+  // A world's record and file, checked (W4 from the record's own numbers first; the file against its CID), ready to hand
+  // a tile: → { info: { uri, cid, did, rkey, name, title, license, handle, createdAt, basedOn, bytes }, tileUri, title }.
+  // NetError otherwise ('too-big' and 'unreadable' are not worth trying again).
+  async function loadWorld(did, rkey, { onTitle = () => {} } = {}) {
+    const [rec, { pds }] = await Promise.all([resolver.record(did, WORLDS.collection, rkey), resolver.account(did)]);
+    const r = readWorldRecord(rec.value);
+    if (r.tooBig) throw new NetError('too-big', `This world is too big to open here. ${tooBigWords(r)}`);
+    if (!r.world) throw new NetError('unreadable', "Raku can't open this world: its record isn't one it can read.");
+    onTitle(r.world.title);
+    const got = await fetchLimited(`${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(r.world.file.cid)}`,
+      { timeoutMs: WORLDS.fetchMs, maxBytes: WORLDS.maxBytes, fetchImpl: globalThis.fetch });
+    if (!got.ok) throw new NetError('upstream', "The world's file couldn't be downloaded.");
+    if ((await rawCid(got.bytes)) !== r.world.file.cid) throw new NetError('changed', "The world's file didn't match its record.");
+    if (got.bytes[0] !== 0x1f || got.bytes[1] !== 0x8b) throw new NetError('changed', "The world's file isn't one the game can open.");
+    const handle = await resolver.checkedHandle(did).catch(() => null);
+    const w = r.world;
+    return { title: w.title, tileUri: w.tile || WORLDS.tile,
+      info: { uri: `at://${did}/${WORLDS.collection}/${rkey}`, cid: rec.cid, did, rkey, name: worldFileName(w.title), title: w.title, license: w.license,
+        handle: handle || did, createdAt: w.createdAt, basedOn: w.basedOn, bytes: got.bytes.slice().buffer } };
+  }
+  async function openWorld(p, tab, target) {
+    const mine = p.attempt;
+    const alive = () => mine === p.attempt;
+    p.title = 'World';
+    p.shownAddress = target.uri;
+    p.state = 'finding';
+    drawChrome();
+    status(p, 'loading', 'Finding this world…');
+    try {
+      const did = await resolver.didFor(target.actor);
+      if (!alive()) return;
+      if (await moderation.isAccountHidden(did)) {
+        if (!alive()) return;
+        p.state = 'hidden'; p.title = 'Not shown'; drawChrome();
+        status(p, 'hidden', "This world isn't shown in Raku.", h('a', { href: TAKEDOWNS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Reporting and takedowns ↗'));
+        return;
+      }
+      const loaded = await loadWorld(did, target.rkey, { onTitle: (t) => { if (alive()) { p.title = t; drawChrome(); status(p, 'loading', `Opening “${t}”…`); } } });
+      if (!alive()) return;
+      openTile(p, tab, loaded.tileUri, { world: loaded.info });
+    } catch (err) {
+      if (!alive()) return;
+      p.state = 'error';
+      if (err instanceof NetError && err.code === 'too-big') { status(p, 'refused', err.message); return; }
+      const retry = !(err instanceof NetError) || ['network', 'timeout', 'upstream'].includes(err.code);
+      status(p, 'error', err instanceof NetError ? err.message : "Couldn't open this world.", retry ? button('Try again', () => reload(tab.id)) : null);
+    }
+  }
+
+
   // Messages from ordinary tiles (tiles-protocol-up-…): logged on their tab's panel. Raku doesn't answer
   // other protocols yet; the panel just shows what was asked. (A renderer's are answered: fromRenderer; a tile with
   // ways has its way messages answered: fromWayTile; a block-building tile's: blocks.js.)
@@ -1961,7 +2101,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // A block-building tile (Thunderbird Blocks, R1 and R2): its hello answered with who Raku is; none of its
       // messages logged.
       const blocks = readBlocksMessage(d);
-      if (blocks) { const reply = answerBlocks(blocks); if (reply) sendGame(pane, reply); return; }
+      if (blocks) { fromBlocks(pane, blocks); return; }
       const saving = readSaveMessage(d);
       if (saving) { fromGameSave(pane, saving); return; }
       const game = readSpriteGameMessage(d);
@@ -1975,7 +2115,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // A block-building tile (Thunderbird Blocks, R1 and R2): its hello answered with who Raku is; none of its
       // messages logged.
       const blocks = readBlocksMessage(d);
-      if (blocks) { const reply = answerBlocks(blocks); if (reply) sendGame(pane, reply); return; }
+      if (blocks) { fromBlocks(pane, blocks); return; }
       // A game saving a record (CJ2-5): answered, whichever tile asks (only its own game's tile is allowed).
       const saving = readSaveMessage(d);
       if (saving && pane.frame) { fromGameSave(pane, saving); return; }

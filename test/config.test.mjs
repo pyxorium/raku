@@ -56,9 +56,10 @@ test("the sign-in description file names Raku's own address (a new file since WP
   assert.equal(m.client_id, SIGNIN.clientId);
   assert.deepEqual(m.redirect_uris, [`${SITE.origin}/`]);
   assert.equal(m.client_uri, `${SITE.origin}/`);
-  assert.equal(m.scope, fullScope());
-  assert.equal(m.scope, 'atproto include:cafe.thunderbird.authRaku', 'WP3: one permission set for everything, never a plain wide scope');
-  assert.equal(RAKU_SCOPE, m.scope);
+  assert.equal(fullScope(), 'atproto include:cafe.thunderbird.authRaku', 'WP3: one permission set for everything, never a plain wide scope');
+  assert.equal(RAKU_SCOPE, fullScope());
+  // since worlds (W10): the file also declares the two upload permissions, asked only by "Sign in again to allow saving worlds"
+  assert.equal(m.scope, 'atproto include:cafe.thunderbird.authRaku blob:application/gzip blob:image/jpeg');
   // the games', the lounge's and Rooms' own sets keep their names (the Daisy and Seven-Up pages, rooms-lab, older grants)
   assert.equal(ROOMS.scope, 'include:cafe.thunderbird.rooms.authJoin?aud=did:web:relay.rooms.thunderbird.cafe%23rooms_relay');
   for (const t of Object.values(TABLES)) if (t.lounge) assert.match(t.lounge.scope, /^include:cafe\.thunderbird\.[a-z]+\.authLounge\?aud=did:web:[a-z.]+%23[a-z_]+$/);
@@ -70,7 +71,7 @@ test("the sign-in description file names Raku's own address (a new file since WP
 });
 
 test('the sign-in promise: one sign-in, tile posts (WP11), your character in games, only what Raku does (SG5)', () => {
-  assert.equal(SIGNIN_PROMISE, 'Signing in lets Raku save your match results and game runs, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.');
+  assert.equal(SIGNIN_PROMISE, 'Signing in lets Raku save your match results, game runs and block worlds, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.');
 });
 
 test("Raku's link card (stage 6): tags from config.js, pictures in public/, the address not written into index.html", () => {

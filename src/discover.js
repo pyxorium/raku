@@ -12,7 +12,7 @@
 // Addresses (address.js): raku:discover, raku:discover/news, raku:discover/posts, raku:discover/recent,
 // raku:discover/following, raku:discover/make, raku:search/<words>.
 
-import { PICKS, SEARCH, RECENT, MAKE, FEED, NEWS_PINS, TILE_POSTS, PLAY_HERE, TAKEDOWNS_PAGE, siteLabel, feedUri, postApp, appmosphereCopy, rendererFor } from './config.js';
+import { PICKS, SEARCH, RECENT, MAKE, FEED, NEWS_PINS, TILE_POSTS, PLAY_HERE, TAKEDOWNS_PAGE, WORLDS, siteLabel, feedUri, postApp, appmosphereCopy, rendererFor } from './config.js';
 import { atUri, discoverUri, searchUri, accountPageUri, parseAddress, parsePost, SHELF_URI, DISCOVER_URI, ABOUT_URI, tilePostUri, TILE_POST_COLLECTION } from './address.js';
 import { shareMenu } from './post-share.js';
 import { heartRow } from './heart-row.js';
@@ -28,7 +28,8 @@ import { createPublicReads } from './bluesky.js';
 import { readPost, threadContext, whenText, groupThreads, ago } from './posts.js';
 import { postCard, threadCard } from './post-card.js';
 import { searchAppmosphere, localMatches } from './search.js';
-import { createTilePosts, tileState, readTilePost, songOf, VIDEO_KINDS } from './tile-posts.js';
+import { createTilePosts, tileState, readTilePost, songOf, VIDEO_KINDS, tileOf } from './tile-posts.js';
+import { readWorldRecord, sizeLine, licenceName } from './worlds.js';
 import { expandMotion, createAutoplayWatch, autoplaySize, autoplayMayStart } from './play-here.js';
 import { switchButton } from './account-menu.js';
 import { createExpanded } from './expand-view.js';
@@ -745,6 +746,32 @@ function tilePostCard(ctx, post, { own = false, onHandle = null, toBox = null } 
     });
     return card;
   }
+  // A world post (W6, round 7 stage 3 step 5): the world's card (its picture, title, size and licence, its builder),
+  // played here by the tile it names at that tile's current version (W11), the world handed over in the welcome; the
+  // post's own `tile` version isn't required (a republish replaces it), as a song post's renderer.
+  if (post.world) {
+    const r = post.world;
+    const worldCard = playCard(ctx, { uri: r.uri, did: r.did, rkey: r.rkey }, { world: r });
+    body.append(worldCard.el);
+    const cannot = (why = "This world can't be shown.") => worldCard.el.replaceWith(h('p', { class: 'post-note tp-gone' }, why));
+    (async () => {
+      if (await moderation.isAccountHidden(r.did)) { cannot(); return; }
+      const [rec, acct] = await Promise.all([resolver.record(r.did, WORLDS.collection, r.rkey), resolver.account(r.did)]);
+      const wr = readWorldRecord(rec.value);
+      if (!wr.world) { cannot(wr.tooBig ? 'This world is too big to open here.' : "This world can't be shown."); return; }
+      const tile = tileOf(wr.world.tile || WORLDS.tile) || tileOf(WORLDS.tile);
+      if (await moderation.isHidden(tile.did, tile.rkey)) { cannot(); return; }
+      const [trec, tacct] = await Promise.all([resolver.tileRecord(tile.did, tile.rkey), resolver.account(tile.did)]);
+      const d = describeTile(trec);
+      if (!d.ok) { cannot(); return; }
+      worldCard.readyWorld({ w: wr.world, pds: acct.pds, tile: { uri: tile.uri, did: tile.did, pds: tacct.pds, d }, alt: post.alt || '' });
+      resolver.checkedHandle(r.did).then((hd) => worldCard.set({ by: hd || '' }));
+    })().catch((err) => {
+      if (err && err.code === 'not-found') cannot();
+      else worldCard.set({ note: "Couldn't reach the world's server just now." });
+    });
+    return card;
+  }
   const t = post.tile;
   const tileCard = playCard(ctx, t);
   body.append(tileCard.el);
@@ -790,7 +817,7 @@ function trackIcon(ctx, collection) {
   return trackIcons.get(renderer.uri);
 }
 
-function playCard(ctx, t, { song = null } = {}) {
+function playCard(ctx, t, { song = null, world = null } = {}) {
   const { kit, tabs, tab, openNew, player, say } = ctx;
   const slot = h('div', { class: 'tp-slot' });
   const title = h('span', { class: 'card-title' }, '…');
@@ -811,6 +838,7 @@ function playCard(ctx, t, { song = null } = {}) {
   const nowLine = h('div', { class: 'tp-now', hidden: true }, nowWhere, nowBack);
   const el = h('article', { class: `card post-tile tp-card${song ? ' tp-song-card' : ''}`, [song ? 'data-song' : 'data-tile']: t.uri }, slot, nowLine, main, corner);
   if (song) corner.querySelector('button').setAttribute('aria-label', `Open this ${VIDEO_KINDS.includes(song.collection) ? 'video' : 'song'} in a new tab`);
+  if (world) { el.classList.add('tp-world-card'); el.dataset.world = t.uri; corner.querySelector('button').setAttribute('aria-label', 'Open this world in a new tab'); }
   let songWords = null;      // a song card: what its "Shared by" line says around the handle
   let tile = null;           // { d, pds }
   let over = null, play = null, stopBtn = null, expandBtn = null, hint = null, hintTimer = null;
@@ -857,6 +885,7 @@ function playCard(ctx, t, { song = null } = {}) {
     touched = !quiet;
     phase = 'starting';
     if (song) player.playRecord({ slot, record: song, rec: tile.rec, title: name(), onState, expand: () => expand(), expanded: () => !!view, quiet });
+    else if (world) player.playWorld({ slot, world, tile: tile.tile, onState, expand: () => expand(), expanded: () => !!view, quiet });
     else player.play({ slot, uri: t.uri, did: t.did, pds: tile.pds, d: tile.d, onState, expand: () => expand(), expanded: () => !!view, quiet });
   }
   function showPlace(info) {
@@ -996,6 +1025,16 @@ function playCard(ctx, t, { song = null } = {}) {
         [s.when, s.length].filter(Boolean).length ? h('span', { class: 'tp-song-line' }, [s.when, s.length].filter(Boolean).join(' · ')) : null);
       slot.append(h('div', { class: 'tp-song', role: 'img', 'aria-label': alt || [s.title, s.artist, s.where, s.when].filter(Boolean).join(', ') }, words, pic));
       trackIcon(ctx, song.collection).then((ic) => { if (ic) kit.picture(pic, ic); });
+      banner();
+    },
+    // A world card (W6): the world's picture in the slot, its title, "size · licence", "by @builder"; Play here runs the
+    // tile it names with that world (the size question is the tile's own, as for a tile). Not offered to Autoplay: a
+    // world's file (up to 5 MB) is fetched only when someone presses Play.
+    readyWorld({ w, pds, tile: tl, alt }) {
+      tile = { d: { ...tl.d, name: w.title }, pds: tl.pds, tile: tl };
+      title.textContent = w.title;
+      desc.textContent = [sizeLine(w.size), licenceName(w.license)].join(' · ');
+      if (w.poster) kit.picture(slot, { pds, did: world.did, cid: w.poster, alt: alt || `A view in the block world “${w.title}”.` });
       banner();
     },
     ready({ d, pds, alt }) {

@@ -15,7 +15,7 @@ import { COLLECTION, TILE_POSTS } from './config.js';
 import { atUri, DID_PLC, DID_WEB } from './address.js';
 import { describeTile } from './tiles.js';
 import { newTid, tidTime } from './tables/daisy-shared/tid.js';
-import { readTilePost, songRefOf } from './tile-posts.js';
+import { readTilePost, songRefOf, worldRefOf } from './tile-posts.js';
 import { SignInNeeded } from './auth.js';
 
 export const POST_LIMITS = Object.freeze({ text: [300, 3000], alt: [1000, 10000], langs: 3 });
@@ -62,7 +62,7 @@ export function buildPostRecord({ tile, record: about = null, text = '', alt = '
   const l = readLangs(langs);
   if (l.bad) return { ok: false, why: `“${l.bad}” isn't a language tag (for example en, fr or pt-BR).` };
   if (l.langs.length > POST_LIMITS.langs) return { ok: false, why: `At most ${POST_LIMITS.langs} languages.` };
-  if (about && !songRefOf(about)) return { ok: false, why: "This isn't a song or video Raku can post." };
+  if (about && !songRefOf(about) && !worldRefOf(about)) return { ok: false, why: "This isn't a song, video or world Raku can post." };
   const record = { $type: TILE_POSTS.collection, tile: { uri: tile.uri, cid: tile.cid } };
   if (about) record.record = { uri: about.uri, cid: about.cid };
   if (t) record.text = t;

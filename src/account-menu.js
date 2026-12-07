@@ -25,7 +25,7 @@ export const MENU_REASONS = Object.freeze({
 export const CHARACTER_SMALL = 'Tiles you play learn which account is playing (its handle) and get your character. Off: they hear that no one is signed in.';
 
 export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbout = null, install = null, autoplay = null, look = null, character = null,
-  characterNotes = null, noteFor = null }) {
+  characterNotes = null, noteFor = null, onWorlds = null }) {
   const button = h('button', { type: 'button', class: 'account-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => toggle() });
   const panel = h('div', { class: 'account-menu', hidden: true, role: 'dialog', 'aria-label': 'Your accounts' });
   const avatars = new Map();             // did → avatar address (Bluesky's picture server), once known
@@ -165,6 +165,8 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
       })));
     }
     const cur = auth.current();
+    // "My worlds" (claude/classicube-round7-notes.md, W5): the current account's saved block worlds.
+    if (cur && onWorlds) parts.push(h('button', { type: 'button', class: 'acct-worlds', onclick: () => { toggle(false); onWorlds(cur); } }, icon('shelf', 16), 'My worlds'));
     parts.push(characterRow(cur));
     parts.push(h('p', { class: 'rk-promise' }, SIGNIN_PROMISE));
     if (cur) parts.push(h('button', { type: 'button', class: 'acct-out', onclick: async () => { const hd = cur.handle; await auth.signOut(cur.did); draw(); say(`Signed out @${hd}.`); } }, `Sign out @${cur.handle}`));

@@ -1333,6 +1333,65 @@ and a video library) can play the same videos with the same checks. Raku takes i
   both payloads carry Raku's name; `test\browser\check_video_renderer.py` checks Credits says "checked by Raku";
   renderer-host has its own tests (the moved ones, and the answers').
 
+## Block worlds (Dec 2026): saving a Thunderbird Blocks world to your account
+
+Planned in `claude/classicube-round7-notes.md` (round 7, stage 3: W1 to W10). [Thunderbird Blocks](https://appmosphe.re/@thunderbird.cafe/3n3zem5m6qktq)
+(a block-building tile built on ClassiCube) and any tile speaking its **blocks** messages (`src/blocks.js`, the shared
+layer) hand Raku each world the player saves in the game. Raku's welcome says `worlds: true` (since stage 2 it said
+who Raku is, R1).
+
+- **The record** `cafe.thunderbird.blocks.world` (W8; lexicon published from thunderbird.cafe, its source in
+  `C:\thunderbird-cafe\thunderbird-blocks\lexicons\`, a copy in `test/fixtures/`): the title, the `.cw` file as the game
+  wrote it, a poster (the view when it was saved, a JPEG the tile takes), the size in blocks, the licence
+  (`contentRights.license`, Streamplace's values), the tile that saved it, `createdAt` / `updatedAt`; later `basedOn` for
+  copies.
+- **The check, before anyone is asked** (`readWorldSaved` in `src/worlds.js`): a gzip file, a size; W4's limits (files up
+  to 5 MB, worlds up to 33,554,432 blocks, e.g. 512 × 128 × 512), said plainly when past them; a poster kept only when
+  it is a small JPEG. A tile can't pop the sheet up over and over (`WORLDS.openGapMs`).
+- **The sheet** (`src/world-save-ui.js`, Raku's own, over the tile; over Raku's window for a tile in a post): the poster,
+  the size, a title from the game's file name, the licence (W3: the four, CC0, CC BY 4.0, CC BY-SA 4.0, all rights
+  reserved, each with one line, asked the first time and then remembered per account in this browser,
+  `raku-world-licence`, with Change), and plainly (W1, W2) that saved worlds are public and that "all rights reserved"
+  is a request Raku honours, not a lock. Saving the same world again in a visit updates its record (Save) or adds
+  another (Save as a new world) (W5).
+- **Uploads, Raku's first** (W10): a permission set can't hold upload permissions, so the first world save asks for
+  them beside "Raku": **Sign in again to allow saving worlds** asks `WORLD_SCOPE` (`include:cafe.thunderbird.authRaku
+  blob:application/gzip blob:image/jpeg`; client-metadata.json declares it, `declaredScope()`); signing in from the sheet
+  asks for both at once. An account that has it keeps it when it signs in again for anything else (`auth.js`,
+  `keepUploads`). The file goes up as `application/gzip` (what Bluesky's account server reads it as; it stores the type
+  it reads from the bytes and refuses a record naming another), then the poster, then the record with the references the
+  server gave back (`auth.uploadBlob`).
+- **"Raku" gains the collection**: published before pushing (Dec 7); people signed in before approve "Raku" once more
+  when they first save a world.
+- **Opening a world** (step 4): its address (`at://…/cafe.thunderbird.blocks.world/…`) opens in a tab: the record read and
+  checked first (W4, from its own numbers: the file never fetched when it's too big), the file fetched and checked
+  against its CID, then the tile the record names at its **current** version (owner, Dec 7: a republished tile
+  replaces its record), or Thunderbird Blocks (`WORLDS.tile`) when it names none; the world goes to the tile in its
+  welcome (`welcome.world`, so the file comes first: the tile waits 0.6 s). The tab keeps the world's title and
+  address (`openWorld`, `openTile`'s `world`).
+- **Copies** (W2): saving an opened world of your own updates it (its licence and `createdAt` kept); someone else's
+  saves as your copy naming it (`basedOn`, the exact version) only when its licence allows: CC0, CC BY (credited),
+  CC BY-SA (credited, locked to CC BY-SA); all rights reserved or any other licence: said plainly, nothing written
+  (`copyRule`; the sheet's `opened()`). Renaming it in the game doesn't change that.
+- **"My worlds"** (W5): the account menu's My worlds opens `raku:worlds/<handle>` (`src/world-pages.js`): each world's
+  picture (checked against its CID), title, size, licence, date, 50 at a time; Open (in this tab), Copy link, and for
+  your own Rename, Change licence (a copy of a CC BY-SA world stays CC BY-SA: the original is looked up) and Delete
+  (asked once more). An account's tiles page links to its worlds; someone else's: Open and Copy link only. Browser:
+  `test/browser/check_world_open.py` (53 checks, with posts).
+- **World posts** (W6, step 5): a `cafe.thunderbird.tile.post` whose `record` is the world and whose `tile` is the tile
+  that plays it, at its current version (the post lexicon unchanged; `worldRefOf` in `src/tile-posts.js`). Posted
+  through Raku's post box (`openForWorld`: "Post this world", in its own words) from **Post** on your worlds in My
+  worlds, or **Post it** on the "World saved" sheet. In Tile posts the world's card (its picture, title, "size ·
+  licence", "by @builder"); **Play here** fetches the world (`loadWorld`) and runs the tile with it in the post
+  (`playWorldInPost`), saving there as in a tab (the sheet over Raku's window). Not offered to Autoplay (the file, up to
+  5 MB, is fetched only on Play). Worlds appear in Discover only when posted.
+  Files: `src/worlds.js`, `src/world-save-ui.js`, `src/blocks.js`, `src/auth.js` (`uploadBlob`, `coversWorlds`,
+  `coversUploads`, `keepUploads`), `src/config.js` (`WORLDS`, `WORLD_SCOPE`, `declaredScope`), `src/app.js`
+  (`worldSaverFor`, `fromBlocks`), `src/style.css` (`.rk-world-…`). Unit tests: `test/worlds.test.mjs`,
+  `test/blocks.test.mjs`. Browser: `test/browser/check_world_save.py` (51 checks: `<work> <tiles-loading-server>
+  <Thunderbird Blocks tile folder>`, the real tile saved in its own menu, a stand-in account server that reads uploads'
+  types from the bytes and refuses mismatched records), `test/browser/check_blocks_tile.py` (12).
+
 ## Try it
 
 ```
