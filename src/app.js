@@ -74,7 +74,7 @@ import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
 import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS } from './config.js';
-import { readBlocksMessage, answerBlocks, welcomeMessage } from './blocks.js';
+import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory } from './blocks.js';
 import { drawWorlds } from './world-pages.js';
 import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterChoice, createCharacterNotes, peekPet, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
 import { petPicture } from './pet-sheet.js';
@@ -205,6 +205,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // Compendium or the account's own record (SG1), or the account's Atmochi pet, its sheet made ready here (pet-sheet.js).
   // notes: what was last found for each account's choice, for the menu's line (AS3).
   const character = createCharacterChoice({ storage });
+  const packs = createPackMemory({ storage });   // the block pack chosen last, in this browser (Thunderbird Blocks round 8, B4)
   const characterNotes = createCharacterNotes();
   const characters = createCharacters({ resolver, petPicture });
   // The menu asks when it has no note for the chosen pet yet: the pet's record alone (its name, or none).
@@ -2020,15 +2021,21 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       w.saver.request(found);
       return;
     }
+    if (msg.kind === 'pack-chosen') {
+      // Round 8 (B4): the player picked a pack in the game; kept in this browser for the next load (null forgets it).
+      const chosen = readPackChosen(msg);
+      if (chosen) packs.set(chosen.pack);
+      return;
+    }
     if (msg.kind === 'hello') {
       // A world the tab opened (step 4): handed over in the welcome, and the sheet told whose it is (saving it again,
-      // or a copy, W2).
+      // or a copy, W2). Round 8 (B4): with the pack chosen last, and the world's own pack, which wins.
       const w = pane.worldOpen || null;
-      sendGame(pane, welcomeMessage({ world: w ? { name: w.name, bytes: w.bytes } : null }));
+      sendGame(pane, welcomeMessage({ world: w ? { name: w.name, bytes: w.bytes, pack: w.pack } : null, pack: packs.get() }));
       if (w) worldSaverFor(pane).saver.opened(w);
       return;
     }
-    const reply = answerBlocks(msg);
+    const reply = answerBlocks(msg, { pack: packs.get() });
     if (reply) sendGame(pane, reply);
   }
 
@@ -2037,7 +2044,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // started at its current version (owner, Dec 7: option A; Thunderbird Blocks when it names none), the tab keeping the
   // world's title and address. The tile gets the world in its welcome (it waits only 0.6 s, so the file comes first).
   // A world's record and file, checked (W4 from the record's own numbers first; the file against its CID), ready to hand
-  // a tile: → { info: { uri, cid, did, rkey, name, title, license, handle, createdAt, basedOn, bytes }, tileUri, title }.
+  // a tile: → { info: { uri, cid, did, rkey, name, title, license, handle, createdAt, basedOn, pack, bytes }, tileUri, title }.
   // NetError otherwise ('too-big' and 'unreadable' are not worth trying again).
   async function loadWorld(did, rkey, { onTitle = () => {} } = {}) {
     const [rec, { pds }] = await Promise.all([resolver.record(did, WORLDS.collection, rkey), resolver.account(did)]);
@@ -2054,7 +2061,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const w = r.world;
     return { title: w.title, tileUri: w.tile || WORLDS.tile,
       info: { uri: `at://${did}/${WORLDS.collection}/${rkey}`, cid: rec.cid, did, rkey, name: worldFileName(w.title), title: w.title, license: w.license,
-        handle: handle || did, createdAt: w.createdAt, basedOn: w.basedOn, bytes: got.bytes.slice().buffer } };
+        handle: handle || did, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: got.bytes.slice().buffer } };
   }
   async function openWorld(p, tab, target) {
     const mine = p.attempt;

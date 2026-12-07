@@ -244,7 +244,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       if (job === j) status.textContent = 'Saving…';
       const stamp = now();
       const record = worldRecord({ title: j.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: j.license,
-        tile: tileRef(), basedOn, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
+        tile: tileRef(), basedOn, pack: w.pack, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
       const rkey = before ? before.rkey : newKey();
       const { uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey, record });
       if (!lock) licences.set(account.did, j.license);

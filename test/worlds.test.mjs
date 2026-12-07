@@ -277,3 +277,34 @@ test('a world post (W6): the post\'s record is the world, its tile Thunderbird B
   assert.equal(post.world.uri, WU);
   assert.equal(post.record, null, 'not a song post');
 });
+
+// ---- round 8: the world's pack (claude/classicube-round8-notes.md, B4 and "Open": the pack field DECIDED) ----
+test("world-saved's pack is kept with the world; none named (a pack of the player's own) is none", () => {
+  const gzw = new Uint8Array([0x1f, 0x8b, 8, 0]).buffer;
+  const base = { kind: 'world-saved', name: 'w.cw', bytes: gzw, size: { x: 4, y: 4, z: 4 } };
+  assert.equal(readWorldSaved({ ...base, pack: 'winter' }).world.pack, 'winter');
+  assert.equal(readWorldSaved(base).world.pack, null);
+  assert.equal(readWorldSaved({ ...base, pack: 'Not a name' }).world.pack, null);
+});
+
+test("the record's pack: the lexicon's open union (#builtInPack), left out when there is none", () => {
+  const world = { $type: 'blob', ref: { $link: 'bafkreiworld' }, mimeType: 'application/gzip', size: 100 };
+  const r = worldRecord({ title: 'Snow', world, size: { x: 1, y: 1, z: 1 }, license: LICENCES[0].value, pack: 'winter', createdAt: '2026-12-07T10:00:00.000Z' });
+  assert.deepEqual(r.pack, { $type: 'cafe.thunderbird.blocks.world#builtInPack', name: 'winter' });
+  const props = lexicon.defs.main.record.properties;
+  assert.equal(props.pack.type, 'union');
+  assert.ok(props.pack.refs.includes('#builtInPack'));
+  assert.ok(lexicon.defs.builtInPack.properties.name.knownValues.includes('winter'));
+  assert.ok(!lexicon.defs.main.record.required.includes('pack'));
+  for (const k of Object.keys(r.pack)) if (k !== '$type') assert.ok(lexicon.defs.builtInPack.properties[k], k);
+  assert.equal(worldRecord({ title: 'Snow', world, size: { x: 1, y: 1, z: 1 }, license: LICENCES[0].value, pack: null, createdAt: 'x' }).pack, undefined);
+  assert.equal(worldRecord({ title: 'Snow', world, size: { x: 1, y: 1, z: 1 }, license: LICENCES[0].value, createdAt: 'x' }).pack, undefined);
+});
+
+test("opening a world: its record's pack read as a name; a member Raku doesn't know yet (a pack record, later) is none", () => {
+  assert.equal(readWorldRecord(rec({ pack: { $type: 'cafe.thunderbird.blocks.world#builtInPack', name: 'winter' } })).world.pack, 'winter');
+  assert.equal(readWorldRecord(rec()).world.pack, null, 'a world from before round 8');
+  assert.equal(readWorldRecord(rec({ pack: { $type: 'cafe.thunderbird.blocks.pack#ref', uri: 'at://x/y/z' } })).world.pack, null);
+  assert.equal(readWorldRecord(rec({ pack: { name: 'winter' } })).world.pack, null, 'no $type: not the union');
+  assert.equal(readWorldRecord(rec({ pack: 'winter' })).world.pack, null);
+});

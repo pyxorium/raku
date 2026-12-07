@@ -55,6 +55,13 @@
             "ref": "com.atproto.repo.strongRef",
             "description": "The block-building tile (its ing.dasl.masl record and exact version) the world was saved from, filled in by the host page."
           },
+          "pack": {
+            "type": "union",
+            "refs": [
+              "#builtInPack"
+            ],
+            "description": "The texture pack the world was saved in, so it opens in that pack (the player can still switch). Left out when the world was saved in a pack the tile doesn't name (a player's own upload). Open: a link to a pack record may join later; a host that doesn't know a member ignores it and opens the world in the player's own choice."
+          },
           "createdAt": {
             "type": "string",
             "format": "datetime",
@@ -94,6 +101,24 @@
           "maxLength": 10000,
           "maxGraphemes": 1000,
           "description": "Words for the picture, for anyone who can't see it."
+        }
+      }
+    },
+    "builtInPack": {
+      "type": "object",
+      "description": "A pack that ships inside the block-building tile, named as the tile names it.",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The pack's name in lower case. A name the tile doesn't have is ignored.",
+          "knownValues": [
+            "storybook",
+            "winter"
+          ]
         }
       }
     },

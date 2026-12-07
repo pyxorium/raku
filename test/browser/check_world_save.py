@@ -12,6 +12,9 @@
 # Change), Save updates the same record (createdAt kept, updatedAt added), Save as a new world writes another; a world past
 # the block limit is refused plainly, nothing uploaded; signed out, the sheet signs you in (asking for both at once) and
 # saves; none of it on the Messages pill; no errors.
+# Round 8 (packs, B4): the record names the pack the world was saved in (the lexicon's open union, #builtInPack); a pack
+# picked in the game (pack-chosen) is kept in this browser (localStorage) and handed back in the next load's welcome, so
+# the game starts in it although the tile's own storage starts empty; a pack of the player's own forgets it.
 #
 # Usage: python3 test/browser/check_world_save.py <work folder> <tiles-loading-server folder> <Thunderbird Blocks tile folder>
 #   (the tile folder: C:\thunderbird-cafe\thunderbird-blocks\tile-next; needs Playwright with Chromium, esbuild,
@@ -250,6 +253,8 @@ try:
         check('...the licence chosen (CC BY 4.0)', rec.get('contentRights') == {'license': 'place.stream.metadata.contentRights#cc-by_4__0'}, str(rec.get('contentRights')))
         check('...the tile it was saved from (its address and version)', rec.get('tile') == {'uri': f'at://{T}/{TILE}/{TB_RKEY}', 'cid': TB_CID}, str(rec.get('tile')))
         check('...createdAt, no updatedAt, no basedOn', 'createdAt' in rec and 'updatedAt' not in rec and 'basedOn' not in rec)
+        check('...the pack it was saved in (round 8: Storybook, the tile\'s own default)',
+              rec.get('pack') == {'$type': f'{WORLD}#builtInPack', 'name': 'storybook'}, str(rec.get('pack')))
         # the file Raku uploaded is the game's own save, unchanged: it opens as ClassiCube's world format
         raw = stored.get((T, rec.get('world', {}).get('ref', {}).get('$link')))
         try: nbt = gzip.decompress(raw[1]) if raw else b''
@@ -330,6 +335,37 @@ try:
         page.click(f'{SHEET} .actions button.primary')
         check('...saved (CC0)', wait_for(lambda: 'World saved' in sheet_text(page), 20) and len(world_puts()) == n + 1
               and world_puts()[-1]['body']['record']['title'] == 'meadow' and world_puts()[-1]['body']['record']['contentRights']['license'].endswith('#cc0_1__0'))
+        check('no errors on the page', not errs, str(errs)[:300])
+        ctx.close()
+
+        # ---- 5. round 8 (B4): the chosen pack kept in this browser, handed back in the welcome; a world saved in it ----
+        def game_pack(page):
+            return tileframe(page).evaluate("""() => { try { const t = new TextDecoder().decode(CCFS.readFile('options.txt'));
+              const l = t.split('\\n').find((x) => x.startsWith('defaulttexpack=')); return l ? l.slice(15).trim() : null; } catch (e) { return 'unreadable'; } }""")
+        remembered = lambda page: page.evaluate("localStorage.getItem('raku-blocks-pack')")
+        n = len(world_puts())
+        ctx, page, errs = new_page(seed([T], RAKU_GRANT + ' blob:application/gzip blob:image/jpeg atproto'))   # (signed in with both: the stand-in reads the plain permissions)
+        start(page)
+        check('packs: nothing remembered yet, the game in its own default', remembered(page) is None and game_pack(page) in (None, 'Storybook.zip'), f'{remembered(page)} {game_pack(page)}')
+        # what the game calls when the player picks Winter in "Change texture pack" (the menu itself: check_round8.py)
+        tileframe(page).evaluate("() => Module.tilePackChosen('Winter.zip')")
+        check('picking Winter in the game: Raku keeps it in this browser', wait_for(lambda: remembered(page) == 'winter', 5), str(remembered(page)))
+        save_in_game(page, 'snowfield')
+        check('a world saved in Winter brings the sheet', wait_for(lambda: page.is_visible(SHEET), 15))
+        page.click(f'{SHEET} .rk-world-licence-row:nth-of-type(1) input'); time.sleep(0.2)
+        page.click(f'{SHEET} .actions button.primary')
+        check('...saved', wait_for(lambda: 'World saved' in sheet_text(page), 20) and len(world_puts()) == n + 1, f'{len(world_puts()) - n} records; {sheet_text(page)[:160]}')
+        rec = world_puts()[-1]['body']['record'] if len(world_puts()) > n else {}
+        check("...its record names Winter (the lexicon's open union)", rec.get('pack') == {'$type': f'{WORLD}#builtInPack', 'name': 'winter'}, str(rec.get('pack')))
+        page.click(f'{SHEET} .actions button.primary'); time.sleep(0.3)
+        page.reload(); page.wait_for_selector('.addr')
+        page.fill('.addr', TB_URI); page.press('.addr', 'Enter')
+        check('reloaded: the game starts again', wait_for(lambda: tileframe(page) and tileframe(page).evaluate('!!(window.Module && window.CCFS && Module.canvas && Module.canvas.width > 0)'), 60))
+        time.sleep(2)
+        check('...in Winter: the welcome handed back the pack chosen last', game_pack(page) == 'Winter.zip', str(game_pack(page)))
+        tileframe(page).evaluate("() => Module.tilePackChosen('my-own-pack.zip')")
+        check('a pack of the player\'s own (pack-chosen null): forgotten', wait_for(lambda: remembered(page) is None, 5), str(remembered(page)))
+        check('none of it on the Messages pill', not page.is_visible('.pane.front .panel-pill'))
         check('no errors on the page', not errs, str(errs)[:300])
         ctx.close(); b.close()
 finally:

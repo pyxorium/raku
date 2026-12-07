@@ -3,6 +3,7 @@
 // (cafe.thunderbird.blocks.world, published from thunderbird.cafe), and the upload permission it asks for only when a
 // world is first saved (W10). No DOM here (tested in Node); world-save-ui.js draws the sheet, app.js wires it to tiles.
 import { WORLDS } from './config.js';
+import { packName } from './blocks.js';
 
 const LICENCE = 'place.stream.metadata.contentRights#';
 /** The licences Raku offers (W3), in the order shown, each with its one line. */
@@ -33,10 +34,11 @@ const whole = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 
 /**
  * A world-saved payload, checked before anyone is asked (W4). →
- *   { world: { name, bytes (Uint8Array), size: { x, y, z }, blocks, poster: { bytes, width, height } | null } }
+ *   { world: { name, bytes (Uint8Array), size: { x, y, z }, blocks, poster: { bytes, width, height } | null, pack: name | null } }
  *   { tooBig: 'file' | 'blocks', bytes, blocks, size }   (a real world, past Raku's limits: the sheet says so plainly)
  *   { error }                                             (not a world: quietly let go)
  * The poster is optional (the tile leaves it out when no frame came in time); a poster that isn't a small JPEG is dropped.
+ * pack (round 8): the pack the world was saved in, as the tile names it; null when it names none (a pack of the player's own).
  */
 export function readWorldSaved(p, limits = WORLDS) {
   if (!p || p.kind !== 'world-saved') return { error: 'not world-saved' };
@@ -56,7 +58,7 @@ export function readWorldSaved(p, limits = WORLDS) {
       && whole(p.poster.width, 1, 8192) && whole(p.poster.height, 1, 8192)) {
     poster = { bytes: pb, width: p.poster.width, height: p.poster.height };
   }
-  return { world: { name, bytes, size, blocks, poster } };
+  return { world: { name, bytes, size, blocks, poster, pack: packName(p.pack) } };
 }
 
 /** At most `max` characters as a reader counts them (graphemes). */
@@ -91,12 +93,14 @@ export function tooBigWords(r, limits = WORLDS) {
 /**
  * The record (cafe.thunderbird.blocks.world, W8). world and poster: the blob references uploadBlob gave back (they carry
  * the type the account server stored). For a world saved again (W5), createdAt stays and updatedAt is now.
+ * pack (round 8): the pack's name, written as the lexicon's open union (#builtInPack); left out when there is none.
  */
-export function worldRecord({ title, world, poster = null, posterSize = null, size, license, tile = null, basedOn = null, createdAt, updatedAt = null }) {
+export function worldRecord({ title, world, poster = null, posterSize = null, size, license, tile = null, basedOn = null, pack = null, createdAt, updatedAt = null }) {
   const r = { $type: WORLDS.collection, title: cleanTitle(title), world, size: { x: size.x, y: size.y, z: size.z }, contentRights: { license } };
   if (poster && posterSize) r.poster = { image: poster, aspectRatio: { width: posterSize.width, height: posterSize.height }, alt: `A view in the block world “${r.title}”.` };
   if (tile) r.tile = { uri: tile.uri, cid: tile.cid };
   if (basedOn) r.basedOn = { uri: basedOn.uri, cid: basedOn.cid };
+  if (packName(pack)) r.pack = { $type: `${WORLDS.collection}#builtInPack`, name: pack };
   r.createdAt = createdAt;
   if (updatedAt) r.updatedAt = updatedAt;
   return r;
@@ -136,7 +140,8 @@ export function createLicenceMemory(storage, key = WORLDS.licenceKey) {
 // ---------- opening a world (step 4: W2, W4, W5) ----------
 /**
  * A world record as read from its account, checked before its file is fetched (W4: Raku checks the limits first). →
- *   { world: { title, size, blocks, license, file: { cid, size }, poster: cid | null, tile: at-uri | null, basedOn, createdAt } }
+ *   { world: { title, size, blocks, license, file: { cid, size }, poster: cid | null, tile: at-uri | null, basedOn, pack, createdAt } }
+ * pack (round 8): a built-in pack's name, or null (none named, or a union member Raku doesn't know yet, e.g. a pack record).
  *   { tooBig, bytes, blocks, size }   (past Raku's limits, from the record's own numbers)
  *   { error }                          (not a world Raku can open)
  */
@@ -156,7 +161,8 @@ export function readWorldRecord(v, limits = WORLDS) {
   const tile = v.tile && typeof v.tile.uri === 'string' && /^at:\/\/[^/]+\/ing\.dasl\.masl\/[^/]+$/.test(v.tile.uri) ? v.tile.uri : null;
   const basedOn = v.basedOn && typeof v.basedOn.uri === 'string' && typeof v.basedOn.cid === 'string' ? { uri: v.basedOn.uri, cid: v.basedOn.cid } : null;
   const license = v.contentRights && typeof v.contentRights.license === 'string' ? v.contentRights.license : '';
-  return { world: { title: cleanTitle(v.title) || 'Untitled world', size, blocks, license, file: { cid, size: fileSize }, poster: pc, tile, basedOn,
+  const pack = v.pack && v.pack.$type === `${WORLDS.collection}#builtInPack` ? packName(v.pack.name) : null;
+  return { world: { title: cleanTitle(v.title) || 'Untitled world', size, blocks, license, file: { cid, size: fileSize }, poster: pc, tile, basedOn, pack,
     createdAt: typeof v.createdAt === 'string' ? v.createdAt : null, updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : null } };
 }
 

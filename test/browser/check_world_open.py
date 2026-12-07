@@ -9,6 +9,8 @@
 # file that isn't the one its record names is refused; "My worlds" from the account menu lists your worlds (picture,
 # title, size, licence, date) with Open, Copy link, Rename, Change licence and Delete; someone else's worlds page has
 # only Open and Copy link; an account's tiles page links to its worlds; no errors.
+# Round 8 (packs, B4): a world whose record names Winter opens in Winter, over the pack this browser remembers, and saving
+# it again keeps its pack; a world naming a pack Raku doesn't know yet (a later union member) opens in the remembered one.
 #
 # Usage: python3 test/browser/check_world_open.py <work folder> <tiles-loading-server folder> <Thunderbird Blocks tile folder>
 #   (as check_world_save.py)
@@ -82,7 +84,7 @@ def cw(Wd, Hd, Ld):
     return gzip.compress(nbt, mtime=0)
 LIC = 'place.stream.metadata.contentRights#'
 TB_REF = {'uri': f'at://{T}/{TILE}/{TB_RKEY}', 'cid': 'bafyreiolderversionofthetile'}
-def world(did, rkey, title, dims, lic, tile=True, bad=False, big=False, poster=False):
+def world(did, rkey, title, dims, lic, tile=True, bad=False, big=False, poster=False, pack=None):
     data = cw(*dims)
     ref = blob(did, data if not bad else data + b'x', 'application/gzip')
     if bad: ref = {**ref, 'size': len(data)}; blobs[(did, ref['ref']['$link'])] = data       # the file at that address isn't the one named
@@ -90,6 +92,7 @@ def world(did, rkey, title, dims, lic, tile=True, bad=False, big=False, poster=F
     v = {'$type': WORLD, 'title': title, 'world': ref, 'size': {'x': dims[0], 'y': dims[1], 'z': dims[2]} if not big else {'x': 512, 'y': 256, 'z': 512},
          'contentRights': {'license': LIC + lic}, 'createdAt': '2026-12-07T09:00:00.000Z'}
     if tile: v['tile'] = TB_REF
+    if pack: v['pack'] = pack
     if poster:
         im = Image.new('RGB', (160, 90), (90, 150, 60)); bio = io.BytesIO(); im.save(bio, 'JPEG'); pj = bio.getvalue()
         pref = blob(did, pj, 'image/jpeg'); stored[(did, pref['ref']['$link'])] = ('image/jpeg', pj)
@@ -396,6 +399,28 @@ try:
               and 'Save “Hilltop by the lake” again' in page.inner_text('.stage > .rk-dialog.rk-wide'), 10))
         page.keyboard.press('Escape'); time.sleep(0.3)
         page.screenshot(path=str(W / 'world-post.png'))
+
+        # ---- round 8 (B4): a world's own pack, over the one this browser remembers ----
+        def game_pack():
+            return tileframe().evaluate("""() => { try { const t = new TextDecoder().decode(CCFS.readFile('options.txt'));
+              const l = t.split('\\n').find((x) => x.startsWith('defaulttexpack=')); return l ? l.slice(15).trim() : null; } catch (e) { return 'unreadable'; } }""")
+        # (two more of your worlds, added only now so My worlds above lists the four it expects)
+        SNOW = world(T, '3n4snowhill22', 'Snow hill', (24, 32, 24), 'cc0_1__0', pack={'$type': f'{WORLD}#builtInPack', 'name': 'winter'})
+        ODD = world(T, '3n4oddpack222', 'Odd pack', (20, 32, 20), 'cc0_1__0', pack={'$type': 'cafe.thunderbird.blocks.pack#ref', 'uri': 'at://x/y/z'})
+        page.evaluate("localStorage.setItem('raku-blocks-pack', 'storybook')")
+        go(SNOW.replace(T, T_H))
+        check('a world whose record names Winter opens (24 x 32 x 24)', opened((24, 32, 24)), str(world_size()))
+        check('...in Winter, over the Storybook this browser remembers (the world\'s own pack wins)', game_pack() == 'Winter.zip', str(game_pack()))
+        time.sleep(3)
+        save_in_game()
+        check('...saving it again: the sheet knows it', wait_for(lambda: 'Save “Snow hill” again to @thunderbird.cafe?' in sheet_text(), 15), sheet_text()[:200])
+        page.click(f'{SHEET} .actions button.primary')
+        check('...the same record, still naming Winter', wait_for(lambda: world_puts() and world_puts()[-1]['body']['rkey'] == '3n4snowhill22', 20)
+              and world_puts()[-1]['body']['record'].get('pack') == {'$type': f'{WORLD}#builtInPack', 'name': 'winter'}, str(world_puts()[-1:])[:300])
+        page.keyboard.press('Escape'); time.sleep(0.3)
+        go(ODD.replace(T, T_H))
+        check('a world naming a pack Raku doesn\'t know yet (a later union member) still opens', opened((20, 32, 20)), str(world_size()))
+        check('...in the pack this browser remembers (Storybook)', game_pack() == 'Storybook.zip', str(game_pack()))
         check('none of it on the Messages pill', not page.is_visible('.pane.front .panel-pill'))
         check('no errors on the page', not errs, str(errs)[:300])
         ctx.close(); b.close()
