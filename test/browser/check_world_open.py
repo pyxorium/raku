@@ -421,6 +421,14 @@ try:
         go(ODD.replace(T, T_H))
         check('a world naming a pack Raku doesn\'t know yet (a later union member) still opens', opened((20, 32, 20)), str(world_size()))
         check('...in the pack this browser remembers (Storybook)', game_pack() == 'Storybook.zip', str(game_pack()))
+
+        # ---- Dec 7 (round 8 live test): a world's own link (#t=…, as shared or after a reload) opens the world ----
+        from urllib.parse import quote
+        page.goto(RAKU + '?loader=' + LOADER + '#t=' + quote(SNOW, safe='') + '&a=0'); page.wait_for_selector('.addr')
+        check("a world's #t= link opens the world itself (not a new tab)", opened((24, 32, 24)), str(world_size()))
+        check('...in its own pack, Winter', game_pack() == 'Winter.zip', str(game_pack()))
+        page.reload(); page.wait_for_selector('.addr')
+        check('...and a reload keeps it', opened((24, 32, 24)), str(world_size()))
         check('none of it on the Messages pill', not page.is_visible('.pane.front .panel-pill'))
         check('no errors on the page', not errs, str(errs)[:300])
         ctx.close(); b.close()

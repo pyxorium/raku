@@ -308,3 +308,17 @@ test("opening a world: its record's pack read as a name; a member Raku doesn't k
   assert.equal(readWorldRecord(rec({ pack: { name: 'winter' } })).world.pack, null, 'no $type: not the union');
   assert.equal(readWorldRecord(rec({ pack: 'winter' })).world.pack, null);
 });
+
+// ---- Dec 7 (round 8 live test): a world's #t= link (shared, or Raku reloaded) opens the world ----
+import { opensHere } from '../src/address.js';
+import { createTabs } from '../src/tabs.js';
+
+test("a world's address opens in a tab from a link, as typing it does; its whole collection still doesn't", () => {
+  const world = 'at://did:plc:rqbqpaaluty5v47jwciowpik/cafe.thunderbird.blocks.world/3n43jhsyw6clh';
+  assert.equal(opensHere(parseTarget(world), {}), true);
+  assert.equal(opensHere(parseTarget('at://did:plc:rqbqpaaluty5v47jwciowpik/cafe.thunderbird.blocks.world'), {}), false);
+  const tabs = createTabs({ renderers: {} });
+  assert.equal(tabs.fromHash('#t=' + encodeURIComponent(world) + '&a=0'), true);
+  assert.equal(tabs.active.history[tabs.active.at], world, 'the tab keeps the world, not a new tab');
+  assert.equal(tabs.toHash(), '#t=' + encodeURIComponent(world) + '&a=0');
+});
