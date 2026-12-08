@@ -74,7 +74,7 @@ import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
 import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP } from './config.js';
-import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory } from './blocks.js';
+import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
 import { drawWorlds } from './world-pages.js';
 import { readCw, findGateways, readGatewayList, readNamedGateways, nameGateways, gatewayAt, gateSignpostKey, readGatewayEntered,
   noteMessage, stepOutMessage, worldLoadMessage, NOTES } from './portals.js';
@@ -475,7 +475,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (p.gameSave) { p.gameSave.saver.dispose(); p.gameSave = null; }
     if (p.worldSave) { p.worldSave.saver.dispose(); p.worldSave = null; }
     p.worldOpen = null;
-    p.gateList = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null;
+    p.gateList = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null; p.saveAndGo = null;
     p.onlyReady = null;
     p.saveSource = null;
     if (p.screen?.url) URL.revokeObjectURL(p.screen.url);
@@ -545,7 +545,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   function pageContext(p, tab) {
     const mine = p.attempt;
     return {
-      p, tab, kit, shelf, tabs, resolver, moderation, openNew, say, drawChrome, discover, linkMessage, player, autoplay, postBox,
+      p, tab, kit, shelf, tabs, resolver, moderation, openNew, say, drawChrome, discover, linkMessage, player, autoplay, postBox, ways,
       auth, hearts, heartSignIn, comments, commentSignIn,
       alive: () => mine === p.attempt,
       status: (kind, text, ...actions) => status(p, kind, text, ...actions),
@@ -1515,7 +1515,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const w = pane.worldOpen;
     if (!tab) return;
     if (!w || !w.uri) { sendGame(pane, noteMessage(NOTES.save)); return; }      // a world that isn't a record yet (G8)
-    if (pane.gateBusy) return;
+    // (busy with a trip already, or the screen between places still up as the last trip's arrival fades: the player can't
+    // see the world yet, so a step into a gateway now doesn't count; stepping out and in again does)
+    if (pane.gateBusy || pane.screen) return;
     const named = nameGateways(pane.gateList && pane.gateList.length ? pane.gateList : [{ box: e.box, axis: e.axis }], w.gates).gateways;
     const g = gatewayAt(named, e.box, e.axis);
     if (!g) { sendGame(pane, noteMessage(NOTES.nowhere)); return; }
@@ -1527,12 +1529,67 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (view.state === 'dormant') { pane.gateBusy = false; sendGame(pane, noteMessage(NOTES.nowhere)); return; }
     const usable = view.state === 'open' ? view.doors.filter((d) => !d.broken) : [];
     if (!usable.length) { pane.gateBusy = false; sendGame(pane, noteMessage(NOTES.blocked)); return; }
+    const stay = () => { removeScreen(pane); pane.gateBusy = false; sendGame(pane, stepOutMessage(g)); focusTile(pane); };
+    // G7: changes since the world opened or was saved: your own world asks Save and go / Go without saving / Stay;
+    // someone else's, Go (the changes not kept) / Stay. No changes: straight through.
+    if (e.changed) {
+      const choice = await askBeforeLeaving(pane, w);
+      if (mine !== pane.attempt || pane.worldOpen !== w) { pane.gateBusy = false; return; }
+      if (choice === 'stay') { stay(); return; }
+      if (choice === 'save') {
+        const saved = await saveAndGo(pane, w);
+        if (mine !== pane.attempt || pane.worldOpen !== w) { pane.gateBusy = false; return; }
+        if (!saved) { pane.gateBusy = false; sendGame(pane, stepOutMessage(g)); return; }   // (said in the game or on the sheet; you stay)
+      }
+    }
     const sc = showScreen(pane);
     const from = { exit: g.id, world: w.uri };
     // (the next place's screen counts its minimum time from this moment, RW9)
     const go = (door) => { pane.gateBusy = false; pane.tripStarted = sc.since; tabs.go(tab.id, wayUri(w.did, key), { door: keepDoor(door), from }); };
     if (view.doors.length === 1) { go(usable[0]); return; }
-    pickDoors(pane, view, { onGo: go, onStay: () => { removeScreen(pane); pane.gateBusy = false; sendGame(pane, stepOutMessage(g)); focusTile(pane); } });
+    pickDoors(pane, view, { onGo: go, onStay: stay });
+  }
+  // G7's question, on the screen between places: → 'save' | 'go' | 'stay'.
+  function askBeforeLeaving(pane, w) {
+    const yours = auth.list().some((a) => a.did === w.did);
+    const sc = showScreen(pane, { name: w.title });
+    return new Promise((resolve) => {
+      if (yours) {
+        sc.say('You changed this world since it was saved. Save it before you go?', [
+          button('Save and go', () => resolve('save'), 'primary'), button('Go without saving', () => resolve('go')), button('Stay', () => resolve('stay'))]);
+      } else {
+        sc.say('Your changes to this world won’t be kept if you go. (Stay, and Save level in the game can save a copy where its licence allows.)', [
+          button('Go', () => resolve('go'), 'primary'), button('Stay', () => resolve('stay'))]);
+      }
+    });
+  }
+  // "Save and go" (G7): the game saves the world it has open (save-world), and Raku writes it straight back to its record
+  // (the same key, its title and licence; the gateways' names kept, G2), with no sheet. → true when saved. When it can't be
+  // done that way (no permission to upload yet), the ordinary sheet opens instead and the traveller stays.
+  async function saveAndGo(pane, w) {
+    const sc = pane.screen;
+    if (sc) sc.say('Saving…', []);
+    const msg = await new Promise((resolve) => {
+      const t = setTimeout(() => { if (pane.saveAndGo) { pane.saveAndGo = null; resolve(null); } }, WORLD_TRIP.saveMs);
+      pane.saveAndGo = (m) => { clearTimeout(t); pane.saveAndGo = null; resolve(m); };
+      sendGame(pane, { action: BLOCKS_DOWN_ACTION, payload: { kind: 'save-world' } });
+    });
+    const found = msg ? readWorldSaved(msg) : { error: 'none' };
+    const account = auth.list().find((a) => a.did === w.did) || null;
+    if (!found.world) { removeScreen(pane); sendGame(pane, noteMessage("The game couldn't save this world.")); return false; }
+    try {
+      const r = await worldSaverFor(pane).saver.saveQuietly(found, account);
+      if (r) return true;
+    } catch (err) {
+      removeScreen(pane);
+      sendGame(pane, noteMessage(`Couldn't save: ${(err && err.message) || 'try again'}`));
+      return false;
+    }
+    // (not your own world any more, or Raku needs another permission first: the sheet says what)
+    removeScreen(pane);
+    const ws = worldSaverFor(pane);
+    ws.saver.request(found);
+    return false;
   }
   // A door that is a block world (from a gateway, or from a tile's exit: G1's tile → world), opened afresh: its record
   // and file read, the arrival worked out, then the tile it names started with the world in its welcome. The tab keeps the
@@ -2179,6 +2236,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
     if (msg.kind === 'arrived') return;
     if (msg.kind === 'gateway-entered') { gatewayEntered(pane, msg); return; }
+    if (msg.kind === 'world-save-failed') { if (pane.saveAndGo) pane.saveAndGo(null); return; }
+    if (msg.kind === 'world-saved' && pane.saveAndGo) { pane.saveAndGo(msg); return; }     // (Save and go: no sheet)
     if (msg.kind === 'world-saved') {
       const found = readWorldSaved(msg);
       if (found.error) { console.warn(`[raku] a saved world was let go (${found.error})`); return; }

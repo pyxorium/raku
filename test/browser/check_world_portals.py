@@ -15,6 +15,15 @@
 #   - test signposts (?sign=, this computer only) naming a world (a tilde before its key)
 #   - tile → world (G1): a stand-in tile's exit whose signpost names a world: there, at the gateway named
 #   - the Post button on a world's tab posts the world (the rider: it posted the tile before)
+# Step 4 (writing):
+#   - changes since the world was opened or saved (G7): your own world asks Save and go / Go without saving / Stay; Stay
+#     keeps you one step out, no trip; Go without saving travels (Back finds the world as saved); Save and go has the game
+#     save the world and writes it straight back to its record (the same key, its title and licence, the gateways' names:
+#     gateways, lastGateway), then travels; someone else's world: Go / Stay
+#   - My worlds' Gateways: each gateway, its name and where it leads; Rename writes its label into the world's record;
+#     "Leads to…" with a sign-in from before round 9 says "Sign in again to allow linking gateways", and approving in the
+#     small window writes the signpost (<world key>.<gateway>) in your account: one of your worlds and its gateway, a pasted
+#     tile link, or "Lead nowhere"
 #   - no errors on the page
 #
 # Usage: python3 test/browser/check_world_portals.py <work folder> <tiles-loading-server folder> <Thunderbird Blocks tile folder> <portal worlds folder>
@@ -125,6 +134,16 @@ servers = subprocess.Popen(['node', str(COPY / 'test' / 'browser' / 'servers.mjs
 replica = subprocess.Popen(['node', str(COPY / 'test' / 'browser' / 'loader-replica.mjs'), str(LOADING_SERVER)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 time.sleep(1.5)
 
+# step 4: a second world of thunderbird.cafe's (for "Leads to…")
+D = world(T, '3n4portalddd2', 'Portal test D', 'one-side')
+stored = {}; uploads, puts = [], []
+def sniff(b):
+    if b[:2] == b'\x1f\x8b': return 'application/gzip'
+    if b[:3] == b'\xff\xd8\xff': return 'image/jpeg'
+    return None
+def allows_upload(scope, mime):
+    toks = scope.split(); acc = [t[5:] for t in toks if t.startswith('blob:')]
+    return any(a == mime for a in acc)
 HANDLES = {T: T_H, P: P_H, H: H_H}
 def route(r):
     u = urlparse(r.request.url); q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -145,6 +164,22 @@ def route(r):
         salt = 'lexicographer.space hide list v1'
         return js({'version': 1, 'salt': salt, 'accounts': [hashlib.sha256((salt + '\n' + H).encode()).hexdigest()], 'tiles': []})
     if u.hostname == 'pds.fakepds.net':
+        did = q.get('standin_did'); scope = q.get('standin_scope', '')
+        if u.path.endswith('uploadBlob'):
+            data = r.request.post_data_buffer or b''
+            mime = sniff(data) or 'application/octet-stream'
+            uploads.append({'did': did, 'mime': mime, 'len': len(data)})
+            if not allows_upload(scope, mime): return js({'error': 'ScopeMissingError', 'message': f'Missing required scope blob:{mime}'}, 403)
+            c = raw_cid(data); stored[(did, c)] = (mime, data); blobs[(did, c)] = data
+            return js({'blob': {'$type': 'blob', 'ref': {'$link': c}, 'mimeType': mime, 'size': len(data)}})
+        if u.path.endswith('putRecord'):
+            body = json.loads(r.request.post_data or '{}')
+            puts.append({'did': did, 'scope': scope, 'body': body})
+            if f'collection={body.get("collection")}' not in scope and f'repo:{body.get("collection")}' not in scope:
+                return js({'error': 'ScopeMissingError', 'message': 'Missing required scope'}, 403)
+            cid = 'bafyreiwritten' + raw_cid(json.dumps(body['record']).encode())[-12:]
+            records[(body['repo'], body['collection'], body['rkey'])] = (cid, body['record'])
+            return js({'uri': f"at://{body['repo']}/{body['collection']}/{body['rkey']}", 'cid': cid})
         if u.path.endswith('getRecord'):
             key = (q.get('repo'), q.get('collection'), q.get('rkey'))
             if key[0] in HANDLES.values(): key = ({v: k for k, v in HANDLES.items()}[key[0]], key[1], key[2])
@@ -155,7 +190,12 @@ def route(r):
             bb = blobs.get((q.get('did'), q.get('cid')))
             if bb is None: return r.fulfill(status=404, headers=cors, body='')
             return r.fulfill(status=200, headers={**cors, 'content-type': 'application/octet-stream'}, body=bb)
-        if u.path.endswith('listRecords'): return js({'records': []})
+        if u.path.endswith('listRecords'):
+            repo = q.get('repo'); coll = q.get('collection')
+            if repo in HANDLES.values(): repo = {v: k for k, v in HANDLES.items()}[repo]
+            rows = [{'uri': f'at://{d}/{c}/{k}', 'cid': v[0], 'value': v[1]} for (d, c, k), v in records.items() if d == repo and c == coll]
+            rows.sort(key=lambda x: x['uri'], reverse=True)
+            return js({'records': rows})
         if u.path.endswith('getLatestCommit'): return js({'cid': 'bafyreicommit', 'rev': '3n2juc3idnk2c'})
     r.fulfill(status=404, headers=cors, body='')
 
@@ -192,6 +232,7 @@ try:
                      'https://cdn.bsky.app/**', 'https://appmosphe.re/**', 'https://typeahead.waow.tech/**']:
             ctx.route(host, route)
         ctx.add_init_script(seed([T], RAKU_GRANT + ' atproto blob:application/gzip blob:image/jpeg'))
+
         page = ctx.new_page(); errs = []
         page.on('pageerror', lambda e: errs.append(str(e)))
         PAGES.append(page)
@@ -265,6 +306,7 @@ try:
         page.click('.nav button[aria-label="Forward"]') if page.query_selector('.nav button[aria-label="Forward"]') else page.keyboard.press('Alt+ArrowRight')
         want = G('two-gates', 1)['arrive']
         check('Forward: B again, in place, at gate-5', running('B', 40, 13, 20, 67) and wait_for(lambda: close(player()[:3], want['pos']), 15) and tf_eval('window.__mark') == m1, f'{player()}')
+        wait_for(lambda: not page.is_visible(screen), 15)
         # ---- a door to a world in another tile: a reload ----
         walk_in(G('two-gates', 0)['box'], 'we', side=-1)
         wait_for(lambda: page.is_visible('.pane.front .way-doors'), 15)
@@ -309,6 +351,121 @@ try:
         want = G('two-gates', 0)['arrive']
         check('...one step out from B\'s front door (gate-2, as the signpost names it)', wait_for(lambda: close(player()[:3], want['pos']), 20), f'{player()} {want}')
         check('...the address is the way: raku:way/thunderbird.cafe/doors.door', addr() == 'raku:way/thunderbird.cafe/doors.door', addr())
+
+        # ================= step 4: writing =================
+        def press(i):
+            tf_eval(f'__padButton({i}, true)'); time.sleep(0.15); tf_eval(f'__padButton({i}, false)'); time.sleep(0.7)
+        def build_something(x=30.5, z=40.5):
+            # a block placed with the controller's LT (a player's change: the game's changed flag goes on); the pause menu
+            # the game opens when Raku takes the keys is shut first, as a player's "Back to game"
+            tf_eval('_Tile_TestMenu(1)'); time.sleep(0.3)
+            tf_eval(f'_Tile_TestMove({x}, 13, {z}, 90, 45)'); time.sleep(0.3)
+            tf_eval('_Tile_TestHold(1)'); press(0); press(6)
+        def stones():   # stone placed by build_something, near where it looks
+            return tf_eval('(() => { let n = 0; for (let x = 4; x < 60; x++) for (let z = 34; z < 48; z++) for (let y = 13; y < 15; y++) if (_Tile_TestGetBlock(x, y, z) === 1) n++; return n; })()')
+        # (a fresh context: the same sign-in from before round 9, and a stand-in controller in every frame)
+        ctx.close()
+        ctx = br.new_context(viewport={'width': 1280, 'height': 860}, color_scheme='dark')
+        for host in ['https://relay1.us-east.bsky.network/**', 'https://plc.directory/**', 'https://public.api.bsky.app/**', 'https://pds.fakepds.net/**', 'https://lexicographer.space/**',
+                     'https://cdn.bsky.app/**', 'https://appmosphe.re/**', 'https://typeahead.waow.tech/**']:
+            ctx.route(host, route)
+        ctx.add_init_script(seed([T], RAKU_GRANT + ' atproto blob:application/gzip blob:image/jpeg'))
+        ctx.add_init_script("""(() => {
+          const pad = { id: 'Test pad (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 1,
+            buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), axes: [0, 0, 0, 0] };
+          navigator.getGamepads = () => [pad, null, null, null];
+          window.__padButton = (i, on) => { pad.buttons[i] = { pressed: on, touched: on, value: on ? 1 : 0 }; pad.timestamp++; };
+        })();""")
+        page = ctx.new_page()
+        page.on('pageerror', lambda e: errs.append(str(e)))
+        PAGES[:] = [page]
+        page.goto(RAKU + '?loader=' + LOADER); page.wait_for_selector('.addr')
+        go(A.replace(T, T_H))
+        running('A', 20, 13, 30, 68); time.sleep(2.5)
+        build_something()
+        check('(a block placed with the controller, as a player does)', wait_for(lambda: stones() == 1, 5), str(stones()))
+        walk_in(G('one-door', 0)['box'], 'we', side=+1)
+        check('your own world, changed: "Save it before you go?" with Save and go, Go without saving, Stay (G7)', wait_for(lambda: page.is_visible(screen)
+              and 'Save it before you go?' in page.inner_text(screen)
+              and page.eval_on_selector_all(f'{screen} .way-actions button', 'els => els.map((e) => e.textContent)') == ['Save and go', 'Go without saving', 'Stay'], 15),
+              page.inner_text('.pane.front')[:300])
+        page.click(f'{screen} .way-actions button:text-is("Stay")')
+        want = G('one-door', 0)['arrive']
+        check('...Stay: no trip, one step out of the doorway', wait_for(lambda: not page.is_visible(screen) and close(player()[:3], want['pos']), 10)
+              and '/cafe.thunderbird.blocks.world/3n4portalaaa2' in addr(), f'{player()} {addr()}')
+        walk_in(G('one-door', 0)['box'], 'we', side=+1)
+        wait_for(lambda: page.is_visible(f'{screen} .way-actions button:text-is("Go without saving")'), 15)
+        n_puts = len(puts)
+        page.click(f'{screen} .way-actions button:text-is("Go without saving")')
+        check('...Go without saving: on to B, nothing written', running('B', 40, 13, 20, 67) and len(puts) == n_puts)
+        page.click('.nav button[aria-label="Back"]')
+        check('...Back: A as it was saved (the block placed is gone)', running('A', 20, 13, 30, 68) and wait_for(lambda: stones() == 0, 10), str(stones()))
+        wait_for(lambda: not page.is_visible(screen), 15); time.sleep(1.5)
+        build_something()
+        check('(a block placed again)', wait_for(lambda: stones() == 1, 5), str(stones()))
+        walk_in(G('one-door', 0)['box'], 'we', side=+1)
+        wait_for(lambda: page.is_visible(f'{screen} .way-actions button:text-is("Save and go")'), 15)
+        page.click(f'{screen} .way-actions button:text-is("Save and go")')
+        def world_puts(rk): return [x for x in puts if x['body'].get('collection') == WORLD and x['body'].get('rkey') == rk]
+        check('...Save and go: the game saves, Raku writes it back to A\'s record (the same key) with no sheet', wait_for(lambda: world_puts('3n4portalaaa2'), 30)
+              and not page.is_visible('.pane.front .rk-world-dialog'), str([x['body'].get('rkey') for x in puts]))
+        rec = world_puts('3n4portalaaa2')[-1]['body']['record'] if world_puts('3n4portalaaa2') else {}
+        check('...its title and licence kept, the block in it, its gateway named: gateways [gate-1], lastGateway 1', rec.get('title') == 'Portal test A'
+              and rec.get('contentRights', {}).get('license', '').endswith('#cc-by_4__0')
+              and rec.get('gateways') == [{'id': 'gate-1', 'box': G('one-door', 0)['box'], 'axis': 'we'}] and rec.get('lastGateway') == 1
+              and rec.get('createdAt') == '2026-12-08T09:00:00.000Z' and 'updatedAt' in rec, json.dumps({k: rec.get(k) for k in ('title', 'gateways', 'lastGateway')})[:300])
+        check('...then the trip to B', running('B', 40, 13, 20, 67))
+        wait_for(lambda: not page.is_visible(screen), 15); time.sleep(1.5)
+        build_something(10.5, 40.5)
+        walk_in(G('two-gates', 1)['box'], 'ns', side=+1)
+        check('someone else\'s world, changed: Go / Stay, saying the changes won\'t be kept', wait_for(lambda: page.is_visible(screen) and 'won’t be kept' in page.inner_text(screen)
+              and page.eval_on_selector_all(f'{screen} .way-actions button', 'els => els.map((e) => e.textContent)') == ['Go', 'Stay'], 15), page.inner_text('.pane.front')[:300])
+        page.click(f'{screen} .way-actions button:text-is("Stay")')
+        check('...Stay: no trip', wait_for(lambda: not page.is_visible(screen), 10) and running('B', 40, 13, 20, 67))
+
+        # ---- My worlds: Gateways, Rename, "Leads to…" ----
+        go(f'raku:worlds/{T_H}')
+        R = '.pane.front .world-row[data-rkey="3n4portalaaa2"]'
+        wait_for(lambda: page.is_visible(R), 15)
+        tools = page.eval_on_selector_all(f'{R} .world-tools button', 'els => els.map((e) => e.textContent)')
+        check('My worlds: your world has Gateways beside Post', 'Gateways' in tools, str(tools))
+        page.click(f'{R} .world-tools button:text-is("Gateways")')
+        GA = f'{R} .world-gate[data-gate="gate-1"]'
+        check('...its gateway, named, and where it leads (B, through gate-5)', wait_for(lambda: page.is_visible(GA) and 'Gateway 1' in page.inner_text(GA)
+              and 'Portal test B, gate-5' in page.inner_text(GA), 15), page.inner_text(R)[:300])
+        page.click(f'{GA} button:text-is("Rename")'); page.fill(f'{GA} .world-gate-extra input', 'Gold gate'); page.click(f'{GA} .world-gate-extra button.primary')
+        check('Rename: the label written into the world\'s record (its gateways kept)', wait_for(lambda: world_puts('3n4portalaaa2')
+              and (world_puts('3n4portalaaa2')[-1]['body']['record'].get('gateways') or [{}])[0].get('label') == 'Gold gate'
+              and 'Gold gate' in page.inner_text(GA), 10), str(world_puts('3n4portalaaa2')[-1]['body']['record'].get('gateways')) + ' ' + page.inner_text(GA)[:200])
+        page.click(f'{GA} button:text-is("Leads to…")')
+        check('"Leads to…" with a sign-in from before round 9: "Sign in again to allow linking gateways"', wait_for(lambda: page.is_visible(f'{GA} .world-gate-form')
+              and page.is_visible(f'{GA} button:text-is("Sign in again to allow linking gateways")'), 10), page.inner_text(GA)[:300])
+        page.select_option(f'{GA} .world-gate-pick', D)
+        check('...picking one of your worlds lists its gateways to arrive through', wait_for(lambda: page.is_visible(f'{GA} .world-gate-entrance')
+              and 'Arrive through Gateway 1 (gate-1)' in page.inner_text(f'{GA} .world-gate-entrance'), 15), page.inner_text(GA)[:300])
+        page.select_option(f'{GA} .world-gate-entrance', 'gate-1')
+        n_puts = len(puts)
+        page.click(f'{GA} button:text-is("Sign in again to allow linking gateways")')
+        def sign_puts(): return [x for x in puts if x['body'].get('collection') == SIGNPOST and x['body'].get('rkey') == '3n4portalaaa2.gate-1']
+        check('...approving in the small window, the signpost is written in your account: <world key>.gate-1 → D, gate-1', wait_for(lambda: sign_puts()
+              and sign_puts()[-1]['body']['record'].get('to') == [{'world': D, 'entrance': 'gate-1'}] and sign_puts()[-1]['body']['repo'] == T, 30),
+              str([x['body'] for x in puts[n_puts:]])[:400])
+        calls = page.evaluate("JSON.parse(localStorage.getItem('standin-calls') || '[]')")
+        check('...the small window asked for "Raku" again (keeping the upload permission)', any(c.get('scope') == 'atproto include:cafe.thunderbird.authRaku blob:application/gzip blob:image/jpeg' for c in calls),
+              str([c.get('scope') for c in calls])[:300])
+        check('...and the row says where it leads now', wait_for(lambda: 'Portal test D, gate-1' in page.inner_text(GA), 10), page.inner_text(GA)[:200])
+        page.click(f'{GA} button:text-is("Leads to…")')
+        wait_for(lambda: page.is_visible(f'{GA} .world-gate-paste'), 10)
+        page.fill(f'{GA} .world-gate-paste', f'https://raku.lexicographer.space/#t=' + quote(f'at://{T_H}/{TILE}/doorstile22', safe='') + '&a=0'); page.press(f'{GA} .world-gate-paste', 'Tab')
+        wait_for(lambda: 'The tile “Doors”' in page.inner_text(GA), 10)
+        page.click(f'{GA} .world-gate-form button.primary')
+        check('a pasted Raku link to a tile: the signpost leads to that tile', wait_for(lambda: sign_puts()[-1]['body']['record'].get('to') == [{'tile': f'at://{T}/{TILE}/doorstile22'}], 15),
+              str(sign_puts()[-1]['body']['record'])[:300])
+        page.click(f'{GA} button:text-is("Leads to…")')
+        wait_for(lambda: page.is_visible(f'{GA} button:text-is("Lead nowhere")'), 10)
+        page.click(f'{GA} button:text-is("Lead nowhere")')
+        check('"Lead nowhere": the signpost emptied, the row says "Nowhere yet"', wait_for(lambda: sign_puts()[-1]['body']['record'].get('to') == [] and 'Nowhere yet' in page.inner_text(GA), 15),
+              str(sign_puts()[-1]['body']['record'])[:200])
         check('no errors on the page', not errs, str(errs)[:300])
         ctx.close(); br.close()
 finally:

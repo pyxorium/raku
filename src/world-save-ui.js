@@ -22,6 +22,7 @@ import { h } from './cards.js';
 import { openDialog, signInForm, blockedBox } from './signin-ui.js';
 import { newTid } from './tables/daisy-shared/tid.js';
 import { LICENCES, offeredLicence, licenceName, titleFromName, cleanTitle, sizeLine, bytesLine, tooBigWords, worldRecord, createLicenceMemory, copyRule } from './worlds.js';
+import { nameGateways } from './portals.js';
 
 const at = (hd) => `@${hd}`;
 
@@ -48,7 +49,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     if (origin && origin.did === account.did && origin.name === name) {
       const lock = origin.basedOn && origin.license === SA ? SA : null;      // (a copy of a CC BY-SA world stays CC BY-SA)
       return { kind: 'mine', before: { rkey: origin.rkey, uri: origin.uri, cid: origin.cid, createdAt: origin.createdAt, title: origin.title,
-        license: origin.license, did: origin.did, basedOn: origin.basedOn, lock } };
+        license: origin.license, did: origin.did, basedOn: origin.basedOn, lock, gates: origin.gates || null } };
     }
     if (origin && origin.did !== account.did) {
       const rule = copyRule(origin.license);
@@ -243,12 +244,16 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       if (w.poster) { if (job === j) status.textContent = 'Uploading the picture…'; posterRef = await auth.uploadBlob(account.did, w.poster.bytes, 'image/jpeg'); }
       if (job === j) status.textContent = 'Saving…';
       const stamp = now();
+      // round 9 (G2): the gateways named, keeping the names they had when this world was saved before (a copy or a new
+      // world starts its own: gate-1 … in the shared order)
+      const gates = nameGateways(w.gateways || [], before && before.gates ? before.gates : undefined);
       const record = worldRecord({ title: j.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: j.license,
-        tile: tileRef(), basedOn, pack: w.pack, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
+        tile: tileRef(), basedOn, pack: w.pack, gates, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
       const rkey = before ? before.rkey : newKey();
       const { uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey, record });
       if (!lock) licences.set(account.did, j.license);
-      saved.set(w.name, { rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: j.license, did: account.did, basedOn, lock });
+      saved.set(w.name, { rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: j.license, did: account.did, basedOn, lock,
+        gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true } });
       if (job !== j || !dialog || dialog.closed) return;
       j.busy = false;
       const link = uri ? h('a', { href: recordLink(uri), target: '_blank', rel: 'noopener noreferrer' }, 'See the record ↗') : null;
@@ -266,8 +271,32 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     }
   }
 
+  /**
+   * "Save and go" (round 9, G7): the world just saved in the game written straight back to the record it came from, with
+   * its title and licence as they are, no sheet. Only for your own world saved again, with the permission to upload;
+   * → { uri, cid } when written, or null when it can't be done that way (the caller shows the sheet instead).
+   */
+  async function saveQuietly(found, account) {
+    if (!found || !found.world || !account) return null;
+    const w = found.world;
+    const mode = modeFor(account, w.name);
+    if (mode.kind !== 'mine' || !(auth.coversWorlds(account.did) && auth.coversUploads(account.did))) return null;
+    const before = mode.before;
+    const world = await auth.uploadBlob(account.did, w.bytes, 'application/gzip');
+    const posterRef = w.poster ? await auth.uploadBlob(account.did, w.poster.bytes, 'image/jpeg') : null;
+    const stamp = now();
+    const gates = nameGateways(w.gateways || [], before.gates || undefined);
+    const record = worldRecord({ title: before.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: before.license,
+      tile: tileRef(), basedOn: before.basedOn || null, pack: w.pack, gates, createdAt: before.createdAt || stamp, updatedAt: stamp });
+    const { uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey: before.rkey, record });
+    saved.set(w.name, { rkey: before.rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: before.license, did: account.did,
+      basedOn: before.basedOn || null, lock: before.lock || null, gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true } });
+    return { uri, cid };
+  }
+
   return {
     request,
+    saveQuietly,
     /** The world this tab opened (step 4), so saving it knows whose it is and what its licence allows. */
     opened(info) { origin = info || null; },
     /** What this visit saved, by the game's file name (W5). */

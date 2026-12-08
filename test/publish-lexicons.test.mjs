@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runPublish, readLexicons, ACCOUNT, SCHEMA, PUBLISHED_FILE } from '../scripts/publish-lexicons.mjs';
-import { TABLES, ROOMS, GAME_SAVES, WORLDS, rakuSet } from '../src/config.js';
+import { TABLES, ROOMS, GAME_SAVES, WORLDS, GATEWAY_SIGNPOSTS, rakuSet } from '../src/config.js';
 import { POST_COLLECTION } from '../src/tile-posts.js';
 import { HEART_COLLECTION } from '../src/hearts.js';
 import { COMMENT_COLLECTION } from '../src/comments.js';
@@ -19,7 +19,7 @@ test('the set: "Raku", the wording agreed (WP6; hearts added HT15; game runs, No
   const m = l.defs.main;
   assert.equal(m.type, 'permission-set');
   assert.equal(m.title, 'Raku');
-  assert.equal(m.detail, 'Lets Raku save your match results, game runs and block worlds, show you in rooms and game lounges, post tiles from your account, and heart and comment on tile posts.');
+  assert.equal(m.detail, 'Lets Raku save your match results, game runs and block worlds (and where their gateways lead), show you in rooms and game lounges, post tiles from your account, and heart and comment on tile posts.');
   assert.deepEqual(m.permissions.map((p) => p.resource).sort(), ['repo', 'rpc']);
   for (const p of m.permissions) {
     assert.equal(p.type, 'permission');
@@ -36,7 +36,7 @@ test("the set covers exactly what Raku writes and asks passes for (config.js), a
   const rpc = m.permissions.find((p) => p.resource === 'rpc');
   const lounges = Object.values(TABLES).filter((t) => t.lounge);
   assert.deepEqual([...repo.collection].sort(), [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((t) => t.lounge.collection), POST_COLLECTION, HEART_COLLECTION, COMMENT_COLLECTION,
-    ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection].sort());
+    ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection, GATEWAY_SIGNPOSTS].sort());
   assert.deepEqual([...rpc.lxm].sort(), [...lounges.map((t) => t.lounge.enter), ROOMS.join].sort());
   // and the same lists config.js reads a grant against
   assert.deepEqual([...repo.collection].sort(), [...rakuSet().repo].sort());

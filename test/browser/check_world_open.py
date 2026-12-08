@@ -331,7 +331,7 @@ try:
               and any('Hilltop by the lake' in r and f'64 × 32 × 64 blocks · CC BY 4.0 · {SAVED_DAY}' in r for r in rows)
               and sum('A copy of another world' in r for r in rows) == 2, str(rows)[:600])
         tools = page.eval_on_selector_all('.pane.front .world-row[data-rkey="3n4own2world2"] .world-tools button', 'els => els.map((e) => e.textContent)')
-        check('...Open, Copy link, Post, Rename, Change licence, Delete', tools == ['Open', 'Copy link', 'Post', 'Rename', 'Change licence', 'Delete'], str(tools))
+        check('...Open, Copy link, Post, Gateways (round 9), Rename, Change licence, Delete', tools == ['Open', 'Copy link', 'Post', 'Gateways', 'Rename', 'Change licence', 'Delete'], str(tools))
         check('...with their pictures (none here: the stand-ins have no posters; the rows still show)', page.is_visible('.pane.front .world-row .world-pic'))
         R = '.pane.front .world-row[data-rkey="3n4own1world1"]'
         page.click(f'{R} .world-tools button:text-is("Rename")'); page.fill(f'{R} .world-edit input', 'Second hill, renamed'); page.click(f'{R} .world-edit button.primary')
@@ -371,7 +371,7 @@ try:
         Rown = '.pane.front .world-row[data-rkey="3n4own2world2"]'
         wait_for(lambda: page.is_visible(Rown), 15)
         tools = page.eval_on_selector_all(f'{Rown} .world-tools button', 'els => els.map((e) => e.textContent)')
-        check('My worlds: Post among your world\'s tools', tools == ['Open', 'Copy link', 'Post', 'Rename', 'Change licence', 'Delete'], str(tools))
+        check('My worlds: Post among your world\'s tools', tools == ['Open', 'Copy link', 'Post', 'Gateways', 'Rename', 'Change licence', 'Delete'], str(tools))
         page.click(f'{Rown} .world-tools button:text-is("Post")')
         check('...it opens the post box for the world', wait_for(lambda: page.is_visible('.rk-dialog h2:text-is("Post this world")'), 10))
         check('...in its own words', 'right in the post, in Thunderbird Blocks' in page.inner_text('.rk-dialog') and '64 × 32 × 64 blocks · CC BY 4.0' in page.inner_text('.rk-dialog'))

@@ -1831,6 +1831,14 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
 .world-tools button.primary, .world-edit button.primary { background: var(--glaze-btn); border-color: var(--glaze-btn); color: var(--glaze-ink); font-weight: 600; }
 .world-tools button.danger, .world-edit button.danger { border-color: var(--warn); color: var(--warn); }
 .world-edit .rk-world-title { flex: 1; min-width: 160px; }
+/* Round 9: a world's gateways in My worlds (gateway-pages.js) */
+.world-gates { margin-top: 8px; display: grid; gap: 6px; }
+.world-gate-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.world-gate { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; }
+.world-gate-words { color: var(--text); }
+.world-gate-form { display: grid; gap: 6px; }
+.world-gate-pick, .world-gate-entrance, .world-gate-paste { height: 32px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 13.5px; padding: 0 8px; }
+.world-gate-paste { flex: 1; min-width: 200px; }
 .rk-world-based { color: var(--text); font-size: 13.5px; }
 @media (max-width: 640px) {
   .world-row { flex-direction: column; }

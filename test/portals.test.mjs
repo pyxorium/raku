@@ -98,3 +98,31 @@ test('gateway-entered read; the messages to the tile', () => {
     { kind: 'world-load', name: 'a.cw', bytes, pack: 'winter', uri: 'at://did:plc:x/cafe.thunderbird.blocks.world/r', arrive: { box: e.box, axis: 'we' } });
   assert.deepEqual(worldLoadMessage({ name: 'a.cw', bytes, pack: 'Bad Name', arrive: { box: null } }).payload, { kind: 'world-load', name: 'a.cw', bytes });
 });
+
+// ---- step 4: writing names into records, and "Leads to…" ----
+import { worldRecord, readWorldSaved } from '../src/worlds.js';
+import { gatewayFields, destinationFor } from '../src/gateway-pages.js';
+import { coversSignposts, GATEWAY_SIGNPOSTS } from '../src/config.js';
+
+test('a saved world carries the tile\'s gateways; the record writes their names (gateways, lastGateway), labels kept', () => {
+  const cw = new Uint8Array([0x1f, 0x8b, 8, 0]);
+  const list = [{ box: { min: [40, 13, 20], max: [40, 15, 21] }, axis: 'ns' }, { box: { min: [20, 13, 30], max: [20, 14, 30] }, axis: 'we' }];
+  const found = readWorldSaved({ kind: 'world-saved', name: 'a.cw', bytes: cw, size: { x: 64, y: 32, z: 64 }, gateways: list });
+  assert.deepEqual(found.world.gateways.map((g) => g.box.min[0]), [20, 40], 'in the shared order');
+  const before = readNamedGateways({ gateways: [{ id: 'gate-3', box: list[1].box, axis: 'we', label: 'Front door' }], lastGateway: 3 });
+  const gates = nameGateways(found.world.gateways, before);
+  const r = worldRecord({ title: 'A', world: {}, size: { x: 64, y: 32, z: 64 }, license: 'x', gates, createdAt: 'now' });
+  assert.deepEqual(r.gateways, [{ id: 'gate-3', box: list[1].box, axis: 'we', label: 'Front door' }, { id: 'gate-4', box: list[0].box, axis: 'ns' }]);
+  assert.equal(r.lastGateway, 4);
+  assert.equal(worldRecord({ title: 'A', world: {}, size: { x: 1, y: 1, z: 1 }, license: 'x', createdAt: 'now' }).gateways, undefined, 'none named: no field');
+  assert.deepEqual(gatewayFields(gates), { gateways: r.gateways, lastGateway: 4 });
+});
+
+test('"Leads to…": the destination written, and the permission it needs (the "Raku" set since round 9)', () => {
+  assert.deepEqual(destinationFor({ worldUri: 'at://did:plc:x/cafe.thunderbird.blocks.world/r', entrance: 'gate-2' }), { world: 'at://did:plc:x/cafe.thunderbird.blocks.world/r', entrance: 'gate-2' });
+  assert.deepEqual(destinationFor({ worldUri: 'at://did:plc:x/cafe.thunderbird.blocks.world/r' }), { world: 'at://did:plc:x/cafe.thunderbird.blocks.world/r' }, 'no entrance: the start point');
+  assert.deepEqual(destinationFor({ tileUri: 'at://did:plc:x/ing.dasl.masl/t' }), { tile: 'at://did:plc:x/ing.dasl.masl/t' });
+  assert.equal(destinationFor({}), null);
+  assert.equal(GATEWAY_SIGNPOSTS, 'cafe.thunderbird.way.signpost');
+  assert.ok(coversSignposts('atproto include:cafe.thunderbird.authRaku') && !coversSignposts('atproto repo:cafe.thunderbird.blocks.world'));
+});

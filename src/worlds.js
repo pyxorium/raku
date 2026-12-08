@@ -4,6 +4,7 @@
 // world is first saved (W10). No DOM here (tested in Node); world-save-ui.js draws the sheet, app.js wires it to tiles.
 import { WORLDS } from './config.js';
 import { packName } from './blocks.js';
+import { readGatewayList } from './portals.js';
 
 const LICENCE = 'place.stream.metadata.contentRights#';
 /** The licences Raku offers (W3), in the order shown, each with its one line. */
@@ -58,7 +59,8 @@ export function readWorldSaved(p, limits = WORLDS) {
       && whole(p.poster.width, 1, 8192) && whole(p.poster.height, 1, 8192)) {
     poster = { bytes: pb, width: p.poster.width, height: p.poster.height };
   }
-  return { world: { name, bytes, size, blocks, poster, pack: packName(p.pack) } };
+  // round 9: the world's gateways as the tile found them when it saved ([{ box, axis }]; Raku names them when it writes)
+  return { world: { name, bytes, size, blocks, poster, pack: packName(p.pack), gateways: readGatewayList(p.gateways) } };
 }
 
 /** At most `max` characters as a reader counts them (graphemes). */
@@ -94,13 +96,19 @@ export function tooBigWords(r, limits = WORLDS) {
  * The record (cafe.thunderbird.blocks.world, W8). world and poster: the blob references uploadBlob gave back (they carry
  * the type the account server stored). For a world saved again (W5), createdAt stays and updatedAt is now.
  * pack (round 8): the pack's name, written as the lexicon's open union (#builtInPack); left out when there is none.
+ * gates (round 9): the gateways' names, written as `gateways` and `lastGateway` (worlds saved before round 9 have neither).
  */
-export function worldRecord({ title, world, poster = null, posterSize = null, size, license, tile = null, basedOn = null, pack = null, createdAt, updatedAt = null }) {
+export function worldRecord({ title, world, poster = null, posterSize = null, size, license, tile = null, basedOn = null, pack = null, gates = null, createdAt, updatedAt = null }) {
   const r = { $type: WORLDS.collection, title: cleanTitle(title), world, size: { x: size.x, y: size.y, z: size.z }, contentRights: { license } };
   if (poster && posterSize) r.poster = { image: poster, aspectRatio: { width: posterSize.width, height: posterSize.height }, alt: `A view in the block world “${r.title}”.` };
   if (tile) r.tile = { uri: tile.uri, cid: tile.cid };
   if (basedOn) r.basedOn = { uri: basedOn.uri, cid: basedOn.cid };
   if (packName(pack)) r.pack = { $type: `${WORLDS.collection}#builtInPack`, name: pack };
+  // round 9 (G2): the gateways' names (portals.js nameGateways: { gateways: [{ id, box, axis, label }], lastGateway })
+  if (gates) {
+    r.gateways = gates.gateways.map((g) => ({ id: g.id, box: { min: [...g.box.min], max: [...g.box.max] }, axis: g.axis, ...(g.label ? { label: g.label } : {}) }));
+    r.lastGateway = gates.lastGateway;
+  }
   r.createdAt = createdAt;
   if (updatedAt) r.updatedAt = updatedAt;
   return r;

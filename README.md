@@ -1420,6 +1420,18 @@ on, as it does for tiles with ways (above).
 - **Tile → world** (G1): a tile's exit whose signpost names a world takes you there (`ways.js` reads world doors).
 - **Test signposts** (RW8) name a world with a tilde before its key: `?sign=3n43qygdbls6i.gate-1:~3n4abc@pyxorium.com/gate-2`.
 - **The Post button on a world's tab posts the world** (before, it posted the tile playing it).
+- **Changes before leaving** (G7, step 4): your own world changed since it opened or was saved asks **Save and go / Go
+  without saving / Stay** on the screen; Save and go has the game save it (`save-world`) and writes it straight back to its
+  record (`saveQuietly` in `src/world-save-ui.js`: the same key, its title and licence, the gateways' names), then
+  travels; when Raku can't (no upload permission yet), the ordinary sheet opens and you stay. Someone else's world: Go /
+  Stay. Every save now writes the gateways' names (`gateways`, `lastGateway`, G2's overlap rule; a copy starts its own).
+- **My worlds' Gateways** (G5, `src/gateway-pages.js`): each gateway of your world (its label or "Gateway 1"), where it
+  leads, **Rename** (the label, in the world's record) and **Leads to…** (one of your worlds and the gateway you arrive
+  through, or its start point; or a pasted Raku or `at://` link to anyone's world or tile; **Lead nowhere**); Save writes
+  the signpost `<world key>.<gateway>` in your account. The "Raku" set gained `cafe.thunderbird.way.signpost`
+  (`GATEWAY_SIGNPOSTS`, `coversSignposts`); a sign-in from before says **Sign in again to allow linking gateways** (the
+  small window asks for "Raku" again, keeping the upload permission). The sign-in description's scope names the set, so
+  it (and `deploy.yml`'s check) is unchanged.
 - Unit tests: `test/portals.test.mjs`, `test/ways.test.mjs` (world doors), `test/blocks.test.mjs`. Browser:
   `test/browser/check_world_portals.py` (`<work> <tiles-loading-server> <Thunderbird Blocks tile folder> <portal worlds
   folder>`: version 7's candidate, `portal_worlds.py`'s output).
@@ -1483,6 +1495,7 @@ and open http://127.0.0.1:5181/.
 | `src/s2pa.js`, `src/s2pa-check.js` | signed videos (S2PA): a piece's signature checked (with `@noble/curves`), and whose key it was when the record was made: renderer-host's, passed on |
 | `src/ways.js` | ways: reading a tile's `/ways.json`, signposts, places and doors; the way messages; test signposts |
 | `src/portals.js` | portals between block worlds (round 9): reading a world's file, finding and naming its gateways, the gateway messages |
+| `src/gateway-pages.js` | My worlds' gateways (round 9): where each leads, Rename, "Leads to…" |
 | `src/sprite-games.js` | sprite games and the Game Host Kit: a game's messages (host, player, the character with its entry, open-profile), the character from rpg.actor's Compendium or the account's own record, or the account's Atmochi pet (its record, the trim's arithmetic), "Character in tiles" and the menu's line |
 | `src/pet-sheet.js` | Atmochi pets (Nov 27 2026): the browser's part of getting a pet's sheet ready (the empty band above the pet cut, drawn twice as big, pixel for pixel) |
 | `src/game-saves.js`, `src/game-save-ui.js`, `src/games/` | game saves: which tile may save what, the tile running in a tab or a tile post, the record checked and filled in, Raku's prompt (in a tab, or over the window for a tile post); each game's record check (a copy from the game's repo) |

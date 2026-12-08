@@ -246,7 +246,7 @@ export function rakuSet() {
   const lounges = Object.values(TABLES).filter((t) => t.lounge).map((t) => t.lounge);
   return {
     repo: [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((L) => L.collection), TILE_POSTS.collection, HEARTS.collection,
-      COMMENTS.collection, ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection],
+      COMMENTS.collection, ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection, GATEWAY_SIGNPOSTS],
     rpc: [...lounges.map((L) => L.enter), ROOMS.join],
   };
 }
@@ -303,6 +303,9 @@ export function coversGame(scope, game) { return !!game && has(readGrant(scope),
 export function coversHearts(scope) { return has(readGrant(scope), 'repo', HEARTS.collection); }
 /** Does a sign-in's permissions cover comments (CM1)? A sign-in from before comments doesn't: "Sign in again to comment". */
 export function coversComments(scope) { return has(readGrant(scope), 'repo', COMMENTS.collection); }
+/** Does a sign-in's permissions cover writing where a block world's gateways lead (round 9, G5: signposts)? A sign-in from
+ *  before the "Raku" set gained them doesn't: "Sign in again to allow linking gateways". */
+export function coversSignposts(scope) { return has(readGrant(scope), 'repo', GATEWAY_SIGNPOSTS); }
 /** Does a sign-in's permissions cover saving block worlds' records? A sign-in from before worlds doesn't. (Uploading the
  *  world file and its picture is a separate permission, asked only when needed: W10.) */
 export function coversWorlds(scope) { return has(readGrant(scope), 'repo', WORLDS.collection); }
@@ -481,9 +484,12 @@ export const WORLDS = Object.freeze({
   tile: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3zem5m6qktq',
   fetchMs: 30000, pageSize: 50,
 });
+// Where a block world's gateway leads (round 9, G4, G5): an ordinary signpost (the ways lexicon, from maze-tiles), written in
+// the world author's own account from My worlds' "Leads to…"; in the "Raku" set since round 9.
+export const GATEWAY_SIGNPOSTS = 'cafe.thunderbird.way.signpost';
 // Portals between block worlds (round 9): the screen between worlds goes once the world has opened (the tile's
 // gateways message), or after loadMs at the latest.
-export const WORLD_TRIP = Object.freeze({ loadMs: 20000 });
+export const WORLD_TRIP = Object.freeze({ loadMs: 20000, saveMs: 20000 });   // saveMs: Save and go's wait for the game's save
 // "Sign in again to allow saving worlds" (W10): the "Raku" set and the two upload permissions together.
 export const WORLD_SCOPE = `${RAKU_SCOPE} ${WORLDS.uploads.map((t) => `blob:${t}`).join(' ')}`;
 // "Play here" (claude/raku-play-here-plan.md): a tile post's tile running in its post. awayMs: how long fully out of view

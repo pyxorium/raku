@@ -10,6 +10,7 @@ import { NetError, fetchJson, fetchLimited } from './net.js';
 import { rawCid } from './tables/pinned.js';
 import { h } from './cards.js';
 import { LICENCES, offeredLicence, licenceName, readWorldRecord, sizeLine, dateLine, cleanTitle, copyRule } from './worlds.js';
+import { drawGateways } from './gateway-pages.js';
 
 const worldUri = (did, rkey) => `at://${did}/${WORLDS.collection}/${rkey}`;
 
@@ -95,12 +96,13 @@ export async function drawWorlds(ctx, actor) {
       if (!alive()) { URL.revokeObjectURL(u); return; }
       urls.push(u); pic.replaceChildren(h('img', { src: u, alt: '' }));
     }).catch(() => {});
-    const write = async (next, done) => {
+    const write = async (next, done, { redraw = true } = {}) => {
       const cur = auth.current();
       try {
         await auth.putRecord(cur.did, { collection: WORLDS.collection, rkey, record: next });
-        value = next; draw(); say(done);
-      } catch (err) { say(err?.code === 'scope' ? 'Approve “Raku” again (the account menu: sign in again) to change your worlds.' : `Couldn't save the change: ${err?.message || 'try again'}.`); }
+        value = next; if (redraw) draw(); say(done);
+        return true;
+      } catch (err) { say(err?.code === 'scope' ? 'Approve “Raku” again (the account menu: sign in again) to change your worlds.' : `Couldn't save the change: ${err?.message || 'try again'}.`); return false; }
     };
     function draw() {
       const r = read();
@@ -119,7 +121,11 @@ export async function drawWorlds(ctx, actor) {
       const copy = btn('Copy link', async () => { try { await navigator.clipboard.writeText(shareLink(uri)); say('Link copied.'); } catch { say(`The world's address: ${uri}`); } });
       // Post (W6): a world post in Tile posts, through Raku's post box (your own worlds only).
       const post = ctx.postBox ? btn('Post', () => ctx.postBox.openForWorld({ did, rkey })) : null;
-      tools.replaceChildren(...[open, copy, ...(mineNow() ? [post, btn('Rename', () => askRename()), btn('Change licence', () => askLicence()), btn('Delete', () => askDelete())] : [])].filter(Boolean));
+      // Round 9 (G5): your world's gateways, each with where it leads, Rename and "Leads to…" (gateway-pages.js)
+      const gates = ctx.ways ? btn('Gateways', () => extra.replaceChildren(drawGateways({ did, handle, rkey, pds, auth, resolver, ways: ctx.ways, say,
+        value: () => value, ownWorlds,
+        saveWorld: async (next, words) => { if (!(await write(next, words, { redraw: false }))) throw new Error('not saved'); } }))) : null;
+      tools.replaceChildren(...[open, copy, ...(mineNow() ? [post, gates, btn('Rename', () => askRename()), btn('Change licence', () => askLicence()), btn('Delete', () => askDelete())] : [])].filter(Boolean));
     }
     function askRename() {
       const w = read().world;
@@ -171,13 +177,16 @@ export async function drawWorlds(ctx, actor) {
     return li;
   }
 
+  // (your worlds listed so far, for "Leads to…")
+  const loaded = [];
+  const ownWorlds = () => loaded.map((x) => ({ uri: x.uri, rkey: x.rkey, title: readWorldRecord(x.value).world?.title || cleanTitle(x.value && x.value.title) || 'A world' }));
   let cursor = null;
   async function page() {
     more.disabled = true;
     try {
       const got = await listWorlds({ pds, did, cursor });
       if (!alive()) return;
-      got.records.forEach((rec) => list.append(row(rec)));
+      got.records.forEach((rec) => { loaded.push({ uri: worldUri(did, rec.uri.split('/').pop()), rkey: rec.uri.split('/').pop(), value: rec.value }); list.append(row(rec)); });
       cursor = got.cursor;
       more.hidden = !cursor || got.records.length < WORLDS.pageSize;
       empty.hidden = list.children.length > 0;

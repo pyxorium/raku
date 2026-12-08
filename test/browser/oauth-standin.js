@@ -28,13 +28,14 @@ const SETS = {
 // "Raku" (claude/raku-write-posts-plan.md, WP3): expanded in the grouped form Bluesky handed back in the probe (Nov 8 2026),
 // with hearts' collection since Nov 11 (claude/raku-hearts-plan.md, HT2), Cosmic Junkyard's runs since Nov 19
 // (claude/cosmic-junkyard-v2-plan.md), and Prism's games since Nov 22 (claude/prism-tile-plan.md, stage 4), and Contagion's since Nov 24
-// (claude/contagion-tile-plan.md, stage 4), and block worlds since Dec 2026 (claude/classicube-round7-notes.md, W9). Upload
+// (claude/contagion-tile-plan.md, stage 4), and block worlds since Dec 2026 (claude/classicube-round7-notes.md, W9), and the
+// gateways' signposts since round 9 (claude/classicube-round9-notes.md, G5). Upload
 // permissions (blob:…, asked beside the set for worlds, W10) are handed back as asked.
 // localStorage standin-partial: the server leaves tile posts out (a refused or older grant, for the "approve again" path);
 // standin-nohearts: it leaves hearts out (a sign-in from before hearts, or "Raku" refused again, HT14); standin-nocomments:
 // it leaves comments out (a sign-in from before comments, or "Raku" refused again; claude/raku-comments-plan.md); standin-nogames: it
 // leaves the game runs and games out ("Raku" refused again, after game runs joined).
-SETS['include:cafe.thunderbird.authRaku'] = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.tile.comment&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game&collection=cafe.thunderbird.blocks.world rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*';
+SETS['include:cafe.thunderbird.authRaku'] = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.tile.comment&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game&collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.way.signpost rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*';
 const expandOne = (s) => {
   if (s !== 'include:cafe.thunderbird.authRaku') return SETS[s] || s;
   let g = SETS[s];
