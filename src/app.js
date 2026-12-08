@@ -73,9 +73,11 @@ import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
-import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS } from './config.js';
+import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP } from './config.js';
 import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory } from './blocks.js';
 import { drawWorlds } from './world-pages.js';
+import { readCw, findGateways, readGatewayList, readNamedGateways, nameGateways, gatewayAt, gateSignpostKey, readGatewayEntered,
+  noteMessage, stepOutMessage, worldLoadMessage, NOTES } from './portals.js';
 import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterChoice, createCharacterNotes, peekPet, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
 import { petPicture } from './pet-sheet.js';
 import { recognizePlayer, createPlayerCheck, playedBy, badgeWords } from './known-players.js';
@@ -99,7 +101,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   const tabs = createTabs();
   // Ways (RW8): on this computer, ?sign=… in Raku's address can fill a signpost for testing; the live Raku ignores it.
   const wayOverrides = testSignposts(loc);
-  const ways = createWayReader({ resolver, moderation, overrides: wayOverrides });
+  const ways = createWayReader({ resolver, moderation, overrides: wayOverrides, readWorld: readWorldRecord, defaultTile: WORLDS.tile });
   const panes = new Map();          // tab id -> pane state
   const labAnswers = [];            // the lab setting: each renderer's answers this visit, for rakuLab.summary()
   const largeOk = new Set();        // tiles the visitor said "Open anyway" to, this visit
@@ -146,7 +148,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     onclick: () => {
       const pn = paneFor(tabs.active);
       const k = pn.keep;
-      if (k && k.kind === 'tile') postBox.openForTile({ did: k.did, rkey: k.rkey });
+      // a world's tab posts the world, not the tile playing it (round 9's rider: the first world post showed the tile's card)
+      const wo = pn.worldOpen && pn.worldOpen.uri ? pn.worldOpen : null;
+      if (wo) postBox.openForWorld({ did: wo.did, rkey: wo.rkey });
+      else if (k && k.kind === 'tile') postBox.openForTile({ did: k.did, rkey: k.rkey });
       else if (pn.record?.song) postBox.openForSong(pn.record.song);
     } },
   icon('posts', 16), h('span', { class: 'lbl' }, 'Post'));
@@ -470,6 +475,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (p.gameSave) { p.gameSave.saver.dispose(); p.gameSave = null; }
     if (p.worldSave) { p.worldSave.saver.dispose(); p.worldSave = null; }
     p.worldOpen = null;
+    p.gateList = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null;
     p.onlyReady = null;
     p.saveSource = null;
     if (p.screen?.url) URL.revokeObjectURL(p.screen.url);
@@ -482,9 +488,13 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const p = paneFor(tab);
     const uri = current(tab);
     if (p.uri === uri) return;
-    p.uri = uri;
-    clearPane(p);
     const arrival = arrivalFor(tab);
+    // Round 9 (G6): a trip from one block world to another in the same tile swaps the world in place (no reload, the
+    // music carries on); anything else starts afresh.
+    const inPlace = swapPlan(p, tab, uri);
+    p.uri = uri;
+    if (inPlace) { swapWorld(p, tab, uri, inPlace, arrival); return; }
+    clearPane(p);
     if (!uri) { p.title = 'New tab'; p.shownAddress = ''; p.state = 'new'; drawFirstScreen(p, tab); return; }
     const target = parseTarget(uri);
     if (target.ok && target.kind === 'shelf') { drawYourShelf(pageContext(p, tab)); drawChrome(); return; }
@@ -492,7 +502,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (target.ok && target.kind === 'room') { rooms.draw(p, tab); drawChrome(); return; }
     if (target.ok && target.kind === 'account') { drawAccountTiles(pageContext(p, tab), target.actor); return; }
     if (target.ok && target.kind === 'worlds') { drawWorlds(pageContext(p, tab), target.actor); return; }
-    if (target.ok && target.kind === 'record' && target.collection === WORLDS.collection) { openWorld(p, tab, target); return; }
+    if (target.ok && target.kind === 'record' && target.collection === WORLDS.collection) { openWorld(p, tab, target, arrival); return; }
     if (target.ok && target.kind === 'table') { openTable(p, tab, target.id, target.sub); return; }
     if (target.ok && target.kind === 'discover') { drawDiscover(pageContext(p, tab), { source: target.source }); return; }
     if (target.ok && target.kind === 'search') { drawDiscover(pageContext(p, tab), { source: 'search', query: target.query }); return; }
@@ -639,7 +649,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       drawChrome();
     } else if (world) {
       p.title = world.title;
-      p.shownAddress = world.uri;
+      if (!opts.viaWay) p.shownAddress = world.uri;   // (reached by a way: the tab keeps the way's address, RW2)
       resolver.checkedHandle(did).then((handle) => { if (handle) keep.by = handle; });
       drawChrome();
     } else {
@@ -710,7 +720,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
             if (check) { const c = check; check = null; checkRecord(c, alive, (kind) => recordNote(p.el, kind, () => reload(tab.id))); }
             // The screen between places (ways): a destination without ways shows after a moment; one with ways when it
             // says hello (fromWayTile), or after a while if it never does.
-            if (p.screen) { const s = p.screen; p.timers.push(setTimeout(() => { if (alive() && p.screen === s) revealScreen(p, 0); }, p.ways ? WAYS.helloMs : WAYS.plainMs)); }
+            if (p.screen) { const s = p.screen; p.timers.push(setTimeout(() => { if (alive() && p.screen === s) revealScreen(p, 0); }, p.worldOpen ? WORLD_TRIP.loadMs : p.ways ? WAYS.helloMs : WAYS.plainMs)); }
             // RW10: a tile opened in the tab in front gets the keys once its page is in (twice, as its page settles); with
             // the screen between places up, revealScreen hands them over when it goes.
             else for (const ms of KEYS_AFTER_MS) p.timers.push(setTimeout(() => { if (alive() && !p.screen) focusIfFront(p); }, ms));
@@ -959,6 +969,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.title = door.name;
     drawChrome();
     showScreen(p, { name: door.name, by: door.by });
+    if (door.world) { enterWorldDoor(p, tab, door, arrival); return; }
     openTile(p, tab, door.tile, { way: { door, entrance: (arrival && arrival.entrance) || door.entrance } });
   }
 
@@ -1272,6 +1283,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const live = () => playing === pane && pane.attempt === mine;
     const sc = showScreen(pane, { name: door.name, by: door.by });
     const blocked = (why) => { if (live()) stay(`The way is blocked. ${why || ''}`.trim()); };
+    // Round 9: worlds travel in tabs (owner, Dec 8), so a way into a block world stops here, saying so.
+    if (door.world) { if (live()) stay('This way leads to a block world: open this tile in its own tab to go there.'); return; }
     let record, account;
     try {
       if (await moderation.isAccountHidden(door.did) || await moderation.isHidden(door.did, door.rkey)) { blocked("Where it leads isn't shown in Raku."); return; }
@@ -1484,6 +1497,148 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       sc.pic.hidden = false;
     } catch { /* the calm colour stays */ }
   }
+  // ---------- portals between block worlds (Thunderbird Blocks round 9, claude/classicube-round9-notes.md) ----------
+  // The tile finds a world's gateways and says when the player walks into one (gateway-entered); Raku names the gateway
+  // (portals.js: the world record's names, or for a world saved before round 9 the shared order), reads its signpost from
+  // the world author's own account (<world's key>.<gateway's name>: nobody else can redirect your gateways, G4), and
+  // takes the traveller on as a tile's exit does: nowhere yet or blocked → a note in the game and you stay; one door →
+  // the screen, then there; several → "Pick a door" with "Stay here" (back one step out of the gateway). A trip to a
+  // world in the same tile swaps the world in place (world-load: G6, the music carries on); otherwise the destination
+  // starts afresh. You arrive one step out from the gateway named (G3; the tile places you), or at the start point with
+  // "The gateway was closed; you arrive at the start." In a post, a note: worlds travel in tabs (owner, Dec 8).
+  const paneTab = (pane) => { for (const [id, x] of panes) if (x === pane) return tabs.list.find((t) => t.id === id) || null; return null; };
+  async function gatewayEntered(pane, msg) {
+    const e = readGatewayEntered(msg);
+    if (!e || !pane.frame) return;
+    if (pane.post) { sendGame(pane, noteMessage(NOTES.inPost)); return; }
+    const tab = paneTab(pane);
+    const w = pane.worldOpen;
+    if (!tab) return;
+    if (!w || !w.uri) { sendGame(pane, noteMessage(NOTES.save)); return; }      // a world that isn't a record yet (G8)
+    if (pane.gateBusy) return;
+    const named = nameGateways(pane.gateList && pane.gateList.length ? pane.gateList : [{ box: e.box, axis: e.axis }], w.gates).gateways;
+    const g = gatewayAt(named, e.box, e.axis);
+    if (!g) { sendGame(pane, noteMessage(NOTES.nowhere)); return; }
+    pane.gateBusy = true;
+    const mine = pane.attempt;
+    const key = gateSignpostKey(w.rkey, g.id);
+    const view = await ways.lookUp(w.did, key).catch(() => ({ state: 'error', doors: [] }));
+    if (mine !== pane.attempt || pane.worldOpen !== w) { pane.gateBusy = false; return; }
+    if (view.state === 'dormant') { pane.gateBusy = false; sendGame(pane, noteMessage(NOTES.nowhere)); return; }
+    const usable = view.state === 'open' ? view.doors.filter((d) => !d.broken) : [];
+    if (!usable.length) { pane.gateBusy = false; sendGame(pane, noteMessage(NOTES.blocked)); return; }
+    const sc = showScreen(pane);
+    const from = { exit: g.id, world: w.uri };
+    // (the next place's screen counts its minimum time from this moment, RW9)
+    const go = (door) => { pane.gateBusy = false; pane.tripStarted = sc.since; tabs.go(tab.id, wayUri(w.did, key), { door: keepDoor(door), from }); };
+    if (view.doors.length === 1) { go(usable[0]); return; }
+    pickDoors(pane, view, { onGo: go, onStay: () => { removeScreen(pane); pane.gateBusy = false; sendGame(pane, stepOutMessage(g)); focusTile(pane); } });
+  }
+  // A door that is a block world (from a gateway, or from a tile's exit: G1's tile → world), opened afresh: its record
+  // and file read, the arrival worked out, then the tile it names started with the world in its welcome. The tab keeps the
+  // way's address (RW2); the screen shows the world's poster and goes once the world has opened.
+  async function enterWorldDoor(p, tab, door, arrival) {
+    const mine = p.attempt;
+    const alive = () => mine === p.attempt;
+    if (p.screen) p.screen.forWorld = true;
+    try {
+      const loaded = await loadWorld(door.did, door.rkey);
+      if (!alive()) return;
+      worldPoster(p, door.did, loaded.pds, loaded.info.poster);
+      const a = await arrivalIn(loaded.info, (arrival && arrival.entrance) || door.entrance);
+      if (!alive()) return;
+      openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, ...a }, viaWay: true });
+    } catch (err) {
+      if (alive()) wayBlocked(p, tab, err instanceof NetError ? err.message : "Couldn't open this world.");
+    }
+  }
+  // Whether a new address in this tab can swap the world in place (G6): the tile running is a block tile with a world
+  // open, and the destination is a world in that same tile (a world door kept in the tab's history, or a world's own
+  // address reached by Back or Forward, e.g. back to where a trip began). Not on Reload, nor for a way read afresh.
+  function swapPlan(p, tab, uri) {
+    if (p.noSwap) { p.noSwap = false; return null; }
+    if (!p.frame || !p.blocksRunning || p.post || p.freshRecord) return null;
+    const run = runningTile(p);
+    const target = parseTarget(uri);
+    if (!run || !target.ok) return null;
+    const st = stateAt(tab) || {};
+    if (target.kind === 'way' && st.door && st.door.world && !p.freshWay) {
+      const t = parseAtUri(st.door.tile);
+      return t && t.did === run.did && t.rkey === run.rkey ? { door: st.door } : null;
+    }
+    // (a world's own address: only going Back or Forward along a trail; typed or opened afresh, it starts afresh)
+    if (target.kind === 'record' && target.collection === WORLDS.collection && (tab.moved === 'back' || tab.moved === 'forward')) return { target };
+    return null;
+  }
+  async function swapWorld(p, tab, uri, plan, arrival) {
+    const token = Symbol('swap');
+    p.swapToken = token;
+    const live = () => p.swapToken === token && p.uri === uri;
+    const door = plan.door || null;
+    hideStatus(p);
+    p.title = door ? door.name : 'World';
+    p.shownAddress = door ? uri : plan.target.uri;
+    drawChrome();
+    const sc = showScreen(p, door ? { name: door.name, by: door.by } : {});
+    sc.forWorld = true;
+    try {
+      let did = door && door.did, rkey = door && door.rkey;
+      if (!door) {
+        did = await resolver.didFor(plan.target.actor);
+        if (await moderation.isAccountHidden(did)) throw new Error('hidden');
+        rkey = plan.target.rkey;
+      }
+      const loaded = await loadWorld(did, rkey);
+      if (!live()) return;
+      const run = runningTile(p), t = parseAtUri(loaded.tileUri);
+      if (!run || !t || t.did !== run.did || t.rkey !== run.rkey) throw new Error('another tile');
+      if (!door) { sc.nameEl.textContent = loaded.title; sc.byEl.textContent = loaded.info.handle && loaded.info.handle !== did ? `by @${loaded.info.handle}` : ''; }
+      worldPoster(p, did, loaded.pds, loaded.info.poster);
+      const a = await arrivalIn(loaded.info, (arrival && arrival.entrance) || (door && door.entrance) || null);
+      if (!live()) return;
+      const info = { ...loaded.info, ...a };
+      p.worldOpen = info;
+      p.gateList = [];
+      p.gateBusy = false;
+      p.title = info.title;
+      if (!door) p.shownAddress = info.uri;
+      if (a.closed) p.pendingNote = NOTES.closed;
+      worldSaverFor(p).saver.opened(info);
+      if (door) {
+        // the way's account by its handle once checked, as openWay shows it (RW2)
+        const wt = parseTarget(uri), shown = p.shownAddress;
+        if (wt.ok && wt.kind === 'way') resolver.didFor(wt.actor).then((d) => resolver.checkedHandle(d)).then((hd) => {
+          if (hd && live() && p.shownAddress === shown) { p.shownAddress = wayUri(hd, wt.rkey); drawChrome(); }
+        }).catch(() => {});
+      }
+      drawChrome();
+      sendGame(p, worldLoadMessage({ name: info.name, bytes: info.bytes, pack: info.pack, uri: info.uri, arrive: info.arrive }));
+      setTimeout(() => { if (p.screen === sc) revealScreen(p, 0); }, WORLD_TRIP.loadMs);
+    } catch {
+      if (!live()) return;
+      // anything else (hidden, unreadable, another tile): start afresh the ordinary way, which says plainly what's wrong
+      p.tripStarted = sc.since;
+      removeScreen(p);
+      p.noSwap = true;
+      p.uri = undefined;
+      show(tab);
+    }
+  }
+  // A world's poster on the screen between places (as a tile's banner, RW4).
+  async function worldPoster(p, did, pds, cid) {
+    const sc = p.screen;
+    if (!sc || !cid || !pds) return;
+    try {
+      const buf = await files.get(pds, did, cid, { left: WAYS.bannerBytes });
+      const type = buf && sniffPicture(new Uint8Array(buf));
+      if (!type || p.screen !== sc) return;
+      if (sc.url) URL.revokeObjectURL(sc.url);
+      sc.url = URL.createObjectURL(new Blob([buf], { type }));
+      sc.pic.src = sc.url;
+      sc.pic.hidden = false;
+    } catch { /* the calm colour stays */ }
+  }
+
   // "Pick a door": the places a way leads to, on the screen; "Stay here" on the way out of a place, Back on a way
   // opened by its address.
   function pickDoors(p, view, { onGo, onStay = null, onBack = null }) {
@@ -2013,6 +2168,17 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     return pane.worldSave;
   }
   function fromBlocks(pane, msg) {
+    if (msg.kind === 'gateways') {
+      // Round 9: the world's gateways as the tile found them (after every world opens); the first also says the game
+      // is running a world, so a later trip can swap worlds in place.
+      pane.gateList = readGatewayList(msg.list);
+      pane.blocksRunning = true;
+      if (pane.pendingNote) { sendGame(pane, noteMessage(pane.pendingNote)); pane.pendingNote = null; }
+      if (pane.screen && pane.screen.forWorld) revealScreen(pane, 0);
+      return;
+    }
+    if (msg.kind === 'arrived') return;
+    if (msg.kind === 'gateway-entered') { gatewayEntered(pane, msg); return; }
     if (msg.kind === 'world-saved') {
       const found = readWorldSaved(msg);
       if (found.error) { console.warn(`[raku] a saved world was let go (${found.error})`); return; }
@@ -2031,7 +2197,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // A world the tab opened (step 4): handed over in the welcome, and the sheet told whose it is (saving it again,
       // or a copy, W2). Round 8 (B4): with the pack chosen last, and the world's own pack, which wins.
       const w = pane.worldOpen || null;
-      sendGame(pane, welcomeMessage({ world: w ? { name: w.name, bytes: w.bytes, pack: w.pack } : null, pack: packs.get() }));
+      sendGame(pane, welcomeMessage({ world: w ? { name: w.name, bytes: w.bytes, pack: w.pack, uri: w.uri, arrive: w.arrive } : null, pack: packs.get() }));
+      if (w && w.closed) pane.pendingNote = NOTES.closed;
       if (w) worldSaverFor(pane).saver.opened(w);
       return;
     }
@@ -2059,11 +2226,25 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (got.bytes[0] !== 0x1f || got.bytes[1] !== 0x8b) throw new NetError('changed', "The world's file isn't one the game can open.");
     const handle = await resolver.checkedHandle(did).catch(() => null);
     const w = r.world;
-    return { title: w.title, tileUri: w.tile || WORLDS.tile,
+    return { title: w.title, tileUri: w.tile || WORLDS.tile, pds,
       info: { uri: `at://${did}/${WORLDS.collection}/${rkey}`, cid: rec.cid, did, rkey, name: worldFileName(w.title), title: w.title, license: w.license,
-        handle: handle || did, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: got.bytes.slice().buffer } };
+        handle: handle || did, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: got.bytes.slice().buffer,
+        gates: readNamedGateways(rec.value), poster: w.poster } };
   }
-  async function openWorld(p, tab, target) {
+  // Round 9 (G3): where a traveller arriving through gateway `entrance` stands: that gateway's box in the world just
+  // loaded (its record's names, or, for a world saved before round 9, its file's gateways numbered in the shared order).
+  // → { arrive: { box, axis } | null, closed: true when a gateway was asked for and the world has none of that name }
+  async function arrivalIn(info, entrance) {
+    if (!entrance) return { arrive: null, closed: false };
+    let named = info.gates && info.gates.named ? info.gates.gateways : null;
+    if (!named) {
+      const cw = await readCw(new Uint8Array(info.bytes));
+      named = cw ? nameGateways(findGateways(cw)).gateways : [];
+    }
+    const g = named.find((x) => x.id === entrance);
+    return g ? { arrive: { box: g.box, axis: g.axis }, closed: false } : { arrive: null, closed: true };
+  }
+  async function openWorld(p, tab, target, arrival = null) {
     const mine = p.attempt;
     const alive = () => mine === p.attempt;
     p.title = 'World';
@@ -2082,7 +2263,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       }
       const loaded = await loadWorld(did, target.rkey, { onTitle: (t) => { if (alive()) { p.title = t; drawChrome(); status(p, 'loading', `Opening “${t}”…`); } } });
       if (!alive()) return;
-      openTile(p, tab, loaded.tileUri, { world: loaded.info });
+      const a = await arrivalIn(loaded.info, arrival && arrival.entrance);
+      if (!alive()) return;
+      openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, ...a } });
     } catch (err) {
       if (!alive()) return;
       p.state = 'error';
@@ -2330,8 +2513,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const k = p.keep;
     starBtn.hidden = !k;
     const song = p.record?.song;
-    postBtn.hidden = !((k && k.kind === 'tile' && canPostTile(k.did, auth.list())) || (song && song.playable && canPostTile(song.did, auth.list())));
-    const postWhat = song && !k ? (song.video ? 'this video' : 'this song') : 'this tile';
+    const wo = p.worldOpen && p.worldOpen.uri ? p.worldOpen : null;
+    postBtn.hidden = wo ? !canPostTile(wo.did, auth.list())
+      : !((k && k.kind === 'tile' && canPostTile(k.did, auth.list())) || (song && song.playable && canPostTile(song.did, auth.list())));
+    const postWhat = wo ? 'this world' : song && !k ? (song.video ? 'this video' : 'this song') : 'this tile';
     postBtn.title = postBtn.ariaLabel = `Post ${postWhat} to Tile posts`;
     postBtn.setAttribute('aria-label', `Post ${postWhat} to Tile posts`);
     saveFileBtn.hidden = !p.saveSource;

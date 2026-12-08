@@ -481,6 +481,9 @@ export const WORLDS = Object.freeze({
   tile: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3zem5m6qktq',
   fetchMs: 30000, pageSize: 50,
 });
+// Portals between block worlds (round 9): the screen between worlds goes once the world has opened (the tile's
+// gateways message), or after loadMs at the latest.
+export const WORLD_TRIP = Object.freeze({ loadMs: 20000 });
 // "Sign in again to allow saving worlds" (W10): the "Raku" set and the two upload permissions together.
 export const WORLD_SCOPE = `${RAKU_SCOPE} ${WORLDS.uploads.map((t) => `blob:${t}`).join(' ')}`;
 // "Play here" (claude/raku-play-here-plan.md): a tile post's tile running in its post. awayMs: how long fully out of view

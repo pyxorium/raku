@@ -579,6 +579,7 @@ are. Rules in `src/ways.js`; the host in `src/app.js` (`hostWays`, `fromWayTile`
 - **Test signposts** (RW8), on 127.0.0.1 only, as the travel page's: `?sign=<signpost key>:<place key>[@<account>]/<entrance>`
   (several destinations with commas; nothing after the colon is dormant) treats that signpost as filled; a dashed
   "test signposts" mark shows beside the address box. E.g. `http://127.0.0.1:5180/?sign=winter-forest.wardrobe:maze@pyxorium.com/obelisk`.
+  A block world as a destination (round 9): a tilde before its record key, e.g. `?sign=<world key>.gate-1:~<world key>@pyxorium.com/gate-2`.
   The live Raku ignores it.
 - Unit tests: `test/ways.test.mjs`. Browser: `test/browser/check_ways.py` (below).
 
@@ -1392,6 +1393,37 @@ who Raku is, R1).
   <Thunderbird Blocks tile folder>`, the real tile saved in its own menu, a stand-in account server that reads uploads'
   types from the bytes and refuses mismatched records), `test/browser/check_blocks_tile.py` (12).
 
+## Portals between block worlds (Dec 2026): Thunderbird Blocks round 9
+
+Planned in `claude/classicube-round9-notes.md` (G1 to G14). Thunderbird Blocks version 7 finds a world's **gateways**
+(touching portal panes of one kind) and says when the player walks into one; Raku names them and carries the traveller
+on, as it does for tiles with ways (above).
+
+- **Names** (`src/portals.js`, G2): `gate-1`, `gate-2`, … in the world record's optional `gateways` (with `lastGateway`, so
+  a removed gateway's name is never given again); a world saved before round 9 has its gateways numbered in the shared
+  order (smallest x, then z, then y; north-south panes first), read from its file (`readCw`, `findGateways`: a small
+  gzip/NBT reader). The rules are the tile's `build\portal_worlds.py`; its test worlds and `expected.json` are copied
+  in `test/fixtures/portal-worlds/` so Raku and the tile are checked against the same answers.
+- **Where a gateway leads** (G4): an ordinary signpost in the world author's own account, keyed
+  `<world's record key>.<gateway's name>` (e.g. `3n43qygdbls6i.gate-1`), its destination a world (`world`, with
+  `entrance` the gateway to arrive through, or none for the start point), a place or a tile. Nobody else can redirect
+  your gateways.
+- **The trip** (`gatewayEntered` in `src/app.js`, G6): no signpost → "This doesn't lead anywhere yet." in the game
+  (the tile's `note`, a yellow chat line, G11, G13); nothing usable → "The way is blocked."; one door → the screen
+  between places (the world's title, "by @builder", its poster), the tab's address the way (`raku:way/<account>/<world
+  key>.<gateway>`); several → Pick a door with Stay here (`step-out`: one step out of the gateway). A world in the same
+  tile is handed over **in place** (`swapWorld`: `world-load` with `uri` and `arrive`, the music carrying on); another
+  tile starts afresh (`enterWorldDoor`). Back and Forward follow the same rule. The tile places the traveller one step
+  out from the gateway named, facing away (G3); a gateway the world no longer has: the start point and "The gateway was
+  closed; you arrive at the start." A world that isn't a record yet: "Save this world to link its gateways." In a post
+  (Play here): "Open this world in its own tab to travel through its gateways." (owner, Dec 8).
+- **Tile → world** (G1): a tile's exit whose signpost names a world takes you there (`ways.js` reads world doors).
+- **Test signposts** (RW8) name a world with a tilde before its key: `?sign=3n43qygdbls6i.gate-1:~3n4abc@pyxorium.com/gate-2`.
+- **The Post button on a world's tab posts the world** (before, it posted the tile playing it).
+- Unit tests: `test/portals.test.mjs`, `test/ways.test.mjs` (world doors), `test/blocks.test.mjs`. Browser:
+  `test/browser/check_world_portals.py` (`<work> <tiles-loading-server> <Thunderbird Blocks tile folder> <portal worlds
+  folder>`: version 7's candidate, `portal_worlds.py`'s output).
+
 ## Try it
 
 ```
@@ -1450,6 +1482,7 @@ and open http://127.0.0.1:5181/.
 | `src/renderers.js` | renderer tiles: what a renderer is handed, what it may ask for (tp-data); the picture, piece and link rules are renderer-host's, passed on |
 | `src/s2pa.js`, `src/s2pa-check.js` | signed videos (S2PA): a piece's signature checked (with `@noble/curves`), and whose key it was when the record was made: renderer-host's, passed on |
 | `src/ways.js` | ways: reading a tile's `/ways.json`, signposts, places and doors; the way messages; test signposts |
+| `src/portals.js` | portals between block worlds (round 9): reading a world's file, finding and naming its gateways, the gateway messages |
 | `src/sprite-games.js` | sprite games and the Game Host Kit: a game's messages (host, player, the character with its entry, open-profile), the character from rpg.actor's Compendium or the account's own record, or the account's Atmochi pet (its record, the trim's arithmetic), "Character in tiles" and the menu's line |
 | `src/pet-sheet.js` | Atmochi pets (Nov 27 2026): the browser's part of getting a pet's sheet ready (the empty band above the pet cut, drawn twice as big, pixel for pixel) |
 | `src/game-saves.js`, `src/game-save-ui.js`, `src/games/` | game saves: which tile may save what, the tile running in a tab or a tile post, the record checked and filled in, Raku's prompt (in a tab, or over the window for a tile post); each game's record check (a copy from the game's repo) |

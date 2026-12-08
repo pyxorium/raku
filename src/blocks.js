@@ -4,8 +4,10 @@
 //
 //   tile → Raku   tiles-protocol-up-blocks-payload     { kind: "hello", v: 1 }                when it loads
 //   Raku → tile   tiles-protocol-down-blocks-payload   { kind: "welcome", v: 1, host: "raku", worlds: true, world?, pack? }
-//                 (world: { name, bytes, pack? }, a saved world the tab opened: the tile starts in it, in the pack it
-//                 names; pack: the pack the player chose last in this browser, round 8's B4; the world's own wins)
+//                 (world: { name, bytes, pack?, uri?, arrive? }, a saved world the tab opened: the tile starts in it, in the
+//                 pack it names; pack: the pack the player chose last in this browser, round 8's B4; the world's own wins;
+//                 round 9: uri, the world's address, and arrive, the gateway a traveller comes through)
+//   (round 9's gateway messages: portals.js)
 //   tile → Raku   world-saved { name, bytes, size: { x, y, z }, poster?, pack? }   each world the player saves in the game
 //   tile → Raku   pack-chosen { pack }   the player picked a pack in the game ('storybook', 'winter'; null: their own)
 //   tile → Raku   (net-open, net-send, net-close: only after a welcome that offers a server)
@@ -44,6 +46,9 @@ export function welcomeMessage({ worlds = true, world = null, pack = null } = {}
   if (world && typeof world.name === 'string' && world.bytes) {
     payload.world = { name: world.name, bytes: world.bytes };
     if (packName(world.pack)) payload.world.pack = world.pack;
+    // round 9: the world's address (a record) and the gateway a traveller arrives through ({ box, axis })
+    if (typeof world.uri === 'string') payload.world.uri = world.uri;
+    if (world.arrive && world.arrive.box) payload.world.arrive = { box: world.arrive.box, axis: world.arrive.axis };
   }
   if (packName(pack)) payload.pack = pack;
   return { action: BLOCKS_DOWN, payload };

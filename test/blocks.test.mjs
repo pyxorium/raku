@@ -81,3 +81,11 @@ test("the welcome with a world: the world's own pack beside the remembered one (
   assert.deepEqual(welcomeMessage({ world: { name: 'a.cw', bytes, pack: null } }).payload.world, { name: 'a.cw', bytes }, 'a world naming no pack: none sent');
   assert.equal(welcomeMessage({ pack: 'Nope!' }).payload.pack, undefined);
 });
+
+test('round 9: the welcome\'s world carries its address and the gateway a traveller arrives through', () => {
+  const bytes = new ArrayBuffer(2);
+  const box = { min: [20, 13, 30], max: [20, 14, 30] };
+  const m = welcomeMessage({ world: { name: 'a.cw', bytes, uri: 'at://did:plc:x/cafe.thunderbird.blocks.world/r', arrive: { box, axis: 'we' } } });
+  assert.deepEqual(m.payload.world, { name: 'a.cw', bytes, uri: 'at://did:plc:x/cafe.thunderbird.blocks.world/r', arrive: { box, axis: 'we' } });
+  assert.deepEqual(welcomeMessage({ world: { name: 'a.cw', bytes, arrive: null } }).payload.world, { name: 'a.cw', bytes }, 'no arrival: the start point');
+});

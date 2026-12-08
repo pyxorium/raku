@@ -320,12 +320,15 @@ try:
         check('a file that isn\'t the one its record names is refused', wait_for(lambda: "didn't match its record" in page.inner_text('.pane.front .tile-status'), 15), page.inner_text('.pane.front')[:200])
 
         # ---- My worlds ----
+        # (the row shows the day it was last saved: today, as saved above; Dec 8: the check had Dec 7 written in)
+        import datetime
+        SAVED_DAY = datetime.datetime.now(datetime.timezone.utc).strftime('%b %-d, %Y')
         page.click('.account-btn'); page.wait_for_selector('.account-menu .acct-worlds')
         page.click('.account-menu .acct-worlds')
         check('"My worlds" in the account menu opens your worlds page', wait_for(lambda: page.is_visible('.pane.front .world-row'), 15) and 'raku:worlds/thunderbird.cafe' in addr(), addr())
         rows = page.eval_on_selector_all('.pane.front .world-row', 'els => els.map((e) => e.innerText)')
         check('...your worlds and your copies, newest first, each with its size, licence and date', len(rows) == 4 and 'My worlds' in page.inner_text('.pane.front h1')
-              and any('Hilltop by the lake' in r and '64 × 32 × 64 blocks · CC BY 4.0 · Dec 7, 2026' in r for r in rows)
+              and any('Hilltop by the lake' in r and f'64 × 32 × 64 blocks · CC BY 4.0 · {SAVED_DAY}' in r for r in rows)
               and sum('A copy of another world' in r for r in rows) == 2, str(rows)[:600])
         tools = page.eval_on_selector_all('.pane.front .world-row[data-rkey="3n4own2world2"] .world-tools button', 'els => els.map((e) => e.textContent)')
         check('...Open, Copy link, Post, Rename, Change licence, Delete', tools == ['Open', 'Copy link', 'Post', 'Rename', 'Change licence', 'Delete'], str(tools))

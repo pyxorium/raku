@@ -191,3 +191,57 @@ test("a signpost renderer's Go to: a destination named in the signpost it was gi
   assert.equal(signpostGoTo({ ...given, uri: `at://${A}/${PLACE}/winter-forest` }, `at://${P}/${PLACE}/maze`), null, 'only from a signpost');
   assert.deepEqual(parseAtUri(`at://${A}/${SIGNPOST}/winter-forest.slide`), { did: A, collection: SIGNPOST, rkey: 'winter-forest.slide' });
 });
+
+// ---- block worlds as destinations (Thunderbird Blocks round 9, G1, G4) ----
+import { readWorldRecord } from '../src/worlds.js';
+import { WORLD } from '../src/ways.js';
+const BLOB = (cid) => ({ $type: 'blob', ref: { $link: cid }, mimeType: 'application/gzip', size: 9000 });
+const WORLD_RECORDS = {
+  ...RECORDS,
+  [`${P}/${WORLD}/soria`]: { value: { title: 'Soria Moria in winter', world: BLOB('bafkreigoldgategoldgategoldgategoldgate'), size: { x: 320, y: 96, z: 320 },
+    contentRights: { license: 'place.stream.metadata.contentRights#cc-by_4__0' }, createdAt: '2026-12-07T00:00:00Z',
+    tile: { uri: `at://${A}/${TILE}/3n3zem5m6qktq`, cid: 'bafytile' }, poster: { image: { ref: { $link: 'bafkreiposterposterposterposterposter' } }, aspectRatio: { width: 16, height: 9 } } } },
+  [`${P}/${WORLD}/huge`]: { value: { title: 'Huge', world: BLOB('bafkreihugehugehugehugehugehugehuge'), size: { x: 4096, y: 256, z: 4096 }, contentRights: { license: 'x' }, createdAt: 'x' } },
+  [`${P}/${SIGNPOST}/soria.gate-1`]: { value: { to: [{ world: `at://${P}/${WORLD}/soria`, entrance: 'gate-2' }] } },
+  [`${A}/${SIGNPOST}/winter-forest.tree-door`]: { value: { to: [
+    { world: `at://${P}/${WORLD}/soria`, label: 'Into the gold hall' },
+    { world: `at://${P}/${WORLD}/huge` },
+    { world: `at://${H}/${WORLD}/secret` },
+    { world: `at://${P}/${PLACE}/maze` },
+    { place: `at://${P}/${PLACE}/maze`, entrance: 'obelisk' },
+  ] } },
+};
+const DEFAULT_TILE = `at://${A}/${TILE}/3n3zem5m6qktq`;
+
+test('a world as a destination (round 9): its title, its author, the tile it names and the gateway to arrive at', async () => {
+  const { resolver, moderation } = standIns(WORLD_RECORDS);
+  const w = createWayReader({ resolver, moderation, readWorld: readWorldRecord, defaultTile: DEFAULT_TILE });
+  const v = await w.lookUp(P, 'soria.gate-1');
+  assert.equal(v.state, 'open');
+  assert.deepEqual(keepDoor(v.doors[0]), { tile: DEFAULT_TILE, did: P, rkey: 'soria', pinned: null, place: null, entrance: 'gate-2', label: '',
+    name: 'Soria Moria in winter', by: 'pyxorium.com', world: `at://${P}/${WORLD}/soria`, poster: 'bafkreiposterposterposterposterposter' });
+});
+
+test('a tile\'s signpost into worlds (G1, tile → world): a world, one too big, a hidden account\'s (never read), a wrong kind, and a place', async () => {
+  const { resolver, moderation, calls } = standIns(WORLD_RECORDS, { hidden: [H] });
+  const w = createWayReader({ resolver, moderation, readWorld: readWorldRecord, defaultTile: DEFAULT_TILE });
+  const v = await w.lookUp(A, 'winter-forest.tree-door');
+  assert.equal(v.doors.length, 5);
+  assert.equal(v.doors[0].name, 'Soria Moria in winter');
+  assert.equal(v.doors[0].entrance, null, 'no entrance: the start point');
+  assert.equal(v.doors[0].label, 'Into the gold hall');
+  assert.match(v.doors[1].broken, /too big/);
+  assert.ok(v.doors[2].broken && v.doors[2].hidden);
+  assert.ok(!calls.some((c) => c.startsWith(H)), 'nothing read from a hidden account');
+  assert.match(v.doors[3].broken, /isn't a world/);
+  assert.equal(v.doors[4].name, 'Escher maze');
+  assert.equal(chosenDoor(v, `at://${P}/${WORLD}/soria`).name, 'Soria Moria in winter');
+  // without readWorld (a reader that doesn't know worlds) a world is a broken door
+  const old = await createWayReader({ resolver, moderation }).lookUp(P, 'soria.gate-1');
+  assert.ok(old.doors[0].broken);
+});
+
+test('test signposts for worlds (RW8, round 9): a tilde before the world\'s record key', () => {
+  const o = testSignposts({ hostname: '127.0.0.1', search: '?sign=soria.gate-1:~3n4abcdefgh22@pyxorium.com/gate-2,~other' });
+  assert.deepEqual(overrideFor(P, 'soria.gate-1', o), [{ world: `at://${P}/${WORLD}/3n4abcdefgh22`, entrance: 'gate-2' }, { world: `at://${P}/${WORLD}/other` }]);
+});
