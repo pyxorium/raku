@@ -1417,6 +1417,11 @@ on, as it does for tiles with ways (above).
   out from the gateway named, facing away (G3); a gateway the world no longer has: the start point and "The gateway was
   closed; you arrive at the start." A world that isn't a record yet: "Save this world to link its gateways." In a post
   (Play here): "Open this world in its own tab to travel through its gateways." (owner, Dec 8).
+- **A world saved from a tab is that tab's world** (found on the owner's local walk, Dec 8): saving it for the first time
+  makes the tab's address the world's own (`tabs.replace`: the same step in its history, nothing reloaded) and the world
+  Raku knows is open there (`onSaved` in `src/world-save-ui.js`, `worldSavedHere` in `src/app.js`), so its gateways
+  lead somewhere at once, and Back, a reload or a shared link come back to it. Your own world saved again: its names
+  and file brought up to date in place.
 - **Tile → world** (G1): a tile's exit whose signpost names a world takes you there (`ways.js` reads world doors).
 - **Test signposts** (RW8) name a world with a tilde before its key: `?sign=3n43qygdbls6i.gate-1:~3n4abc@pyxorium.com/gate-2`.
 - **The Post button on a world's tab posts the world** (before, it posted the tile playing it).

@@ -57,6 +57,16 @@ export function createTabs({ max = TABS.max, renderers = RENDERERS } = {}) {
       changed({ type: 'go', id });
     },
 
+    /** The address of the place a tab is at now, changed without going anywhere (a world just saved for the first time
+     *  becomes its record's address: round 9). The tab's pane must already show it, so nothing reloads. */
+    replace(id, uri, state = null) {
+      const t = find(id);
+      if (!t || t.at < 0) return;
+      t.history[t.at] = uri;
+      t.states[t.at] = state;
+      changed({ type: 'replace', id });
+    },
+
     canBack(id) { const t = find(id); return !!t && t.at > 0; },
     canForward(id) { const t = find(id); return !!t && t.at < t.history.length - 1; },
     back(id) { const t = find(id); if (t && t.at > 0) { t.at--; t.moved = 'back'; changed({ type: 'go', id }); } },

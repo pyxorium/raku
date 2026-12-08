@@ -27,7 +27,7 @@ import { nameGateways } from './portals.js';
 const at = (hd) => `@${hd}`;
 
 export function createWorldSaver({ auth, host, wide = false, storage = globalThis.localStorage, tileRef = () => null, onPost = null,
-  beforeOpen = () => {}, onClosed = () => {}, newKey = () => newTid(), now = () => new Date().toISOString(), makeUrl = (b) => URL.createObjectURL(b) }) {
+  beforeOpen = () => {}, onClosed = () => {}, onSaved = () => {}, newKey = () => newTid(), now = () => new Date().toISOString(), makeUrl = (b) => URL.createObjectURL(b) }) {
   const licences = createLicenceMemory(storage);
   // This visit's saved worlds, by the game's file name: { rkey, uri, cid, createdAt, title, license } (W5: saving the same
   // world again updates its record).
@@ -254,6 +254,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       if (!lock) licences.set(account.did, j.license);
       saved.set(w.name, { rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: j.license, did: account.did, basedOn, lock,
         gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true } });
+      told(w, account, saved.get(w.name), record);
       if (job !== j || !dialog || dialog.closed) return;
       j.busy = false;
       const link = uri ? h('a', { href: recordLink(uri), target: '_blank', rel: 'noopener noreferrer' }, 'See the record ↗') : null;
@@ -291,7 +292,19 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     const { uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey: before.rkey, record });
     saved.set(w.name, { rkey: before.rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: before.license, did: account.did,
       basedOn: before.basedOn || null, lock: before.lock || null, gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true } });
+    told(w, account, saved.get(w.name), record);
     return { uri, cid };
+  }
+  // Round 9 (found on the owner's local walk, Dec 8): the world open in the game is now this record, so the tab can say
+  // so (a gateway in a world saved for the first time leads somewhere, not "Save this world…"; Back comes back to it).
+  // Shaped as loadWorld's info.
+  function told(w, account, s, record) {
+    const bytes = w.bytes instanceof ArrayBuffer ? w.bytes : new Uint8Array(w.bytes).slice().buffer;
+    try {
+      onSaved({ uri: s.uri, cid: s.cid, did: account.did, rkey: s.rkey, name: w.name, title: s.title, license: s.license,
+        handle: account.handle || account.did, createdAt: s.createdAt, basedOn: s.basedOn || null, pack: w.pack || null, bytes,
+        gates: s.gates, poster: record.poster || null });
+    } catch (err) { console.warn('[raku] after saving a world', err); }
   }
 
   return {

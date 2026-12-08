@@ -2220,9 +2220,26 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       pane.worldSave = { attempt: pane.attempt, gate: createOpenGate({ gapMs: WORLDS.openGapMs }),
         saver: pane.post
           ? createWorldSaver({ auth, host: stage, wide: true, tileRef, onPost: (w) => postBox.openForWorld(w), beforeOpen: () => { leaveFullscreen(); }, onClosed: () => { if (playing === pane) focusPost(pane); } })
-          : createWorldSaver({ auth, host: pane.el, tileRef, onPost: (w) => postBox.openForWorld(w) }) };
+          : createWorldSaver({ auth, host: pane.el, tileRef, onPost: (w) => postBox.openForWorld(w), onSaved: (info) => worldSavedHere(pane, info) }) };
     }
     return pane.worldSave;
+  }
+  // Round 9 (found on the owner's local walk, Dec 8): a world saved from a tab is the world open there from then on, so
+  // its gateways lead somewhere (not "Save this world…") and the tab's address becomes the world's (Back, reload and a
+  // shared link come back to it, as opening it from My worlds does). Your own world saved again: the same object kept
+  // (a trip waiting on Save and go goes on), its names and file brought up to date.
+  function worldSavedHere(pane, info) {
+    const was = pane.worldOpen;
+    if (was && was.uri === info.uri) { Object.assign(was, info); worldSaverFor(pane).saver.opened(was); return; }
+    pane.worldOpen = { ...info, arrive: null };
+    worldSaverFor(pane).saver.opened(pane.worldOpen);
+    const tab = paneTab(pane);
+    if (!tab || current(tab) !== pane.uri) return;
+    pane.uri = info.uri;
+    pane.title = info.title;
+    pane.shownAddress = info.handle && info.handle !== info.did ? `at://${info.handle}/${WORLDS.collection}/${info.rkey}` : info.uri;
+    tabs.replace(tab.id, info.uri);
+    drawChrome();
   }
   function fromBlocks(pane, msg) {
     if (msg.kind === 'gateways') {

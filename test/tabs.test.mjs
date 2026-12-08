@@ -80,3 +80,21 @@ test('shelf pages live in tabs and in the hash too', () => {
   u.fromHash(t.toHash());
   assert.deepEqual(u.list.map(current), ['raku:shelf', 'raku:tiles/thunderbird.cafe']);
 });
+
+test('replace: the place a tab is at gets a new address, with no step in its history and Back as before (round 9)', () => {
+  const tabs = createTabs();
+  const seen = [];
+  tabs.onChange((w) => seen.push(w.type));
+  const id = tabs.active.id;
+  tabs.go(id, 'at://a.test/ing.dasl.masl/tile');
+  tabs.replace(id, 'at://did:plc:a/cafe.thunderbird.blocks.world/w1');
+  assert.equal(current(tabs.active), 'at://did:plc:a/cafe.thunderbird.blocks.world/w1');
+  assert.equal(tabs.canForward(id), false);
+  tabs.go(id, 'raku:way/a.test/w1.gate-1');
+  tabs.back(id);
+  assert.equal(current(tabs.active), 'at://did:plc:a/cafe.thunderbird.blocks.world/w1');
+  tabs.back(id);
+  assert.equal(current(tabs.active), null);
+  assert.deepEqual(seen, ['go', 'replace', 'go', 'go', 'go']);
+  tabs.replace('nope', 'x');   // an unknown tab: nothing
+});

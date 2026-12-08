@@ -466,6 +466,35 @@ try:
         page.click(f'{GA} button:text-is("Lead nowhere")')
         check('"Lead nowhere": the signpost emptied, the row says "Nowhere yet"', wait_for(lambda: sign_puts()[-1]['body']['record'].get('to') == [] and 'Nowhere yet' in page.inner_text(GA), 15),
               str(sign_puts()[-1]['body']['record'])[:200])
+        # ---- a world saved for the first time from a tab (found on the owner's local walk, Dec 8): it is that tab's world now ----
+        go(f'at://{T_H}/{TILE}/{TB_RKEY}')
+        wait_for(lambda: tf_eval('_Tile_WorldSizeX()') == 320, 60); time.sleep(1.5)
+        tileframe().evaluate("(arr) => { const b = new Uint8Array(arr); CCFS.writeFile('maps/loose.cw', b); const p = _malloc(32); stringToUTF8('maps/loose.cw', p, 32); _Tile_LoadWorld(p); _free(p); }",
+                             list((PW_DIR / 'one-door.cw').read_bytes()))
+        running('loose', 20, 13, 30, 68); time.sleep(1)
+        walk_in(G('one-door', 0)['box'], 'we', side=+1)
+        check('(before saving: "Save this world to link its gateways.")', wait_for(lambda: chat_has('&eSave this world to link its gateways.'), 10), chat())
+        tile_addr = addr()
+        n_puts = len(puts)
+        tf_eval('_Tile_SaveWorld()')
+        SH = '.pane.front .rk-world-dialog'
+        wait_for(lambda: page.is_visible(SH), 15)
+        if page.is_visible(f'{SH} .rk-world-licences'): page.click(f'{SH} .rk-world-licence-row:nth-of-type(2) input'); time.sleep(0.3)
+        page.fill(f'{SH} input.rk-world-title', 'Portal test E')
+        page.click(f'{SH} .actions button.primary')
+        new_puts = lambda: [x for x in puts[n_puts:] if x['body'].get('collection') == WORLD]
+        check('a world saved for the first time from the tab: a new world record written (the sheet, as before)', wait_for(lambda: new_puts()
+              and 'World saved' in page.inner_text(SH), 30), str([x['body'].get('collection') for x in puts[n_puts:]]))
+        ek = new_puts()[-1]['body']['rkey'] if new_puts() else '?'
+        page.click(f'{SH} .actions button.primary'); time.sleep(0.5)
+        check('...the tab\'s address becomes the world\'s own (it was the tile\'s)', wait_for(lambda: addr().endswith(f'/cafe.thunderbird.blocks.world/{ek}'), 10)
+              and tile_addr != addr(), f'{tile_addr} -> {addr()}')
+        tf_eval('_Tile_TestMove(10.5, 13, 10.5, 0, 0)'); time.sleep(1)
+        walk_in(G('one-door', 0)['box'], 'we', side=+1)
+        check('...and its gateway now reads its signpost: "This doesn\'t lead anywhere yet." (not "Save this world…")', wait_for(lambda: chat(0).startswith("&eThis doesn't lead anywhere yet."), 10), chat())
+        tf_eval('_Tile_TestMove(10.5, 13, 10.5, 0, 0)'); time.sleep(1)
+        walk_in(G('one-door', 0)['box'], 'we', side=+1)
+        check('...again on the next step in', wait_for(lambda: chat(0).startswith("&eThis doesn't lead anywhere yet.") and chat(1).startswith("&eThis doesn't lead anywhere yet."), 10), f'{chat(0)} | {chat(1)}')
         check('no errors on the page', not errs, str(errs)[:300])
         ctx.close(); br.close()
 finally:
