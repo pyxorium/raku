@@ -322,3 +322,86 @@ test("a world's address opens in a tab from a link, as typing it does; its whole
   assert.equal(tabs.active.history[tabs.active.at], world, 'the tab keeps the world, not a new tab');
   assert.equal(tabs.toHash(), '#t=' + encodeURIComponent(world) + '&a=0');
 });
+
+// ---------- recipes (Mandala Blocks stage 4, claude/mandala-blocks-notes.md, S4-1, S4-3, S4-4) ----------
+import { readRecipe, recipeLine, RECIPE_LIMITS, worldRecord as recordOf } from '../src/worlds.js';
+const titles = JSON.parse(readFileSync(new URL('./fixtures/mandala-v1-titles.json', import.meta.url), 'utf8'));
+const START = { generator: 'mandala', version: 1, seed: 4422, choices: { family: 'rivers', points: 8, palette: 'desert' } };
+const cw = () => { const b = new Uint8Array(64); b[0] = 0x1f; b[1] = 0x8b; return b.buffer; };
+
+test("the lexicon's #recipe (S4-1): optional, generator and version required, the seed's range the tile's; Raku's limits for choices", () => {
+  const rec = lexicon.defs.main.record;
+  assert.ok(!rec.required.includes('recipe'));
+  assert.deepEqual(rec.properties.recipe, { ...rec.properties.recipe, type: 'ref', ref: '#recipe' });
+  const r = lexicon.defs.recipe;
+  assert.deepEqual(r.required, ['generator', 'version']);
+  assert.equal(r.properties.generator.maxLength, RECIPE_LIMITS.generatorMax);
+  assert.equal(r.properties.version.maximum, RECIPE_LIMITS.versionMax);
+  assert.deepEqual([r.properties.seed.minimum, r.properties.seed.maximum], [0, RECIPE_LIMITS.seedMax]);
+  assert.equal(r.properties.choices.type, 'unknown');
+  assert.ok(lexicon.defs.builtInPack.properties.name.knownValues.includes('mandala'), "Mandala Blocks' pack (S4-2)");
+});
+
+test('a recipe, checked (S4-1): a clean copy of the four fields; anything outside the limits is no recipe', () => {
+  assert.deepEqual(readRecipe(START), START);
+  assert.deepEqual(readRecipe({ ...START, extra: 1, choices: { ...START.choices } }), START, 'only the four fields');
+  assert.deepEqual(readRecipe({ generator: 'snowflake', version: 3 }), { generator: 'snowflake', version: 3 }, 'seed and choices optional');
+  assert.deepEqual(readRecipe({ ...START, seed: 0 }).seed, 0);
+  assert.deepEqual(readRecipe({ ...START, seed: 2147483647 }).seed, 2147483647);
+  const sixteen = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`k${i}`, i]));
+  assert.ok(readRecipe({ ...START, choices: sixteen }), '16 keys');
+  assert.ok(readRecipe({ ...START, choices: { ['k'.repeat(32)]: 'v'.repeat(64) } }), 'a 32-letter key, a 64-letter value');
+  for (const [why, bad] of [
+    ['nothing', null], ['a string', 'mandala'], ['an array', [START]],
+    ['no generator', { version: 1, seed: 1 }], ['an empty generator', { ...START, generator: '  ' }], ['a long generator', { ...START, generator: 'g'.repeat(65) }],
+    ['a generator with a line break', { ...START, generator: 'a\nb' }],
+    ['no version', { generator: 'mandala' }], ['version 0', { ...START, version: 0 }], ['version 1.5', { ...START, version: 1.5 }], ['version "1"', { ...START, version: '1' }],
+    ['seed -1', { ...START, seed: -1 }], ['seed 2147483648', { ...START, seed: 2147483648 }], ['seed "4422"', { ...START, seed: '4422' }], ['seed 1.5', { ...START, seed: 1.5 }],
+    ['choices a string', { ...START, choices: 'rivers' }], ['choices an array', { ...START, choices: ['rivers'] }],
+    ['17 keys', { ...START, choices: { ...sixteen, k16: 1 } }], ['a 33-letter key', { ...START, choices: { ['k'.repeat(33)]: 1 } }],
+    ['a 65-letter value', { ...START, choices: { family: 'v'.repeat(65) } }], ['a decimal value', { ...START, choices: { points: 8.5 } }],
+    ['a true value', { ...START, choices: { walls: true } }], ['an object value', { ...START, choices: { family: { id: 'rivers' } } }],
+  ]) assert.equal(readRecipe(bad), null, why);
+});
+
+test("the recipe line (S4-4): Mandala Blocks' own title for every family, point count and palette (mandala.js, version 1)", () => {
+  assert.equal(titles.lines.length, 72);
+  for (const { recipe, title } of titles.lines) assert.equal(recipeLine(recipe), title, JSON.stringify(recipe));
+  assert.equal(recipeLine(START), 'Rivers · 8 points · Desert stone · seed 4422');
+});
+
+test('the recipe line (S4-4): a value Raku does not know shown as it is; an unknown generator or version: "Rolled by"; none: no line', () => {
+  assert.equal(recipeLine({ ...START, choices: { family: 'snowflake', points: 12, palette: 'dusk' } }), 'snowflake · 12 points · dusk · seed 4422');
+  assert.equal(recipeLine({ ...START, version: 2 }), 'Rolled by mandala v2 · seed 4422');
+  assert.equal(recipeLine({ generator: 'maze', version: 1, seed: 7, choices: { size: 'big' } }), 'Rolled by maze v1 · seed 7');
+  assert.equal(recipeLine({ generator: 'maze', version: 4 }), 'Rolled by maze v4');
+  assert.equal(recipeLine({ generator: 'mandala', version: 1 }), 'Rolled by mandala v1', 'nothing to say but the generator');
+  assert.equal(recipeLine({ generator: 'constructor', version: 1, seed: 1 }), 'Rolled by constructor v1 · seed 1', 'not fooled by Object.prototype');
+  assert.equal(recipeLine(null), '');
+  assert.equal(recipeLine({ ...START, seed: -5 }), '', 'a recipe Raku would not write: no line');
+});
+
+test("world-saved's recipe kept with the world (S4-3); none, or one that fails, is none", () => {
+  const base = { kind: 'world-saved', name: 'Rivers - 8 points - Desert stone - seed 4422.cw', bytes: cw(), size: { x: 256, y: 64, z: 256 } };
+  assert.deepEqual(readWorldSaved({ ...base, recipe: START }).world.recipe, START);
+  assert.equal(readWorldSaved(base).world.recipe, null);
+  const bad = readWorldSaved({ ...base, recipe: { ...START, seed: 2 ** 40 } });
+  assert.ok(bad.world, 'the world is still a world');
+  assert.equal(bad.world.recipe, null, 'its recipe is left out');
+});
+
+test("the record's recipe (S4-1): written after lastGateway when it passes, left out otherwise; read back when opening", () => {
+  const args = { title: 'Rivers', world: { $type: 'blob', ref: { $link: 'bafkreiworld' }, mimeType: 'application/gzip', size: 9 }, size: { x: 256, y: 64, z: 256 },
+    license: LICENCES[0].value, createdAt: '2026-12-09T00:00:00.000Z' };
+  const r = recordOf({ ...args, recipe: { ...START, extra: 'x' } });
+  assert.deepEqual(r.recipe, START);
+  for (const k of Object.keys(r)) if (k !== '$type') assert.ok(lexicon.defs.main.record.properties[k], k);
+  for (const k of Object.keys(r.recipe)) assert.ok(lexicon.defs.recipe.properties[k], k);
+  assert.ok(Object.keys(r).indexOf('recipe') < Object.keys(r).indexOf('createdAt'));
+  assert.ok(!('recipe' in recordOf(args)), 'no recipe: none written');
+  assert.ok(!('recipe' in recordOf({ ...args, recipe: { generator: 'mandala' } })), 'a recipe without a version: none written');
+  const value = { ...r, world: { ...r.world, ref: { $link: 'bafkreiaaaaaaaaaaaaaaaaaaaaaaaaa' } } };
+  assert.deepEqual(readWorldRecord(value).world.recipe, START);
+  assert.equal(readWorldRecord({ ...value, recipe: undefined }).world.recipe, null);
+  assert.equal(readWorldRecord({ ...value, recipe: { ...START, version: 'one' } }).world.recipe, null);
+});

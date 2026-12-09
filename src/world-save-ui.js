@@ -13,6 +13,9 @@
 //     else's is saved as your own copy naming it (basedOn) only when its licence allows (W2): CC0 and CC BY ("based on …
 //     by @handle"), CC BY-SA (credited, the copy's licence locked to CC BY-SA); all rights reserved or any other licence:
 //     no copy, said plainly (a request Raku honours). Renaming it in the game doesn't change that.
+//   - a rolled world's recipe (Mandala Blocks stage 4, S4-3): the tile's when it sends one, otherwise the record's own
+//     (saving again, a copy, a world opened in another tile and saved there); a world the tile rolled itself in this tab
+//     (it sends a recipe) is a new world, not the record the tab opened nor a copy of it.
 // The file goes up as it is (application/gzip, W8), then the poster (image/jpeg), then the record, written with the blob
 // references the account server gave back. Nothing is told to the tile (the game has already saved it in its own files).
 // host: where the sheet goes (a tab's pane); wide: over Raku's whole window (a tile playing in a post).
@@ -43,13 +46,15 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
 
   // What saving this world means for this account: its own world saved again ('mine', with the record it updates), a
   // copy of someone else's ('copy' or, when its licence doesn't allow copies, 'nocopy'), or a new world ('new').
-  function modeFor(account, name) {
+  function modeFor(account, name, rolled = false) {
     const s = saved.get(name);
     if (s && s.did === account.did) return { kind: 'mine', before: s };
+    // (the tile sends a recipe only for a world it rolled itself, never for the one it was handed: a new world)
+    if (rolled && !s) return { kind: 'new' };
     if (origin && origin.did === account.did && origin.name === name) {
       const lock = origin.basedOn && origin.license === SA ? SA : null;      // (a copy of a CC BY-SA world stays CC BY-SA)
       return { kind: 'mine', before: { rkey: origin.rkey, uri: origin.uri, cid: origin.cid, createdAt: origin.createdAt, title: origin.title,
-        license: origin.license, did: origin.did, basedOn: origin.basedOn, lock, gates: origin.gates || null } };
+        license: origin.license, did: origin.did, basedOn: origin.basedOn, lock, gates: origin.gates || null, recipe: origin.recipe || null } };
     }
     if (origin && origin.did !== account.did) {
       const rule = copyRule(origin.license);
@@ -158,7 +163,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     const j = job;
     const refresh = () => { if (job === j) ask(account, { notice }); };
     const canWrite = auth.coversWorlds(account.did) && auth.coversUploads(account.did);
-    const mode = modeFor(account, j.world.name);
+    const mode = modeFor(account, j.world.name, !!j.world.recipe);
     if (mode.kind === 'nocopy') { noCopy(mode); return; }
     const before = mode.kind === 'mine' ? mode.before : null;
     const status = h('p', { class: 'rk-status', role: 'status', 'aria-live': 'polite' });
@@ -192,7 +197,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
         if (did !== account.did) { ask(auth.current(), { notice: `Signed in as ${at(auth.current().handle)}.` }); return; }
         if (!(auth.coversWorlds(did) && auth.coversUploads(did))) { status.textContent = 'Saving worlds wasn’t allowed, so Raku can’t save this world.'; return; }
         const cur = auth.current();
-        save(cur, { asNew, status, setBusy, mode: modeFor(cur, j.world.name) });
+        save(cur, { asNew, status, setBusy, mode: modeFor(cur, j.world.name, !!j.world.recipe) });
       }, (err) => { if (job !== j) return; setBusy(false); status.textContent = err?.message || "Couldn't sign in."; });
     };
     const label = !canWrite ? 'Sign in again to allow saving worlds' : before ? 'Save' : mode.kind === 'copy' ? 'Save a copy to my account' : 'Save to my account';
@@ -236,6 +241,8 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     // A copy names the world it came from (W2); a world that is itself a copy keeps naming it, saved again or as a new one.
     const basedOn = mode.kind === 'copy' ? { uri: mode.from.uri, cid: mode.from.cid } : mine ? mine.basedOn || null : null;
     const lock = mode.kind === 'copy' ? mode.rule.lock : mine ? mine.lock || null : null;
+    // S4-3: the tile's recipe when it sends one, otherwise the record's own (saved again, saved as a new world, a copy)
+    const recipe = w.recipe || (mine ? mine.recipe || null : mode.kind === 'copy' ? mode.from.recipe || null : null);
     setBusy(true);
     status.textContent = 'Uploading the world…';
     try {
@@ -248,12 +255,12 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       // world starts its own: gate-1 … in the shared order)
       const gates = nameGateways(w.gateways || [], before && before.gates ? before.gates : undefined);
       const record = worldRecord({ title: j.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: j.license,
-        tile: tileRef(), basedOn, pack: w.pack, gates, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
+        tile: tileRef(), basedOn, pack: w.pack, gates, recipe, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
       const rkey = before ? before.rkey : newKey();
       const { uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey, record });
       if (!lock) licences.set(account.did, j.license);
       saved.set(w.name, { rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: j.license, did: account.did, basedOn, lock,
-        gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true } });
+        gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null });
       told(w, account, saved.get(w.name), record);
       if (job !== j || !dialog || dialog.closed) return;
       j.busy = false;
@@ -280,7 +287,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
   async function saveQuietly(found, account) {
     if (!found || !found.world || !account) return null;
     const w = found.world;
-    const mode = modeFor(account, w.name);
+    const mode = modeFor(account, w.name, !!w.recipe);
     if (mode.kind !== 'mine' || !(auth.coversWorlds(account.did) && auth.coversUploads(account.did))) return null;
     const before = mode.before;
     const world = await auth.uploadBlob(account.did, w.bytes, 'application/gzip');
@@ -288,10 +295,10 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     const stamp = now();
     const gates = nameGateways(w.gateways || [], before.gates || undefined);
     const record = worldRecord({ title: before.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: before.license,
-      tile: tileRef(), basedOn: before.basedOn || null, pack: w.pack, gates, createdAt: before.createdAt || stamp, updatedAt: stamp });
+      tile: tileRef(), basedOn: before.basedOn || null, pack: w.pack, gates, recipe: w.recipe || before.recipe || null, createdAt: before.createdAt || stamp, updatedAt: stamp });
     const { uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey: before.rkey, record });
     saved.set(w.name, { rkey: before.rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: before.license, did: account.did,
-      basedOn: before.basedOn || null, lock: before.lock || null, gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true } });
+      basedOn: before.basedOn || null, lock: before.lock || null, gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null });
     told(w, account, saved.get(w.name), record);
     return { uri, cid };
   }
@@ -303,7 +310,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     try {
       onSaved({ uri: s.uri, cid: s.cid, did: account.did, rkey: s.rkey, name: w.name, title: s.title, license: s.license,
         handle: account.handle || account.did, createdAt: s.createdAt, basedOn: s.basedOn || null, pack: w.pack || null, bytes,
-        gates: s.gates, poster: record.poster || null });
+        gates: s.gates, poster: record.poster || null, recipe: s.recipe || null });
     } catch (err) { console.warn('[raku] after saving a world', err); }
   }
 

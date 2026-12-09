@@ -40,6 +40,7 @@ const whole = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
  *   { error }                                             (not a world: quietly let go)
  * The poster is optional (the tile leaves it out when no frame came in time); a poster that isn't a small JPEG is dropped.
  * pack (round 8): the pack the world was saved in, as the tile names it; null when it names none (a pack of the player's own).
+ * recipe (Mandala Blocks stage 4): where a world the tile rolled came from (readRecipe), or null.
  */
 export function readWorldSaved(p, limits = WORLDS) {
   if (!p || p.kind !== 'world-saved') return { error: 'not world-saved' };
@@ -60,7 +61,65 @@ export function readWorldSaved(p, limits = WORLDS) {
     poster = { bytes: pb, width: p.poster.width, height: p.poster.height };
   }
   // round 9: the world's gateways as the tile found them when it saved ([{ box, axis }]; Raku names them when it writes)
-  return { world: { name, bytes, size, blocks, poster, pack: packName(p.pack), gateways: readGatewayList(p.gateways) } };
+  // Mandala Blocks stage 4 (S4-3): the recipe of a world the tile rolled itself, or null (a world it was handed, or one
+  // whose recipe fails readRecipe: the world still saves)
+  return { world: { name, bytes, size, blocks, poster, pack: packName(p.pack), gateways: readGatewayList(p.gateways), recipe: readRecipe(p.recipe) } };
+}
+
+// ---------- recipes (Mandala Blocks stage 4, claude/mandala-blocks-notes.md, S4-1, S4-3, S4-4) ----------
+// A rolled world's recipe: { generator, version, seed?, choices? }, the lexicon's #recipe. The lexicon can't limit
+// `choices` (type unknown), so Raku does, before writing and when reading: at most 16 keys, keys up to 32 characters,
+// values strings up to 64 characters or whole numbers.
+export const RECIPE_LIMITS = Object.freeze({ generatorMax: 64, versionMax: 1000000, seedMax: 2147483647, keys: 16, keyMax: 32, valueMax: 64 });
+const plainObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o) && [Object.prototype, null].includes(Object.getPrototypeOf(o));
+/** A recipe checked: a clean copy (only the four fields), or null when it isn't one Raku writes (S4-3: left out, the
+ *  world still saves). */
+export function readRecipe(r, lim = RECIPE_LIMITS) {
+  if (!plainObject(r)) return null;
+  const g = r.generator;
+  if (typeof g !== 'string' || !g.trim() || g.length > lim.generatorMax || /[\u0000-\u001f]/.test(g)) return null;
+  if (!whole(r.version, 1, lim.versionMax)) return null;
+  const out = { generator: g, version: r.version };
+  if (r.seed !== undefined) { if (!whole(r.seed, 0, lim.seedMax)) return null; out.seed = r.seed; }
+  if (r.choices !== undefined) {
+    if (!plainObject(r.choices)) return null;
+    const keys = Object.keys(r.choices);
+    if (keys.length > lim.keys) return null;
+    const choices = {};
+    for (const k of keys) {
+      const v = r.choices[k];
+      if (!k || k.length > lim.keyMax) return null;
+      if (typeof v === 'string') { if (v.length > lim.valueMax) return null; } else if (!Number.isSafeInteger(v)) return null;
+      choices[k] = v;
+    }
+    out.choices = choices;
+  }
+  return out;
+}
+// The words for the generators Raku knows (S4-4): Mandala Blocks' version 1, as its New world screen says them
+// (mandala.js CHOICES; test/fixtures/mandala-v1-titles.json holds its own title() for every choice, and the tests compare).
+const RECIPE_WORDS = Object.freeze({
+  mandala: Object.freeze({
+    1: Object.freeze({
+      family: Object.freeze({ terraces: 'Terraces', garden: 'Petal garden', amphitheatre: 'Amphitheatre', starfort: 'Star fort', lotus: 'Lotus pond', rivers: 'Rivers' }),
+      palette: Object.freeze({ desert: 'Desert stone', jade: 'Jade', snow: 'Snow', sunset: 'Sunset' }),
+    }),
+  }),
+});
+/** A recipe's line on a world's card (S4-4): "Rivers · 8 points · Desert stone · seed 4422" for Mandala Blocks'
+ *  version 1 (a value Raku doesn't know shown as it is); "Rolled by mandala v2 · seed 4422" for a generator or version
+ *  Raku doesn't know; '' for no recipe. */
+export function recipeLine(recipe) {
+  const r = readRecipe(recipe);
+  if (!r) return '';
+  const seed = r.seed !== undefined ? `seed ${r.seed}` : '';
+  const words = Object.hasOwn(RECIPE_WORDS, r.generator) ? RECIPE_WORDS[r.generator][r.version] : null;
+  if (!words) return [`Rolled by ${r.generator} v${r.version}`, seed].filter(Boolean).join(' · ');
+  const c = r.choices || {};
+  const say = (table, v) => (v === undefined ? '' : Object.hasOwn(table, v) ? table[v] : String(v));
+  const points = c.points === undefined ? '' : Number.isInteger(c.points) ? `${c.points} points` : String(c.points);
+  const line = [say(words.family, c.family), points, say(words.palette, c.palette), seed].filter(Boolean).join(' · ');
+  return line || `Rolled by ${r.generator} v${r.version}`;
 }
 
 /** At most `max` characters as a reader counts them (graphemes). */
@@ -97,8 +156,9 @@ export function tooBigWords(r, limits = WORLDS) {
  * the type the account server stored). For a world saved again (W5), createdAt stays and updatedAt is now.
  * pack (round 8): the pack's name, written as the lexicon's open union (#builtInPack); left out when there is none.
  * gates (round 9): the gateways' names, written as `gateways` and `lastGateway` (worlds saved before round 9 have neither).
+ * recipe (Mandala Blocks stage 4): where a rolled world came from, written when readRecipe passes it; left out otherwise.
  */
-export function worldRecord({ title, world, poster = null, posterSize = null, size, license, tile = null, basedOn = null, pack = null, gates = null, createdAt, updatedAt = null }) {
+export function worldRecord({ title, world, poster = null, posterSize = null, size, license, tile = null, basedOn = null, pack = null, gates = null, recipe = null, createdAt, updatedAt = null }) {
   const r = { $type: WORLDS.collection, title: cleanTitle(title), world, size: { x: size.x, y: size.y, z: size.z }, contentRights: { license } };
   if (poster && posterSize) r.poster = { image: poster, aspectRatio: { width: posterSize.width, height: posterSize.height }, alt: `A view in the block world “${r.title}”.` };
   if (tile) r.tile = { uri: tile.uri, cid: tile.cid };
@@ -109,6 +169,8 @@ export function worldRecord({ title, world, poster = null, posterSize = null, si
     r.gateways = gates.gateways.map((g) => ({ id: g.id, box: { min: [...g.box.min], max: [...g.box.max] }, axis: g.axis, ...(g.label ? { label: g.label } : {}) }));
     r.lastGateway = gates.lastGateway;
   }
+  const rc = readRecipe(recipe);
+  if (rc) r.recipe = rc;
   r.createdAt = createdAt;
   if (updatedAt) r.updatedAt = updatedAt;
   return r;
@@ -150,6 +212,7 @@ export function createLicenceMemory(storage, key = WORLDS.licenceKey) {
  * A world record as read from its account, checked before its file is fetched (W4: Raku checks the limits first). →
  *   { world: { title, size, blocks, license, file: { cid, size }, poster: cid | null, tile: at-uri | null, basedOn, pack, createdAt } }
  * pack (round 8): a built-in pack's name, or null (none named, or a union member Raku doesn't know yet, e.g. a pack record).
+ * recipe (Mandala Blocks stage 4): the record's recipe (readRecipe), or null.
  *   { tooBig, bytes, blocks, size }   (past Raku's limits, from the record's own numbers)
  *   { error }                          (not a world Raku can open)
  */
@@ -171,7 +234,7 @@ export function readWorldRecord(v, limits = WORLDS) {
   const license = v.contentRights && typeof v.contentRights.license === 'string' ? v.contentRights.license : '';
   const pack = v.pack && v.pack.$type === `${WORLDS.collection}#builtInPack` ? packName(v.pack.name) : null;
   return { world: { title: cleanTitle(v.title) || 'Untitled world', size, blocks, license, file: { cid, size: fileSize }, poster: pc, tile, basedOn, pack,
-    createdAt: typeof v.createdAt === 'string' ? v.createdAt : null, updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : null } };
+    recipe: readRecipe(v.recipe), createdAt: typeof v.createdAt === 'string' ? v.createdAt : null, updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : null } };
 }
 
 /** The name the game gives an opened world's file (and offers when it's saved again): its title, in the letters the

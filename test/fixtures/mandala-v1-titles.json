@@ -1,0 +1,941 @@
+{
+ "note": "Mandala Blocks version 1: every family, point count and palette, with the title its generator gives (mandala.js title(), pyxorium/blocks-tiles at 54128e6). Raku's recipe line must say the same (claude/mandala-blocks-notes.md, S4-4). Version 1 is frozen, so this file is too.",
+ "lines": [
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "terraces",
+     "points": 4,
+     "palette": "desert"
+    }
+   },
+   "title": "Terraces · 4 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "terraces",
+     "points": 4,
+     "palette": "jade"
+    }
+   },
+   "title": "Terraces · 4 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "terraces",
+     "points": 4,
+     "palette": "snow"
+    }
+   },
+   "title": "Terraces · 4 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "terraces",
+     "points": 4,
+     "palette": "sunset"
+    }
+   },
+   "title": "Terraces · 4 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "terraces",
+     "points": 6,
+     "palette": "desert"
+    }
+   },
+   "title": "Terraces · 6 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "terraces",
+     "points": 6,
+     "palette": "jade"
+    }
+   },
+   "title": "Terraces · 6 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "terraces",
+     "points": 6,
+     "palette": "snow"
+    }
+   },
+   "title": "Terraces · 6 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "terraces",
+     "points": 6,
+     "palette": "sunset"
+    }
+   },
+   "title": "Terraces · 6 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "terraces",
+     "points": 8,
+     "palette": "desert"
+    }
+   },
+   "title": "Terraces · 8 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "terraces",
+     "points": 8,
+     "palette": "jade"
+    }
+   },
+   "title": "Terraces · 8 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "terraces",
+     "points": 8,
+     "palette": "snow"
+    }
+   },
+   "title": "Terraces · 8 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "terraces",
+     "points": 8,
+     "palette": "sunset"
+    }
+   },
+   "title": "Terraces · 8 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "garden",
+     "points": 6,
+     "palette": "desert"
+    }
+   },
+   "title": "Petal garden · 6 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "garden",
+     "points": 6,
+     "palette": "jade"
+    }
+   },
+   "title": "Petal garden · 6 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "garden",
+     "points": 6,
+     "palette": "snow"
+    }
+   },
+   "title": "Petal garden · 6 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "garden",
+     "points": 6,
+     "palette": "sunset"
+    }
+   },
+   "title": "Petal garden · 6 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "garden",
+     "points": 8,
+     "palette": "desert"
+    }
+   },
+   "title": "Petal garden · 8 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "garden",
+     "points": 8,
+     "palette": "jade"
+    }
+   },
+   "title": "Petal garden · 8 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "garden",
+     "points": 8,
+     "palette": "snow"
+    }
+   },
+   "title": "Petal garden · 8 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "garden",
+     "points": 8,
+     "palette": "sunset"
+    }
+   },
+   "title": "Petal garden · 8 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "garden",
+     "points": 12,
+     "palette": "desert"
+    }
+   },
+   "title": "Petal garden · 12 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "garden",
+     "points": 12,
+     "palette": "jade"
+    }
+   },
+   "title": "Petal garden · 12 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "garden",
+     "points": 12,
+     "palette": "snow"
+    }
+   },
+   "title": "Petal garden · 12 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "garden",
+     "points": 12,
+     "palette": "sunset"
+    }
+   },
+   "title": "Petal garden · 12 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 6,
+     "palette": "desert"
+    }
+   },
+   "title": "Amphitheatre · 6 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 6,
+     "palette": "jade"
+    }
+   },
+   "title": "Amphitheatre · 6 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 6,
+     "palette": "snow"
+    }
+   },
+   "title": "Amphitheatre · 6 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 6,
+     "palette": "sunset"
+    }
+   },
+   "title": "Amphitheatre · 6 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 8,
+     "palette": "desert"
+    }
+   },
+   "title": "Amphitheatre · 8 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 8,
+     "palette": "jade"
+    }
+   },
+   "title": "Amphitheatre · 8 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 8,
+     "palette": "snow"
+    }
+   },
+   "title": "Amphitheatre · 8 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 8,
+     "palette": "sunset"
+    }
+   },
+   "title": "Amphitheatre · 8 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 12,
+     "palette": "desert"
+    }
+   },
+   "title": "Amphitheatre · 12 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 12,
+     "palette": "jade"
+    }
+   },
+   "title": "Amphitheatre · 12 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 12,
+     "palette": "snow"
+    }
+   },
+   "title": "Amphitheatre · 12 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "amphitheatre",
+     "points": 12,
+     "palette": "sunset"
+    }
+   },
+   "title": "Amphitheatre · 12 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "starfort",
+     "points": 4,
+     "palette": "desert"
+    }
+   },
+   "title": "Star fort · 4 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "starfort",
+     "points": 4,
+     "palette": "jade"
+    }
+   },
+   "title": "Star fort · 4 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "starfort",
+     "points": 4,
+     "palette": "snow"
+    }
+   },
+   "title": "Star fort · 4 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "starfort",
+     "points": 4,
+     "palette": "sunset"
+    }
+   },
+   "title": "Star fort · 4 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "starfort",
+     "points": 6,
+     "palette": "desert"
+    }
+   },
+   "title": "Star fort · 6 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "starfort",
+     "points": 6,
+     "palette": "jade"
+    }
+   },
+   "title": "Star fort · 6 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "starfort",
+     "points": 6,
+     "palette": "snow"
+    }
+   },
+   "title": "Star fort · 6 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "starfort",
+     "points": 6,
+     "palette": "sunset"
+    }
+   },
+   "title": "Star fort · 6 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "starfort",
+     "points": 8,
+     "palette": "desert"
+    }
+   },
+   "title": "Star fort · 8 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "starfort",
+     "points": 8,
+     "palette": "jade"
+    }
+   },
+   "title": "Star fort · 8 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "starfort",
+     "points": 8,
+     "palette": "snow"
+    }
+   },
+   "title": "Star fort · 8 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "starfort",
+     "points": 8,
+     "palette": "sunset"
+    }
+   },
+   "title": "Star fort · 8 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "lotus",
+     "points": 6,
+     "palette": "desert"
+    }
+   },
+   "title": "Lotus pond · 6 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "lotus",
+     "points": 6,
+     "palette": "jade"
+    }
+   },
+   "title": "Lotus pond · 6 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "lotus",
+     "points": 6,
+     "palette": "snow"
+    }
+   },
+   "title": "Lotus pond · 6 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "lotus",
+     "points": 6,
+     "palette": "sunset"
+    }
+   },
+   "title": "Lotus pond · 6 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "lotus",
+     "points": 8,
+     "palette": "desert"
+    }
+   },
+   "title": "Lotus pond · 8 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "lotus",
+     "points": 8,
+     "palette": "jade"
+    }
+   },
+   "title": "Lotus pond · 8 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "lotus",
+     "points": 8,
+     "palette": "snow"
+    }
+   },
+   "title": "Lotus pond · 8 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "lotus",
+     "points": 8,
+     "palette": "sunset"
+    }
+   },
+   "title": "Lotus pond · 8 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "lotus",
+     "points": 12,
+     "palette": "desert"
+    }
+   },
+   "title": "Lotus pond · 12 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "lotus",
+     "points": 12,
+     "palette": "jade"
+    }
+   },
+   "title": "Lotus pond · 12 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "lotus",
+     "points": 12,
+     "palette": "snow"
+    }
+   },
+   "title": "Lotus pond · 12 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "lotus",
+     "points": 12,
+     "palette": "sunset"
+    }
+   },
+   "title": "Lotus pond · 12 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "rivers",
+     "points": 4,
+     "palette": "desert"
+    }
+   },
+   "title": "Rivers · 4 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "rivers",
+     "points": 4,
+     "palette": "jade"
+    }
+   },
+   "title": "Rivers · 4 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "rivers",
+     "points": 4,
+     "palette": "snow"
+    }
+   },
+   "title": "Rivers · 4 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "rivers",
+     "points": 4,
+     "palette": "sunset"
+    }
+   },
+   "title": "Rivers · 4 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "rivers",
+     "points": 6,
+     "palette": "desert"
+    }
+   },
+   "title": "Rivers · 6 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "rivers",
+     "points": 6,
+     "palette": "jade"
+    }
+   },
+   "title": "Rivers · 6 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "rivers",
+     "points": 6,
+     "palette": "snow"
+    }
+   },
+   "title": "Rivers · 6 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "rivers",
+     "points": 6,
+     "palette": "sunset"
+    }
+   },
+   "title": "Rivers · 6 points · Sunset · seed 901"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 0,
+    "choices": {
+     "family": "rivers",
+     "points": 8,
+     "palette": "desert"
+    }
+   },
+   "title": "Rivers · 8 points · Desert stone · seed 0"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 4422,
+    "choices": {
+     "family": "rivers",
+     "points": 8,
+     "palette": "jade"
+    }
+   },
+   "title": "Rivers · 8 points · Jade · seed 4422"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 2147483647,
+    "choices": {
+     "family": "rivers",
+     "points": 8,
+     "palette": "snow"
+    }
+   },
+   "title": "Rivers · 8 points · Snow · seed 2147483647"
+  },
+  {
+   "recipe": {
+    "generator": "mandala",
+    "version": 1,
+    "seed": 901,
+    "choices": {
+     "family": "rivers",
+     "points": 8,
+     "palette": "sunset"
+    }
+   },
+   "title": "Rivers · 8 points · Sunset · seed 901"
+  }
+ ]
+}

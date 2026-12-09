@@ -2287,7 +2287,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // started at its current version (owner, Dec 7: option A; Thunderbird Blocks when it names none), the tab keeping the
   // world's title and address. The tile gets the world in its welcome (it waits only 0.6 s, so the file comes first).
   // A world's record and file, checked (W4 from the record's own numbers first; the file against its CID), ready to hand
-  // a tile: → { info: { uri, cid, did, rkey, name, title, license, handle, createdAt, basedOn, pack, bytes }, tileUri, title }.
+  // a tile: → { info: { uri, cid, did, rkey, name, title, license, handle, createdAt, basedOn, pack, bytes, recipe }, tileUri, title }.
+  // (recipe, Mandala Blocks stage 4: the record's own, kept when the world is saved again or copied, S4-3)
   // NetError otherwise ('too-big' and 'unreadable' are not worth trying again).
   async function loadWorld(did, rkey, { onTitle = () => {} } = {}) {
     const [rec, { pds }] = await Promise.all([resolver.record(did, WORLDS.collection, rkey), resolver.account(did)]);
@@ -2305,7 +2306,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     return { title: w.title, tileUri: w.tile || WORLDS.tile, pds,
       info: { uri: `at://${did}/${WORLDS.collection}/${rkey}`, cid: rec.cid, did, rkey, name: worldFileName(w.title), title: w.title, license: w.license,
         handle: handle || did, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: got.bytes.slice().buffer,
-        gates: readNamedGateways(rec.value), poster: w.poster } };
+        gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe } };
   }
   // Round 9 (G3): where a traveller arriving through gateway `entrance` stands: that gateway's box in the world just
   // loaded (its record's names, or, for a world saved before round 9, its file's gateways numbered in the shared order).

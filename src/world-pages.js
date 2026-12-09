@@ -9,7 +9,7 @@ import { worldsPageUri, shareLink } from './address.js';
 import { NetError, fetchJson, fetchLimited } from './net.js';
 import { rawCid } from './tables/pinned.js';
 import { h } from './cards.js';
-import { LICENCES, offeredLicence, licenceName, readWorldRecord, sizeLine, dateLine, cleanTitle, copyRule } from './worlds.js';
+import { LICENCES, offeredLicence, licenceName, readWorldRecord, sizeLine, dateLine, cleanTitle, copyRule, recipeLine } from './worlds.js';
 import { drawGateways } from './gateway-pages.js';
 
 const worldUri = (did, rkey) => `at://${did}/${WORLDS.collection}/${rkey}`;
@@ -116,6 +116,8 @@ export async function drawWorlds(ctx, actor) {
       const w = r.world;
       words.replaceChildren(...[h('b', { class: 'world-title' }, w.title),
         h('span', { class: 'world-facts' }, [sizeLine(w.size), licenceName(w.license), dateLine(w.updatedAt || w.createdAt)].filter(Boolean).join(' · ')),
+        // Mandala Blocks stage 4 (S4-4): how a rolled world started ("Rivers · 8 points · Desert stone · seed 4422")
+        recipeLine(w.recipe) ? h('span', { class: 'world-facts world-recipe' }, recipeLine(w.recipe)) : null,
         w.basedOn ? h('span', { class: 'world-facts' }, 'A copy of another world') : null].filter(Boolean));
       const open = btn('Open', () => tabs.go(tab.id, uri), 'primary');
       const copy = btn('Copy link', async () => { try { await navigator.clipboard.writeText(shareLink(uri)); say('Link copied.'); } catch { say(`The world's address: ${uri}`); } });

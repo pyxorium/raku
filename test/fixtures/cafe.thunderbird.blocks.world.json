@@ -62,6 +62,26 @@
             ],
             "description": "The texture pack the world was saved in, so it opens in that pack (the player can still switch). Left out when the world was saved in a pack the tile doesn't name (a player's own upload). Open: a link to a pack record may join later; a host that doesn't know a member ignores it and opens the world in the player's own choice."
           },
+          "gateways": {
+            "type": "array",
+            "maxLength": 64,
+            "items": {
+              "type": "ref",
+              "ref": "#gateway"
+            },
+            "description": "The world's gateways (touching portal panes of one kind) as they stood when it was saved, each with the name its host gave it (gate-1, gate-2, ...) so signposts can name them (cafe.thunderbird.way.signpost, a world destination's entrance). Saving again keeps a gateway's name when the new one overlaps it; a new gateway gets the next number. Left out by worlds saved before round 9: a host then names their gateways in order (smallest x, then z, then y; north-south panes first), the order the tile reports them in. At most 64."
+          },
+          "lastGateway": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "description": "The highest gateway number given in this world so far (gate-N), so a removed gateway's name is never given to another: its signposts then say the way is blocked."
+          },
+          "recipe": {
+            "type": "ref",
+            "ref": "#recipe",
+            "description": "For a world a tile rolled from a recipe (a generator, its version, a seed and choices): where the world came from, kept when it is built on, saved again or copied. Left out for worlds that weren't rolled. The file is always the exact world; the recipe only says how it started."
+          },
           "createdAt": {
             "type": "string",
             "format": "datetime",
@@ -117,8 +137,110 @@
           "description": "The pack's name in lower case. A name the tile doesn't have is ignored.",
           "knownValues": [
             "storybook",
-            "winter"
+            "winter",
+            "mandala"
           ]
+        }
+      }
+    },
+    "recipe": {
+      "type": "object",
+      "description": "How a world was rolled: the generator that made it, the generator's version, the seed and the choices. The same recipe gives the same world in the same generator version; a newer version may give a different world from the same seed and choices.",
+      "required": [
+        "generator",
+        "version"
+      ],
+      "properties": {
+        "generator": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The generator's name in lower case, as the tile names it.",
+          "knownValues": [
+            "mandala"
+          ]
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000,
+          "description": "The generator's version (not this lexicon's): which way of rolling made the world."
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "description": "The seed the world was rolled from. Left out by a generator that has none."
+        },
+        "choices": {
+          "type": "unknown",
+          "description": "The choices the world was rolled with, as an object: each generator names its own keys (mandala: family, points, palette). Values are short strings or whole numbers; hosts keep it small (Raku: at most 16 keys, keys up to 32 characters, strings up to 64)."
+        }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "description": "One gateway: a group of portal panes of one kind that touch by a face.",
+      "required": [
+        "id",
+        "box",
+        "axis"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Its name in this world, given by the host: \"gate-\" and a number. Signposts name it as their entrance."
+        },
+        "box": {
+          "type": "ref",
+          "ref": "#box"
+        },
+        "axis": {
+          "type": "string",
+          "maxLength": 8,
+          "knownValues": [
+            "ns",
+            "we"
+          ],
+          "description": "The kind of its panes: \"ns\" (they span north-south; the way through runs west-east) or \"we\"."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 300,
+          "maxGraphemes": 100,
+          "description": "Optional: a name its builder gave it (e.g. \"Gold gate\"), shown instead of \"Gateway 1\"."
+        }
+      }
+    },
+    "box": {
+      "type": "object",
+      "description": "The blocks a gateway covers: the smallest and largest block coordinates [x, y, z], both included (x and z across, y up, as in the file).",
+      "required": [
+        "min",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "type": "array",
+          "minLength": 3,
+          "maxLength": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32767
+          }
+        },
+        "max": {
+          "type": "array",
+          "minLength": 3,
+          "maxLength": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32767
+          }
         }
       }
     },

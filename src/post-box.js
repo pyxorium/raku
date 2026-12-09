@@ -22,6 +22,8 @@ export const SONG_HELP = 'Share it in Tile posts, where people can play it right
 export const VIDEO_HELP = 'Share it in Tile posts, where people can play it right in the post, in Clips. A few words, or just the video.';
 // A block world (W6, round 7 stage 3 step 5): the same post box, in its own words.
 export const WORLD_HELP = 'Share it in Tile posts, where people can play it right in the post, in Thunderbird Blocks. A few words, or just the world.';
+/** The help line for a world, naming the tile that plays it (Mandala Blocks stage 4: not always Thunderbird Blocks). */
+export const worldHelp = (tileName) => (tileName ? WORLD_HELP.replace('in Thunderbird Blocks.', `in ${tileName}.`) : WORLD_HELP);
 export const READBACK_WARNING = 'Raku couldn’t check the post afterwards. It may still have been posted; look in Tile posts before trying again.';
 
 const at = (handle) => (String(handle).startsWith('did:') ? handle : `@${handle}`);
@@ -98,7 +100,7 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
 
   function tileLine(t) {
     if (t.song && t.song.world) {
-      // a world's line: its picture, the title, "size · licence", who shares it, played in Thunderbird Blocks
+      // a world's line: its picture, the title, "size · licence", who shares it, played in the tile it names
       const pic = h('div', { class: 'wp-tile-pic' });
       if (t.song.poster) resolver.account(t.did).then((acct) => kit.picture(pic, { pds: acct.pds, did: t.did, cid: t.song.poster })).catch(() => {});
       return h('div', { class: 'wp-tile' }, pic,
@@ -221,7 +223,7 @@ export function createPostBox({ auth, resolver, moderation, kit, tilePosts, host
     show(heading, [
       back ? h('button', { type: 'button', class: 'wp-back', onclick: () => back(kept()) }, icon('back', 16), 'Your tiles') : null,
       h('h2', {}, heading),
-      h('p', { class: 'wp-help' }, t.song ? (t.song.world ? WORLD_HELP : t.song.video ? VIDEO_HELP : SONG_HELP) : POST_HELP),
+      h('p', { class: 'wp-help' }, t.song ? (t.song.world ? worldHelp(t.song.renderer && t.song.renderer.name) : t.song.video ? VIDEO_HELP : SONG_HELP) : POST_HELP),
       tileLine(t),
       h('label', { class: 'wp-label', for: 'wp-words' }, h('span', {}, 'Your words'), count),
       text, more,

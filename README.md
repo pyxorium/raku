@@ -1441,6 +1441,28 @@ on, as it does for tiles with ways (above).
   `test/browser/check_world_portals.py` (`<work> <tiles-loading-server> <Thunderbird Blocks tile folder> <portal worlds
   folder>`: version 7's candidate, `portal_worlds.py`'s output).
 
+## Rolled worlds' recipes (Dec 2026): Mandala Blocks stage 4
+
+Mandala Blocks (pyxorium/blocks-tiles, `tiles/mandala/`) rolls its worlds from a recipe: a generator, its version, a
+seed and choices. The world lexicon gained an optional, generic `recipe` (`#recipe`: `generator` and `version` required,
+`seed` 0 to 2147483647, `choices` an object each generator names the keys of) and `mandala` among the pack's known
+values. Decisions: `claude/mandala-blocks-notes.md`, "Stage 4" (S4-1 to S4-6).
+- **Checked before writing and when reading** (`readRecipe` in `src/worlds.js`): the lexicon can't limit `choices`, so
+  Raku does: at most 16 keys, keys up to 32 characters, values strings up to 64 or whole numbers. A recipe that fails is
+  left out; the world still saves.
+- **One rule for writing** (S4-3, `src/world-save-ui.js`): the tile's recipe when `world-saved` carries one (a world it
+  rolled itself), otherwise the record's own: saving again, Save as a new world, a copy (it names the original and
+  carries its recipe), and a rolled world opened and saved in Thunderbird Blocks. A world the tile rolled itself in a
+  tab that opened someone else's world is a new world of your own, not a copy of theirs.
+- **The recipe line** (S4-4, `recipeLine`): on a world's row in My worlds and on a world post's card, under the size and
+  licence, in Mandala Blocks' own words ("Rivers · 8 points · Desert stone · seed 4422"); a value Raku doesn't know is
+  shown as it is; a generator or version Raku doesn't know: "Rolled by mandala v2 · seed 4422"; no recipe, no line.
+  `test/fixtures/mandala-v1-titles.json` holds the generator's own title for every family, point count and palette
+  (version 1 is frozen), and the unit tests compare. The post box's help line names the tile that plays the world.
+- Unit tests: `test/worlds.test.mjs` (its lexicon copy, `test/fixtures/cafe.thunderbird.blocks.world.json`, is the tile
+  repo's). Browser: `test/browser/check_world_recipes.py` (`<work> <tiles-loading-server> <Thunderbird Blocks tile
+  folder> <Mandala Blocks tile folder> <blocks-tiles mandala folder>`: the real Mandala Blocks in Raku).
+
 ## Try it
 
 ```

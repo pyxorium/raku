@@ -29,7 +29,7 @@ import { readPost, threadContext, whenText, groupThreads, ago } from './posts.js
 import { postCard, threadCard } from './post-card.js';
 import { searchAppmosphere, localMatches } from './search.js';
 import { createTilePosts, tileState, readTilePost, songOf, VIDEO_KINDS, tileOf } from './tile-posts.js';
-import { readWorldRecord, sizeLine, licenceName } from './worlds.js';
+import { readWorldRecord, sizeLine, licenceName, recipeLine } from './worlds.js';
 import { expandMotion, createAutoplayWatch, autoplaySize, autoplayMayStart } from './play-here.js';
 import { switchButton } from './account-menu.js';
 import { createExpanded } from './expand-view.js';
@@ -822,11 +822,12 @@ function playCard(ctx, t, { song = null, world = null } = {}) {
   const slot = h('div', { class: 'tp-slot' });
   const title = h('span', { class: 'card-title' }, '…');
   const desc = h('span', { class: 'card-desc' });
+  const recipeWords = h('span', { class: 'card-desc card-recipe' });     // a world post's recipe line (S4-4); empty otherwise
   const byLine = h('span', { class: 'card-by' });
   const noteLine = h('span', { class: 'card-note' });
   const main = h('button', { type: 'button', class: 'card-main', onclick: () => tabs.go(tab.id, t.uri),
     onauxclick: (ev) => { if (ev.button === 1) { ev.preventDefault(); openNew(t.uri); } } },
-  h('span', { class: 'card-text' }, title, desc, byLine, noteLine));
+  h('span', { class: 'card-text' }, title, desc, recipeWords, byLine, noteLine));
   // The new-tab buttons open the place now: the post's own tile, or after a trip the way taken (EX7).
   const tabNow = () => (player.current === slot && player.place(slot)) ? player.place(slot).tab : { uri: t.uri, state: null };
   const openTabNow = () => { const x = tabNow(); openNew(x.uri, x.state); };
@@ -1034,6 +1035,7 @@ function playCard(ctx, t, { song = null, world = null } = {}) {
       tile = { d: { ...tl.d, name: w.title }, pds: tl.pds, tile: tl };
       title.textContent = w.title;
       desc.textContent = [sizeLine(w.size), licenceName(w.license)].join(' · ');
+      recipeWords.textContent = recipeLine(w.recipe);           // Mandala Blocks stage 4 (S4-4): '' for a world not rolled
       if (w.poster) kit.picture(slot, { pds, did: world.did, cid: w.poster, alt: alt || `A view in the block world “${w.title}”.` });
       banner();
     },
