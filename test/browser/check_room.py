@@ -76,6 +76,15 @@ record_cids[(T, 'counter1')] = 'bafyrei' + 'q' * 52
 COUNTER_URI = f'at://{T}/ing.dasl.masl/counter1'
 
 passes = []          # every pass the stand-in account server handed out: (did, aud, lxm)
+def rpc_allowed(scope, lxm, aud):
+    """As a real account server: an rpc permission in either form (rpc:<lxm>?aud=<aud>, or the grouped
+    rpc?lxm=…&lxm=…&aud=… Bluesky hands back for the "Raku" set, Nov 2026)."""
+    for part in scope.split(' '):
+        if part == f'rpc:{lxm}?aud={aud.replace("#", "%23")}': return True
+        if part.startswith('rpc?'):
+            q2 = parse_qs(part[4:])
+            if lxm in q2.get('lxm', []) and (q2.get('aud', [''])[0] in ('*', aud)): return True
+    return False
 def b64(obj): return base64.urlsafe_b64encode(json.dumps(obj).encode()).decode().rstrip('=')
 def route(r):
     u = urlparse(r.request.url); q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -100,7 +109,7 @@ def route(r):
             did, scope = q.get('standin_did'), q.get('standin_scope', '')
             aud, lxm = q.get('aud'), q.get('lxm')
             # as a real account server: only what the sign-in's permissions allow
-            if f'rpc:{lxm}?aud={aud.replace("#", "%23")}' not in scope.split(' '): return js({'error': 'ScopeMissingError'}, 403)
+            if not rpc_allowed(scope, lxm, aud): return js({'error': 'ScopeMissingError'}, 403)
             passes.append((did, aud, lxm))
             tok = f"{b64({'typ': 'JWT', 'alg': 'none'})}.{b64({'iss': did, 'aud': aud, 'lxm': lxm, 'exp': int(q.get('exp')), 'jti': os.urandom(8).hex()})}.standin"
             return js({'token': tok})
@@ -211,7 +220,7 @@ def run():
         check("…and Raku's address holds only raku:room", hash_of(a) == '#t=raku%3Aroom&a=0', hash_of(a))
         check('signed in: "Join as @thunderbird.cafe ✓" and "or type a name instead" (RR4)', txt(a, f'{FRONT} .rl-appear-as') == 'Join as@thunderbird.cafe ✓' or re.sub(r'\s+', ' ', txt(a, f'{FRONT} .rl-appear-as')) == 'Join as @thunderbird.cafe ✓', txt(a, f'{FRONT} .rl-appear-as'))
         check('…"or type a name instead"', a.is_visible(f'{FRONT} .rk-type-instead'))
-        check('…and the one-time "Rooms" permission is explained', 'one more permission, “Rooms”' in txt(a, f'{FRONT} .rk-room-join'))
+        check('…and the one-time "Raku" permission is explained', 'This sign-in needs Raku’s permission, “Raku”, approved again' in txt(a, f'{FRONT} .rk-room-join'), txt(a, f'{FRONT} .rk-room-join'))
         check('the join screen: New room, and a box for an invite', a.is_visible(f'{FRONT} button:has-text("New room")') and a.is_visible(f'{FRONT} .rk-invite-box'))
         check('the star keeps Rooms (the house tile)', a.is_visible('.star-btn'))
         a.screenshot(path=str(OUT / 'room-join-signed-in.png'))
@@ -221,8 +230,8 @@ def run():
         wait_for(lambda: 'Press the button again' in txt(a, f'{FRONT} .rk-room-join'), 15, pages=[a])
         calls = a.evaluate("JSON.parse(localStorage.getItem('standin-calls') || '[]')")
         popup = [c for c in calls if c.get('kind') == 'popup']
-        check('the first join asks for "Rooms" in a small window, keeping Play Daisy', popup and popup[-1]['scope'] == f"atproto include:cafe.thunderbird.daisy.authPlay {ROOMS['scope']}", popup[-1]['scope'] if popup else calls)
-        check('…then says to press again (the sound starts from a click)', '“Rooms” approved. Press the button again to go in.' in txt(a, f'{FRONT} .rk-room-join'))
+        check('the first join asks for "Raku" in a small window (Raku\'s one permission set, since Nov 2026)', popup and popup[-1]['scope'] == 'atproto include:cafe.thunderbird.authRaku', popup[-1]['scope'] if popup else calls)
+        check('…then says to press again (the sound starts from a click)', '“Raku” approved. Press the button again to go in.' in txt(a, f'{FRONT} .rk-room-join'))
         a.click(f'{FRONT} button:has-text("New room")')
         check('Nick is in, as host', wait_for(lambda: rroom(a, 'r.link.joined && r.host'), 15, pages=[a]))
         check('…shown as @thunderbird.cafe ✓ (the relay checked the pass)', wait_for(lambda: people(a) == ['@thunderbird.cafe ✓'], 10, pages=[a]), people(a))

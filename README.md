@@ -410,8 +410,9 @@ Plan and decisions: `claude/raku-rooms-plan.md` (RR1 to RR10, FS1). Rooms (voice
 opened for everyone, for small meetups among friends) come from the Rooms lab:
 
 - **The room's code is rooms-lab's**, taken as a package pinned to a GitHub tag (`package.json`:
-  `"rooms-lab": "github:pyxorium/rooms-lab#v0.13.0"`; 0.11.1, Oct 29: the host's plainer house line, "House rules: when a
-  guest asks for something, you decide."; 0.12.0: Expand, below; 0.13.0: the call bar and the floating room window, below), not copied. The Rooms lab page on thunderbird.cafe retired once this passed
+  `"rooms-lab": "github:pyxorium/rooms-lab#v0.14.0"`; 0.11.1, Oct 29: the host's plainer house line, "House rules: when a
+  guest asks for something, you decide."; 0.12.0: Expand, below; 0.13.0: the call bar and the floating room window, below;
+  0.14.0: the host page's own talk with tiles, for building together, below), not copied. The Rooms lab page on thunderbird.cafe retired once this passed
   its two-computer test (Oct 29): it now says "Rooms have moved to Raku", and the rooms relay lets in only Raku. Updating rooms = a new tag in rooms-lab, the new
   tag here, `npm install`. `test/rooms.test.mjs` checks that Raku's own names for the room's servers
   (`ROOMS` in `src/config.js`: the relay, the "Rooms" permission set (since Nov 2026 inside "Raku"), the connection helpers, the pinned house tile)
@@ -1463,6 +1464,36 @@ values. Decisions: `claude/mandala-blocks-notes.md`, "Stage 4" (S4-1 to S4-6).
   repo's). Browser: `test/browser/check_world_recipes.py` (`<work> <tiles-loading-server> <Thunderbird Blocks tile
   folder> <Mandala Blocks tile folder> <blocks-tiles mandala folder>`: the real Mandala Blocks in Raku).
 
+## Building together in a room (Dec 2026): Thunderbird Blocks, stage 3
+
+Thunderbird Blocks' version 8 builds together in a room (`claude/blocks-multiplayer-plan.md`, BT1 to BT28): copies of
+the tile shared live talk to each other through the room's live channel. Raku's part (stage 3) is answering each
+person's own copy, as a tab does, through rooms-lab's `tileTalk` (0.14.0: the room page says which tile a message came
+from and carries the answer back to that frame; nothing new crosses between computers). `src/room-blocks.js`:
+- **The welcome** (BT6, BT22, BT27): the person's room name shortened (a signed-in handle's first part, white; a typed
+  name, grey; letters, digits, `_` and `.`, at most 16), the Builder they picked last in this browser
+  (`raku-blocks-builder`, as the pack), the pack; no world: every copy starts in Soria Moria. It goes at once (the tile
+  waits 0.6 s).
+- **"Open a world…" under the tile's card** (BT27): your worlds listed (signed in), or a pasted world link; it opens in
+  your own copy only (`world-load` with `own` when it's yours), so Build together starts there with its address. Greyed
+  while your copy is in a session (the tile's `session-state`; BT25: a session ignores it).
+- **Saving** (BT5, BT26): Save level brings Raku's sheet over the room, as in a tab; the tile's `world-saved` says whose
+  world it is (`uri`, the session's), so the owner saves in place and others a credited copy (round 7's rules). Then
+  `world-recorded { uri, title, inPlace }` tells the tile, which tells everyone when it was a save in place of the
+  session's own world: the yellow line in every game, and under the card "Sam saved Storybook Cove · Open in a tab"
+  (the world in a new Raku tab; the room carries on). Save and join (`save-quietly`): saved in place with no sheet.
+- **The session's gateway trip** (BT10): the owner's `gateway-entered` with `session: true`: the gateway named, its
+  signpost read from the world author's account, Raku's own Save and go question first (over the room) when the world
+  changed, then `session-trip`; a tile or a place: "This gateway leads to another tile: it opens in a Raku tab." and a new
+  tab; nowhere, blocked, several doors: a note. Alone in a room, a gateway says to open the world in a Raku tab.
+- **The session's next world** (`world-fetch`): read by its address by each person's own Raku (hidden accounts refused),
+  with "You can build here, but only Robin can save this world." when it's all rights reserved and its owner isn't in
+  the room.
+- In a tab, the rooms' `live` messages aren't logged on the Messages panel (version 8 says its live hello in every tab).
+- Unit tests: `test/room-blocks.test.mjs`. Browser: `test/browser/check_room_blocks.py` (`<work> <tiles-loading-server>
+  <Thunderbird Blocks tile folder: the version 8 candidate> <portal worlds folder> [--rooms-lab …]`): three Raku pages in
+  one room through rooms-lab's real room page and relay.
+
 ## Try it
 
 ```
@@ -1565,8 +1596,8 @@ hand-picked posts mixed in by date, loading the next batch on scroll (and More w
 
 `check_write.py` (40 checks, Nov 2026: writing tile posts and the one sign-in) needs only `servers.mjs` and a bundle
 with the stand-in sign-in (which expands "Raku" into the grouped form Bluesky hands back); everything outside is a
-Playwright route. `check_signin.py`, `check_lounge.py` and `check_room.py` were written for the per-game permissions
-and still expect that wording: update them the next time they're run (they need the site's game files, the loader
+Playwright route. `check_signin.py` and `check_lounge.py` were written for the per-game permissions
+and still expect that wording (`check_room.py` was brought up to date in Dec 2026): update them the next time they're run (they need the site's game files, the loader
 replica and the relays staged).
 
 `check_hearts.py` (28 checks, Nov 2026: hearts on tile posts) runs as `check_post_links.py` does (a bundle with a
@@ -1698,7 +1729,8 @@ a table and the link, no relay to reach (the Joining box and its hint), the hove
 width, whole matches that re-check (`verifyMatch`), saving, full, held, leaving and coming back, a match
 between Raku and the Daisy page (both ways), and the house version check. Usage at the top of the file.
 
-`check_room.py` (100 checks, rooms steps 1, 3 and 4) bundles and starts everything itself: Raku's page with the stand-in
+`check_room.py` (100 checks, rooms steps 1, 3 and 4; its sign-in steps brought up to Raku's one permission, "Raku", in
+Dec 2026) bundles and starts everything itself: Raku's page with the stand-in
 sign-in, the loader replica, and the Rooms lab's own dev page and its real relay (`room-servers.mjs`, from a
 rooms-lab folder: `--rooms-lab`; the relay's own sign-in check around a stand-in for Bluesky's `verifyJwt`, which
 still refuses another audience or method). Raku pages and lab pages share rooms, both ways (the mixed room):

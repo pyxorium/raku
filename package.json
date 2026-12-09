@@ -16,7 +16,7 @@
     "@atproto/oauth-client-browser": "0.5.8",
     "@dasl/tile-loader": "2.0.0",
     "renderer-host": "github:pyxorium/renderer-host#v0.4.0",
-    "rooms-lab": "github:pyxorium/rooms-lab#v0.13.0"
+    "rooms-lab": "github:pyxorium/rooms-lab#v0.14.0"
   },
   "devDependencies": {
     "sharp": "^0.35.5",

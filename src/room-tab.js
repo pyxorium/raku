@@ -34,6 +34,7 @@ import { ROOM_URI } from './address.js';
 import { h } from './cards.js';
 import { openDialog, signInForm } from './signin-ui.js';
 import { canShowHandle, leaveQuestion, readInvite, roomLink } from './room-words.js';
+import { BLOCKS_UP } from './blocks.js';
 
 const HOUSE_HEIGHT = 240;
 const get = (s, k) => { try { return s?.getItem(k) ?? null; } catch { return null; } };
@@ -41,7 +42,7 @@ const put = (s, k, v) => { try { if (v == null) s?.removeItem(k); else s?.setIte
 
 /**
  * The rooms of this Raku window: at most one live (RR6). deps: { auth, mothership, resolver, session, storage, loc,
- * tabs, stage, say, keepForReturn, openRoomTab(), closeTab(id), onExpand(tabId, on), onCall() }. onCall: the call started,
+ * tabs, stage, say, keepForReturn, openRoomTab(), closeTab(id), onExpand(tabId, on), onCall(), roomBlocks() }. onCall: the call started,
  * ended or changed in a way the chrome shows (app.js redraws the tabs and places the call bar).
  */
 export function createRooms(deps) {
@@ -324,6 +325,14 @@ export function createRooms(deps) {
         keep({ code, host, ...(e.who || {}) });
       },
       onPeople: (list) => { e.people = list; },
+      // Building together (stage 3, BT3): a Blocks tile here talks to Raku as in a tab (room-blocks.js): its welcome with
+      // your room name, saving through your own account, the session's gateway trips. The room page only says which
+      // tile a message came from and carries the answer back to that tile's frame (rooms-lab's tileTalk, 0.14.0).
+      tileTalk: deps.roomBlocks ? {
+        actions: [BLOCKS_UP],
+        onMessage: (tile, payload) => deps.roomBlocks().fromTile(tile, payload, { people: () => e.people, host: p.el }),
+        onGone: (uri) => deps.roomBlocks().gone(uri),
+      } : null,
       // Expand (step 3): the room's stage fills Raku's tab area; Raku hides its own rows while this tab is in front.
       expandArea: () => stage,
       onExpand: (on) => { e.expanded = !!on; deps.onExpand?.(tab.id, !!on); },

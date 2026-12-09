@@ -204,8 +204,9 @@ const NOTE_MAX = 120;
 export const noteMessage = (text) => ({ action: BLOCKS_DOWN, payload: { kind: 'note', text: String(text || '').slice(0, NOTE_MAX) } });
 export const stepOutMessage = (g) => ({ action: BLOCKS_DOWN, payload: { kind: 'step-out', box: g.box, axis: g.axis } });
 /** world-load (G6): a world handed to the running tile, in place, with its pack, its address and where to arrive. */
-export function worldLoadMessage({ name, bytes, pack = null, uri = null, arrive = null }) {
+export function worldLoadMessage({ name, bytes, pack = null, uri = null, arrive = null, own = false }) {
   const payload = { kind: 'world-load', name, bytes };
+  if (own === true) payload.own = true;           // building together (BT20): the player's own record (Save and join)
   if (packName(pack)) payload.pack = pack;
   if (typeof uri === 'string') payload.uri = uri;
   if (arrive && readGateway(arrive)) payload.arrive = { box: arrive.box, axis: arrive.axis };

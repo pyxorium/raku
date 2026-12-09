@@ -64,7 +64,7 @@ import { POSTABLE_KINDS, songOf } from './tile-posts.js';
 import { drawAbout } from './about-page.js';
 import { groupThreads } from './posts.js';
 import { createRooms } from './room-tab.js';
-import { setLeaveWarning } from './signin-ui.js';
+import { setLeaveWarning, openDialog } from './signin-ui.js';
 import { isInstalled } from './app-shell.js';
 import { playVerdict, createOneAtATime, wayPlan, createTrail, tabFor, createAutoplaySetting } from './play-here.js';
 import { createPrefetcher } from './prefetch.js';
@@ -74,8 +74,10 @@ import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
 import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP } from './config.js';
-import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
-import { drawWorlds } from './world-pages.js';
+import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, createBuilderMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
+import { drawWorlds, listWorlds } from './world-pages.js';
+import { createRoomBlocks } from './room-blocks.js';
+const LIVE_UP_ACTION = 'tiles-protocol-up-live-payload';
 import { readCw, findGateways, readGatewayList, readNamedGateways, nameGateways, gatewayAt, gateSignpostKey, readGatewayEntered,
   noteMessage, stepOutMessage, worldLoadMessage, NOTES } from './portals.js';
 import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterChoice, createCharacterNotes, peekPet, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
@@ -211,6 +213,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // notes: what was last found for each account's choice, for the menu's line (AS3).
   const character = createCharacterChoice({ storage });
   const packs = createPackMemory({ storage });   // the block pack chosen last, in this browser (Thunderbird Blocks round 8, B4)
+  const builders = createBuilderMemory({ storage });   // the Builder picked last, in this browser (building together, BT12, BT22)
   const characterNotes = createCharacterNotes();
   const characters = createCharacters({ resolver, petPicture });
   // The menu asks when it has no note for the chosen pet yet: the pet's record alone (its name, or none).
@@ -286,6 +289,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     keepForReturn: (info) => keep(info), openRoomTab, closeTab: (id) => tabs.close(id),
     onExpand: () => showExpanded(),
     onCall: () => drawChrome(),
+    roomBlocks: () => roomBlocksNow(),
   });
   // Rooms step 3 (Expand, RR19 and RR20): while the room tab in front has its stage expanded, Raku hides its own rows
   // so the stage gets the room: in the installed window the address row (the tabs stay, in the title bar); on a phone
@@ -2213,6 +2217,37 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // tile playing in a post. Any tile speaking the blocks messages may hand worlds over (the shared layer, CC6); the record
   // names the tile that saved it. A tile can't pop the sheet up over and over (WORLDS.openGapMs); while the sheet is open,
   // a newer save of the world takes the older one's place. Nothing logged.
+  // Building together (stage 3, claude/blocks-multiplayer-plan.md): a Blocks tile opened in a room talks to Raku through the
+  // room page (room-tab.js, rooms-lab's tileTalk); room-blocks.js answers it with the same pieces a tab uses.
+  let roomBlocks = null;
+  function roomBlocksNow() {
+    if (!roomBlocks) {
+      roomBlocks = createRoomBlocks({
+        auth, packs, builders, h, openDialog,
+        makeSaver: ({ host, tileRef, onSaved }) => createWorldSaver({ auth, host, tileRef, onPost: (w) => postBox.openForWorld(w), onSaved }),
+        openGate: () => createOpenGate({ gapMs: WORLDS.openGapMs }),
+        loadWorld: (did, rkey) => loadWorld(did, rkey),
+        isHidden: (did) => moderation.isAccountHidden(did),
+        lookUp: (did, key) => ways.lookUp(did, key),
+        arrivalIn: (info, entrance) => arrivalIn(info, entrance),
+        openTab: (uri) => openNew(uri),
+        wayUri: (did, key) => wayUri(did, key),
+        myWorlds: async () => {
+          const a = auth.current();
+          if (!a) return [];
+          const { pds } = await resolver.account(a.did);
+          const { records } = await listWorlds({ pds, did: a.did });
+          return records.map((r) => ({ uri: r.uri, title: (r.value && typeof r.value.title === 'string' && r.value.title) || 'A world' }));
+        },
+        readLink: async (text) => {
+          const t = parseTarget(String(text || '').trim());
+          if (!t.ok || t.kind !== 'record' || t.collection !== WORLDS.collection || !t.rkey) return null;
+          return { did: await resolver.didFor(t.actor), rkey: t.rkey };
+        },
+      });
+    }
+    return roomBlocks;
+  }
   function worldSaverFor(pane) {
     if (!pane.worldSave || pane.worldSave.attempt !== pane.attempt) {
       if (pane.worldSave) pane.worldSave.saver.dispose();
@@ -2383,6 +2418,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // messages logged.
       const blocks = readBlocksMessage(d);
       if (blocks) { fromBlocks(pane, blocks); return; }
+      // The rooms' `live` envelope (a live tile's copies talking: rooms-live-tiles-plan.md): only a room answers it; in
+      // a tab the tile plays alone, so it isn't logged (Thunderbird Blocks' version 8 says its live hello before its
+      // blocks hello, so the Messages pill would show on every world).
+      if (d.action === LIVE_UP_ACTION) return;
       // A game saving a record (CJ2-5): answered, whichever tile asks (only its own game's tile is allowed).
       const saving = readSaveMessage(d);
       if (saving && pane.frame) { fromGameSave(pane, saving); return; }
