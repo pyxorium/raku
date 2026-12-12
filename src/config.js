@@ -313,10 +313,13 @@ function spacePermission({ spaceType, authority, skey, collection, action, manag
     manage: manage && manage.length ? [...manage] : [] };
 }
 /** Does a grant's space permissions allow this? need: { spaceType, authority: 'self' | '*' (someone else's), skey,
- *  collection, action, manage }; anything left out isn't asked. */
-export function spaceAllows(grant, need) {
+ *  collection, action, manage }; anything left out isn't asked. did: the signed-in account. Bluesky's PDS writes your own
+ *  spaces as authority=<your DID>, not self (found in the live check, Dec 12 2026), so the account's own DID counts as
+ *  self; any other DID is someone else's one space type, never yours. */
+export function spaceAllows(grant, need, did = null) {
+  const mine = (a) => a === 'self' || a === '*' || (!!did && a === did);
   return grant.space.some((p) => p.spaceType === need.spaceType
-    && (need.authority === '*' ? p.authority === '*' : p.authority === 'self' || p.authority === '*')
+    && (need.authority === '*' ? p.authority === '*' : mine(p.authority))
     && (need.skey === undefined || p.skey === '*' || p.skey === need.skey)
     && (need.collection === undefined || p.collection.includes('*') || p.collection.includes(need.collection))
     && (need.action === undefined || p.action.includes(need.action))
@@ -349,15 +352,16 @@ export function coversWorlds(scope) { return has(readGrant(scope), 'repo', WORLD
 /** Does a sign-in's permissions cover saving private worlds (PW7)? Making a world's space, writing the world into it, and
  *  your own list (making it, writing an entry). A sign-in from before the "Raku" set grew (Dec 12 2026) doesn't:
  *  "Sign in again to allow private worlds". */
-export function coversPrivateWorlds(scope) {
+export function coversPrivateWorlds(scope, did = null) {
   const g = readGrant(scope);
   const P = PRIVATE_WORLDS;
-  return spaceAllows(g, { spaceType: P.space, manage: 'create' })
-    && spaceAllows(g, { spaceType: P.space, collection: WORLDS.collection, action: 'create' })
-    && spaceAllows(g, { spaceType: P.space, collection: WORLDS.collection, action: 'update' })
-    && spaceAllows(g, { spaceType: P.index, skey: 'self', manage: 'create' })
-    && spaceAllows(g, { spaceType: P.index, skey: 'self', collection: P.ref, action: 'create' })
-    && spaceAllows(g, { spaceType: P.index, skey: 'self', collection: P.ref, action: 'update' });
+  const ok = (need) => spaceAllows(g, need, did);
+  return ok({ spaceType: P.space, manage: 'create' })
+    && ok({ spaceType: P.space, collection: WORLDS.collection, action: 'create' })
+    && ok({ spaceType: P.space, collection: WORLDS.collection, action: 'update' })
+    && ok({ spaceType: P.index, skey: 'self', manage: 'create' })
+    && ok({ spaceType: P.index, skey: 'self', collection: P.ref, action: 'create' })
+    && ok({ spaceType: P.index, skey: 'self', collection: P.ref, action: 'update' });
 }
 /** Does a sign-in's permissions cover everything in "Raku"? (A sign-in from before WP5 doesn't, nor a refused one.) */
 export function coversRaku(scope) {

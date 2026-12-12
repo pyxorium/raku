@@ -237,7 +237,7 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
     coversWorlds(did) { return coversWorlds(scopes.get(did)); },
     coversSignposts(did) { return coversSignposts(scopes.get(did)); },
     /** Private worlds (PW7): may this account's sign-in make a world's space and write into it, and keep its own list? */
-    coversPrivateWorlds(did) { return coversPrivateWorlds(scopes.get(did)); },
+    coversPrivateWorlds(did) { return coversPrivateWorlds(scopes.get(did), did); },
     coversUploads(did) { return coversUploads(scopes.get(did)); },
     /** Does this account's sign-in cover everything Raku does (the whole "Raku" set)? */
     coversAll(did) { return coversRaku(scopes.get(did)); },

@@ -40,6 +40,20 @@ test('reading a grant: space permissions, in the set by name and in the expanded
   assert.ok(!coversPrivateWorlds(`space:${W} space:${I}?skey=self`), 'no manage=create: no new spaces');
 });
 
+// The grant pyxorium.com's server (Bluesky's PDS) handed back in the live check, Dec 12 2026, word for word: your own
+// spaces written as authority=<your DID>, not self; the friends' entry with the collections and action=read.
+const LIVE = 'repo?collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.contagion.game&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.comment&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.way.signpost rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=* space:cafe.thunderbird.blocks.privateWorld?authority=did:plc:rqbqpaaluty5v47jwciowpik&collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.way.signpost&collection=ing.dasl.masl&manage=create&manage=update&manage=delete space:cafe.thunderbird.blocks.privateWorld?authority=*&collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.way.signpost&collection=ing.dasl.masl&action=read space:cafe.thunderbird.blocks.worldIndex?authority=did:plc:rqbqpaaluty5v47jwciowpik&skey=self&collection=cafe.thunderbird.blocks.sharedWorldRef&collection=cafe.thunderbird.blocks.worldRef&manage=create&manage=delete atproto blob:application/gzip blob:image/jpeg';
+
+test("the live grant (Bluesky's PDS): your own spaces named by your DID count as yours; another account's DID doesn't", () => {
+  assert.ok(coversPrivateWorlds(LIVE, ME), 'pyxorium.com, its own grant');
+  assert.ok(!coversPrivateWorlds(LIVE, FRIEND), "the same grant read for another account: not that account's spaces");
+  assert.ok(!coversPrivateWorlds(LIVE), 'no account given: a DID is never taken for self');
+  const g = readGrant(LIVE);
+  assert.ok(spaceAllows(g, { spaceType: W, authority: '*', action: 'read' }, ME), "friends' worlds, read");
+  assert.ok(!spaceAllows(g, { spaceType: W, authority: '*', action: 'create' }, ME));
+  assert.ok(coversRaku(LIVE) && coversWorlds(LIVE));
+});
+
 test('a sign-in from before the set grew still covers everything else, but not private worlds ("Sign in again to allow private worlds")', () => {
   assert.ok(coversRaku(BEFORE) && coversWorlds(BEFORE));
   assert.ok(!coversPrivateWorlds(BEFORE));
