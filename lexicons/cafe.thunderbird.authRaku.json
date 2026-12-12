@@ -1,15 +1,18 @@
 {
   "lexicon": 1,
   "id": "cafe.thunderbird.authRaku",
-  "description": "Raku's one permission (raku.lexicographer.space), asked once when you sign in: saving match results, game runs and block worlds (and where their gateways lead), the Daisy lounge, joining rooms, posting tiles, and hearting and commenting on tile posts. Requested as include:cafe.thunderbird.authRaku.",
+  "description": "Raku's one permission (raku.lexicographer.space), asked once when you sign in: saving match results, game runs and block worlds (public or private, and where their gateways lead), opening private worlds friends share with you, the Daisy lounge, joining rooms, posting tiles, and hearting and commenting on tile posts. Requested as include:cafe.thunderbird.authRaku.",
   "defs": {
     "main": {
       "type": "permission-set",
       "title": "Raku",
-      "detail": "Lets Raku save your match results, game runs and block worlds (and where their gateways lead), show you in rooms and game lounges, post tiles from your account, and heart and comment on tile posts.",
+      "detail": "Lets Raku save your match results, game runs and block worlds (public or private, and where their gateways lead), open private worlds friends share with you, show you in rooms and game lounges, post tiles from your account, and heart and comment on tile posts.",
       "permissions": [
         { "type": "permission", "resource": "repo", "collection": ["cafe.thunderbird.sevenup.match", "cafe.thunderbird.daisy.match", "cafe.thunderbird.daisy.lounge", "cafe.thunderbird.tile.post", "cafe.thunderbird.tile.like", "cafe.thunderbird.tile.comment", "cafe.thunderbird.cosmicjunkyard.run", "cafe.thunderbird.prism.game", "cafe.thunderbird.contagion.game", "cafe.thunderbird.blocks.world", "cafe.thunderbird.way.signpost"] },
-        { "type": "permission", "resource": "rpc", "lxm": ["cafe.thunderbird.daisy.lounge.enter", "cafe.thunderbird.rooms.join"], "aud": "*" }
+        { "type": "permission", "resource": "rpc", "lxm": ["cafe.thunderbird.daisy.lounge.enter", "cafe.thunderbird.rooms.join"], "aud": "*" },
+        { "type": "permission", "resource": "space", "spaceType": "cafe.thunderbird.blocks.privateWorld", "authority": "self", "collection": ["cafe.thunderbird.blocks.world", "cafe.thunderbird.way.signpost", "ing.dasl.masl"], "action": ["read", "create", "update", "delete"], "manage": ["create", "update", "delete"] },
+        { "type": "permission", "resource": "space", "spaceType": "cafe.thunderbird.blocks.privateWorld", "authority": "*", "action": ["read"] },
+        { "type": "permission", "resource": "space", "spaceType": "cafe.thunderbird.blocks.worldIndex", "authority": "self", "skey": "self", "collection": ["cafe.thunderbird.blocks.sharedWorldRef", "cafe.thunderbird.blocks.worldRef"], "action": ["read", "create", "update", "delete"], "manage": ["create", "delete"] }
       ]
     }
   }

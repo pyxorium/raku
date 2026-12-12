@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runPublish, readLexicons, ACCOUNT, SCHEMA, PUBLISHED_FILE } from '../scripts/publish-lexicons.mjs';
-import { TABLES, ROOMS, GAME_SAVES, WORLDS, GATEWAY_SIGNPOSTS, rakuSet } from '../src/config.js';
+import { TABLES, ROOMS, GAME_SAVES, WORLDS, GATEWAY_SIGNPOSTS, rakuSet, coversRaku, coversWorlds, coversSignposts } from '../src/config.js';
 import { POST_COLLECTION } from '../src/tile-posts.js';
 import { HEART_COLLECTION } from '../src/hearts.js';
 import { COMMENT_COLLECTION } from '../src/comments.js';
@@ -12,22 +12,63 @@ import { COMMENT_COLLECTION } from '../src/comments.js';
 const PDS = 'https://fibercap.us-west.host.bsky.network';
 const ID = 'cafe.thunderbird.authRaku';
 
-test('the set: "Raku", the wording agreed (WP6; hearts added HT15; game runs, Nov 19 2026; comments, Dec 2026; block worlds, Dec 2026), only repo and rpc, no wildcards', () => {
+test('the set: "Raku", the wording agreed (WP6; hearts added HT15; game runs, Nov 19 2026; comments, Dec 2026; block worlds, Dec 2026; private worlds, Dec 2026), repo, rpc and space, no wildcard collections or methods', () => {
   const [l, ...more] = readLexicons();
   assert.equal(more.length, 0);
   assert.equal(l.id, ID);
   const m = l.defs.main;
   assert.equal(m.type, 'permission-set');
   assert.equal(m.title, 'Raku');
-  assert.equal(m.detail, 'Lets Raku save your match results, game runs and block worlds (and where their gateways lead), show you in rooms and game lounges, post tiles from your account, and heart and comment on tile posts.');
-  assert.deepEqual(m.permissions.map((p) => p.resource).sort(), ['repo', 'rpc']);
+  assert.equal(m.detail, 'Lets Raku save your match results, game runs and block worlds (public or private, and where their gateways lead), open private worlds friends share with you, show you in rooms and game lounges, post tiles from your account, and heart and comment on tile posts.');
+  assert.deepEqual(m.permissions.map((p) => p.resource), ['repo', 'rpc', 'space', 'space', 'space']);
   for (const p of m.permissions) {
     assert.equal(p.type, 'permission');
-    for (const v of [...(p.collection || []), ...(p.lxm || [])]) {
-      assert.ok(!v.includes('*'), `${v}: no wildcards in a set`);
+    for (const v of [...(p.collection || []), ...(p.lxm || [])]) assert.ok(!v.includes('*'), `${v}: no wildcards in a set`);
+    // repo and rpc: our own names only. space: the space type must be ours (a PDS silently drops one that isn't);
+    // the collections inside may be anyone's (ing.dasl.masl).
+    for (const v of p.resource === 'space' ? [p.spaceType] : [...(p.collection || []), ...(p.lxm || [])]) {
       assert.ok(v.startsWith('cafe.thunderbird.'), `${v}: inside the set's own namespace`);
     }
   }
+});
+
+// Private worlds (claude/blocks-private-worlds-notes.md, PW1 to PW9; stage 1). The space types are published from
+// C:\thunderbird-cafe\thunderbird-blocks\lexicons (before this set); Raku's code learns them in stage 2, so they're
+// written out here rather than read from config.js.
+const WORLD_SPACE = 'cafe.thunderbird.blocks.privateWorld';
+const INDEX_SPACE = 'cafe.thunderbird.blocks.worldIndex';
+test('private worlds: your own (save, share, delete; worlds, gateways, a tile), a friend\'s (read only), your own list (key self)', () => {
+  const spaces = readLexicons()[0].defs.main.permissions.filter((p) => p.resource === 'space');
+  const own = spaces.filter((p) => p.spaceType === WORLD_SPACE && p.authority === 'self');
+  const others = spaces.filter((p) => p.spaceType === WORLD_SPACE && p.authority === '*');
+  const index = spaces.filter((p) => p.spaceType === INDEX_SPACE);
+  assert.deepEqual([own.length, others.length, index.length], [1, 1, 1]);
+  // PW1, PW5, PW8: in your own private worlds, the world, its gateways' signposts and a tile; making one, changing who's
+  // in it (Share box) and deleting it. Collections listed rather than left to the space type's defaults.
+  assert.deepEqual(own[0].collection, ['cafe.thunderbird.blocks.world', 'cafe.thunderbird.way.signpost', 'ing.dasl.masl']);
+  assert.deepEqual(own[0].action, ['read', 'create', 'update', 'delete']);
+  assert.deepEqual(own[0].manage, ['create', 'update', 'delete']);
+  assert.equal(own[0].skey, undefined, 'any world of yours');
+  // PW1, PW9: worlds others share with you are read only: no collections, no writes, no managing
+  assert.deepEqual(others[0].action, ['read']);
+  for (const k of ['collection', 'manage', 'skey']) assert.equal(others[0][k], undefined, k);
+  // PW2, PW9: the one list per account, only your own
+  assert.equal(index[0].authority, 'self');
+  assert.equal(index[0].skey, 'self');
+  assert.deepEqual(index[0].collection, ['cafe.thunderbird.blocks.sharedWorldRef', 'cafe.thunderbird.blocks.worldRef']);
+  assert.deepEqual(index[0].action, ['read', 'create', 'update', 'delete']);
+  assert.deepEqual(index[0].manage, ['create', 'delete'], 'a personal space: made once, never members to change');
+});
+
+test("today's Raku reads a grant from the grown set as before: the space permissions are passed over, everything else still covered", () => {
+  // the expanded form an account's server hands back (checked Dec 12 2026 with @atproto/oauth-scopes 0.6.0)
+  const granted = ['repo?' + rakuSet().repo.map((c) => `collection=${c}`).join('&'), 'rpc?' + rakuSet().rpc.map((x) => `lxm=${x}`).join('&') + '&aud=*',
+    `space:${WORLD_SPACE}?collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.way.signpost&collection=ing.dasl.masl&manage=create&manage=update&manage=delete`,
+    `space:${WORLD_SPACE}?authority=*&action=read`,
+    `space:${INDEX_SPACE}?skey=self&collection=cafe.thunderbird.blocks.sharedWorldRef&collection=cafe.thunderbird.blocks.worldRef&manage=create&manage=delete`].join(' ');
+  assert.equal(coversRaku(granted), true);
+  assert.equal(coversWorlds(granted), true);
+  assert.equal(coversSignposts(granted), true);
 });
 
 test("the set covers exactly what Raku writes and asks passes for (config.js), and nothing more", () => {
@@ -149,6 +190,16 @@ test('comments (CM1): a set published before comments is due again', async () =>
   before.lexicons[ID].text = before.lexicons[ID].text.replace(`,"${COMMENT_COLLECTION}"`, '').replace('hearting and commenting on tile posts', 'hearting tile posts').replace('heart and comment on tile posts', 'heart tile posts');
   assert.notEqual(before.lexicons[ID].text, committed.lexicons[ID].text);
   assert.ok(!before.lexicons[ID].text.includes(COMMENT_COLLECTION));
+  const r = await runPublish({ fetchImpl: server().fetchImpl, log: () => {}, dryRun: true, env: {}, readPublished: () => before, ask: () => {}, askHidden: () => {} });
+  assert.deepEqual(r.due, [ID]);
+});
+
+test('private worlds (PW1 to PW9): a set published before them is due again', async () => {
+  const committed = JSON.parse(readFileSync(PUBLISHED_FILE, 'utf8'));
+  const before = structuredClone(committed);
+  const l = JSON.parse(before.lexicons[ID].text);
+  l.defs.main.permissions = l.defs.main.permissions.filter((p) => p.resource !== 'space');
+  before.lexicons[ID].text = JSON.stringify(l);
   const r = await runPublish({ fetchImpl: server().fetchImpl, log: () => {}, dryRun: true, env: {}, readPublished: () => before, ask: () => {}, askHidden: () => {} });
   assert.deepEqual(r.due, [ID]);
 });
