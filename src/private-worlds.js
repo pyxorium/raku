@@ -186,6 +186,75 @@ export async function deletePrivateWorld({ auth, did, entry }) {
   await calls.deleteRecord({ space: index, collection: PRIVATE_WORLDS.ref, rkey: entry.skey });
 }
 
+// ---- Copies, Edit (part D1, Dec 12; claude/blocks-private-worlds-notes.md, "Part D1 as built") ----
+
+/** Is this basedOn a private world's address (at:space/…)? A world based on someone's private world is always private
+ *  (D1): no "Who can see it" choice, no Make public copy ("only they can make it public"). */
+export const basedOnPrivate = (basedOn) => !!basedOn && typeof basedOn.uri === 'string' && basedOn.uri.startsWith('at:space/');
+
+/** One of your own private worlds' record, read from its space (Edit, Make public copy). entry: listPrivateWorlds'.
+ *  → { value, cid, world (readWorldRecord's world) }; PrivateWorldError when it can't be read. */
+export async function readOwnPrivateWorld({ auth, did, entry }) {
+  const calls = createSpaceCalls(auth, did);
+  let rec;
+  try { rec = await calls.getRecord({ space: entry.target.space, collection: WORLDS.collection, rkey: entry.target.rkey }); } catch (err) {
+    if (err && NOT_THERE.has(err.error)) throw new PrivateWorldError('private', PRIVATE_WORDS.gone);
+    throw err;
+  }
+  const r = readWorldRecord(rec && rec.value);
+  if (!r.world) throw new PrivateWorldError('unreadable', 'Raku can’t read this world’s record.');
+  return { value: rec.value, cid: rec.cid, world: r.world };
+}
+
+/**
+ * Edit (D1): a private world's title and licence, written back into its own space (the same record, updatedAt now),
+ * and its entry in your list kept in step (savePrivately with `before`). A new licence applies to copies made from now
+ * on. → savePrivately's answer ({ uri, cid, listed, … }) and the record written.
+ */
+export async function editPrivateWorld({ auth, did, entry, value, title, license, now = () => new Date().toISOString(), indexKnown = null }) {
+  const t = cleanTitle(title);
+  if (!t) throw new Error('Give the world a title.');
+  const record = { ...value, title: t, contentRights: { ...(value.contentRights || {}), license }, updatedAt: now() };
+  if (record.poster && typeof record.poster === 'object') record.poster = { ...record.poster, alt: `A view in the block world “${t}”.` };
+  const out = await savePrivately({ auth, did, record, indexKnown,
+    before: { skey: entry.skey, rkey: entry.target.rkey, createdAt: entry.createdAt || value.createdAt } });
+  return { ...out, record };
+}
+
+/**
+ * Make a public copy (PW4, D1): a new ordinary cafe.thunderbird.blocks.world record in your repo, at a new address;
+ * the private world stays as it is. Its file and picture are read from the private world's space (checked against their
+ * CIDs) and uploaded again as ordinary uploads, so they become public by being used in a public record (stage 0 (a)).
+ * The copy doesn't name the private world (no at:space/… address in a public record); a basedOn naming a public world
+ * is kept (its credit). A world based on someone else's private world is refused ('copy-private'). license: the copy's.
+ * → { uri, cid, rkey, record }.
+ */
+export async function makePublicCopy({ auth, did, entry, license, newKey, now = () => new Date().toISOString(), read = null }) {
+  const got = read || await readOwnPrivateWorld({ auth, did, entry });
+  const { value, world } = got;
+  if (basedOnPrivate(world.basedOn)) throw new PrivateWorldError('copy-private', 'This world is based on someone else’s private world: only they can make it public.');
+  const calls = createSpaceCalls(auth, did);
+  const space = entry.target.space;
+  const fileBytes = await calls.getBlob({ space, cid: world.file.cid, maxBytes: WORLDS.maxBytes });
+  if ((await rawCid(fileBytes)) !== world.file.cid) throw new PrivateWorldError('changed', 'The world’s file didn’t match its record.');
+  let posterBytes = null;
+  if (world.poster) {
+    posterBytes = await calls.getBlob({ space, cid: world.poster, maxBytes: WORLDS.posterMaxBytes }).catch(() => null);
+    if (posterBytes && (await rawCid(posterBytes)) !== world.poster) posterBytes = null;
+  }
+  const fileRef = await auth.uploadBlob(did, fileBytes, 'application/gzip');
+  const posterRef = posterBytes ? await auth.uploadBlob(did, posterBytes, 'image/jpeg') : null;
+  const record = { ...value, $type: WORLDS.collection, world: fileRef, contentRights: { ...(value.contentRights || {}), license }, createdAt: now() };
+  delete record.updatedAt;
+  if (posterRef && value.poster) record.poster = { ...value.poster, image: posterRef };
+  else delete record.poster;
+  if (!world.basedOn) delete record.basedOn;
+  else record.basedOn = { uri: world.basedOn.uri, cid: world.basedOn.cid };
+  const rkey = newKey();
+  const { uri, cid } = await auth.putRecord(did, { collection: WORLDS.collection, rkey, record });
+  return { uri, cid, rkey, record };
+}
+
 // ---- Sharing (part C: PW3, PW9, PW12) ----
 
 /** The people a private world is shared with (its memberspace's member list, read-only members; the builder isn't

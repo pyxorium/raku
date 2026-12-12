@@ -18,15 +18,19 @@
 //     (it sends a recipe) is a new world, not the record the tab opened nor a copy of it.
 // The file goes up as it is (application/gzip, W8), then the poster (image/jpeg), then the record, written with the blob
 // references the account server gave back. Nothing is told to the tile (the game has already saved it in its own files).
-//   - a friend's private world (part C): "Saving copies of private worlds comes later" (part D); nothing written.
 //   - "Who can see it" (PW7, private worlds stage 2; claude/blocks-private-worlds-notes.md): Everyone (as before, the
-//     default) or "Only me and people I add", with PW7's one line. For a new world only (a world saved again stays as it
-//     is; public to private and back is a copy, PW4, part D). privateOn() says whether to offer it (part A: the
-//     lab-private flag only, until My worlds lists private worlds). A private world goes into a space of its own
+//     default) or "Only me and people I add", with PW7's one line. Part D1: on every new world, copies included; a world
+//     saved again shows what it is, and choosing the other one saves a new world (Save as a new world: the one saved
+//     before stays as it is). privateOn() says whether to offer it. A private world goes into a space of its own
 //     (private-worlds.js), with no record link and no Post it (a post is public).
+//   - a friend's Save in a private world shared with them (part D1): their own copy where the world's licence allows
+//     (copyRule, as public copies), always private (no choice: "only they can make it public"), the file and picture
+//     uploaded again from the friend's account, basedOn naming the builder's at:space/… address (it stays inside the
+//     friend's space) with the credit as public copies have. A world based on someone's private world stays private when
+//     saved again or as a new world.
 // host: where the sheet goes (a tab's pane); wide: over Raku's whole window (a tile playing in a post).
 import { WORLDS, WORLD_SCOPE, SIGNIN_PROMISE, PRIVATE_WORLDS, recordLink } from './config.js';
-import { savePrivately } from './private-worlds.js';
+import { savePrivately, basedOnPrivate } from './private-worlds.js';
 import { SignInNeeded } from './auth.js';
 import { h } from './cards.js';
 import { openDialog, signInForm, blockedBox } from './signin-ui.js';
@@ -65,11 +69,12 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
         license: origin.license, did: origin.did, basedOn: origin.basedOn, lock, gates: origin.gates || null, recipe: origin.recipe || null,
         private: !!origin.private, skey: origin.skey || null } };
     }
-    // A friend's private world (part C): read-only (PW1); its copies are part D, said plainly.
-    if (origin && origin.private && origin.did !== account.did) return { kind: 'privatelater', from: origin };
+    // A friend's private world (part D1): read-only (PW1), so a Save is their own copy, where its licence allows; always
+    // private (fromPrivate).
     if (origin && origin.did !== account.did) {
       const rule = copyRule(origin.license);
-      return rule.allowed ? { kind: 'copy', from: origin, rule } : { kind: 'nocopy', from: origin };
+      const fromPrivate = !!origin.private;
+      return rule.allowed ? { kind: 'copy', from: origin, rule, fromPrivate } : { kind: 'nocopy', from: origin, fromPrivate };
     }
     return { kind: 'new' };
   }
@@ -93,8 +98,9 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     const title = job && job.world && job.world.name === w.name ? job.title
       : (before ? before.title : origin && origin.name === w.name ? origin.title : titleFromName(w.name));
     if (job?.posterUrl) { try { URL.revokeObjectURL(job.posterUrl); } catch { /* fine */ } }
-    const keepWho = job && job.world && job.world.name === w.name ? job.who : 'everyone';
-    job = { world: w, title, license: null, choosing: false, busy: false, who: keepWho,
+    const same = job && job.world && job.world.name === w.name;
+    const keepWho = same ? job.who : 'everyone';
+    job = { world: w, title, license: null, choosing: false, busy: false, who: keepWho, whoTouched: same ? !!job.whoTouched : false,
       posterUrl: w.poster ? makeUrl(new Blob([w.poster.bytes], { type: 'image/jpeg' })) : null };
     const cur = auth.current();
     if (!cur) askSignIn(); else ask(cur);
@@ -158,24 +164,46 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
         h('span', {}, h('b', {}, l.name), h('span', { class: 'rk-world-licence-line' }, l.line)))));
   }
 
-  // "Who can see it" (PW7): Everyone (the default) or only me and people I add. A new world only; a world saved again keeps
-  // what it is (said in one line).
+  // "Who can see it" (PW7; part D1): Everyone (the default) or only me and people I add, on every new world, copies
+  // included. A world saved again starts from what it is; choosing the other one means a new world (said, and only Save
+  // as a new world is offered). A world from someone's private world (a friend's copy, or a world based on one) is
+  // always private: one line, no choice.
+  const alwaysPrivate = (mode) => (mode.kind === 'copy' && mode.fromPrivate) || (mode.kind === 'mine' && basedOnPrivate(mode.before.basedOn));
+  const nowWho = (mode) => (mode.kind === 'mine' && mode.before.private ? 'private' : 'everyone');
+  function settleWho(mode) {
+    if (!job) return;
+    if (alwaysPrivate(mode)) { job.who = 'private'; return; }
+    if (!privateOn()) { job.who = mode.kind === 'mine' ? nowWho(mode) : 'everyone'; return; }
+    if (!job.whoTouched) job.who = nowWho(mode);
+  }
+  // Does Save (not Save as a new world) keep what the world is? (false: only a new world can be saved)
+  const whoChanged = (mode) => mode.kind === 'mine' && job && job.who !== nowWho(mode);
   function whoPart(refresh, mode) {
-    if (mode.kind === 'mine' && mode.before.private) {
+    if (alwaysPrivate(mode)) {
+      const by = mode.kind === 'copy' ? mode.from.handle : null;
       return h('div', { class: 'rk-world-who' }, h('p', {}, h('b', {}, 'Who can see it: '), 'Only you and people you add'),
-        h('p', { class: 'small' }, PRIVATE_WORLDS.notSecret));
+        h('p', { class: 'small' }, by ? `Your copy is private: only you and people you add can open it. It comes from @${by}’s private world, so only they can make it public.`
+          : 'It comes from someone else’s private world, so it stays private: only they can make it public.'));
     }
-    if (mode.kind !== 'new' || !privateOn()) { job.who = 'everyone'; return null; }
+    if (!privateOn()) return null;
     const name = `rk-who-${Math.random().toString(36).slice(2, 8)}`;
     const row = (value, label, line) => h('label', { class: 'rk-world-licence-row' },
-      h('input', { type: 'radio', name, value, checked: job.who === value, onchange: () => { job.who = value; refresh(); } }),
+      h('input', { type: 'radio', name, value, checked: job.who === value, onchange: () => { job.who = value; job.whoTouched = true; refresh(); } }),
       h('span', {}, h('b', {}, label), line ? h('span', { class: 'rk-world-licence-line' }, line) : null));
     return h('fieldset', { class: 'rk-world-licences rk-world-who' },
       h('legend', {}, 'Who can see it'),
       row('everyone', 'Everyone', 'Anyone with the link can open it and look around.'),
-      row('private', 'Only me and people I add', PRIVATE_WORLDS.notSecret));
+      row('private', 'Only me and people I add', PRIVATE_WORLDS.notSecret),
+      whoChanged(mode) ? h('p', { class: 'small' }, mode.before.private
+        ? 'This world is private. Saving it for everyone makes a new public world; the private one stays as it is.'
+        : 'This world is public. Saving it privately makes a new private world; the public one stays as it is.') : null);
   }
-  const goesPrivate = (mode) => (mode.kind === 'mine' ? !!mode.before.private : mode.kind === 'new' && privateOn() && job && job.who === 'private');
+  // Will this save be private? (a world saved again: what it is; a new world, Save as a new world or a copy: the choice)
+  const goesPrivate = (mode, asNew = false) => {
+    if (alwaysPrivate(mode)) return true;
+    if (mode.kind === 'mine' && !asNew) return !!mode.before.private;
+    return job && job.who === 'private';
+  };
 
   function noCopy(mode) {
     const f = mode.from;
@@ -185,19 +213,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     show(() => [
       h('h2', {}, 'Raku doesn’t save copies of this world'),
       h('p', { class: 'rk-lede' }, why),
-      h('p', {}, 'Your changes stay in the game for this visit.'),
-      actions(btn('Close', () => dialog.close(), 'primary')),
-    ]);
-  }
-
-  // A friend's Save in a private world shared with them (part C): nothing is written into the builder's world (PW1), and
-  // copies of private worlds come later (part D).
-  function privateLater(mode) {
-    const f = mode.from;
-    show(() => [
-      h('h2', {}, 'Saving copies of private worlds comes later'),
-      h('p', { class: 'rk-lede' }, `“${f.title}” is a private world @${f.handle} shared with you. You can open it and play; saving your own copy of a private world comes in a later update of Raku.`),
-      h('p', {}, 'Your changes stay in the game for this visit. Nothing is saved into their world.'),
+      h('p', {}, mode.fromPrivate ? 'Your changes stay in the game for this visit. Nothing is saved into their world.' : 'Your changes stay in the game for this visit.'),
       actions(btn('Close', () => dialog.close(), 'primary')),
     ]);
   }
@@ -207,8 +223,9 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     const refresh = () => { if (job === j) ask(account, { notice }); };
     const mode = modeFor(account, j.world.name, !!j.world.recipe);
     if (mode.kind === 'nocopy') { noCopy(mode); return; }
-    if (mode.kind === 'privatelater') { privateLater(mode); return; }
-    const priv = goesPrivate(mode);
+    settleWho(mode);
+    const changed = whoChanged(mode);                 // (Save would change what it is: only a new world)
+    const priv = goesPrivate(mode, changed);
     const canWrite = auth.coversWorlds(account.did) && auth.coversUploads(account.did) && (!priv || auth.coversPrivateWorlds(account.did));
     const before = mode.kind === 'mine' ? mode.before : null;
     const status = h('p', { class: 'rk-status', role: 'status', 'aria-live': 'polite' });
@@ -243,14 +260,16 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
         if (!(auth.coversWorlds(did) && auth.coversUploads(did))) { status.textContent = 'Saving worlds wasn’t allowed, so Raku can’t save this world.'; return; }
         if (priv && !auth.coversPrivateWorlds(did)) { status.textContent = 'Private worlds weren’t allowed, so Raku can’t save this world privately. Choose Everyone, or try again.'; return; }
         const cur = auth.current();
-        save(cur, { asNew, status, setBusy, mode: modeFor(cur, j.world.name, !!j.world.recipe) });
+        const m2 = modeFor(cur, j.world.name, !!j.world.recipe);
+        save(cur, { asNew: asNew || whoChanged(m2), status, setBusy, mode: m2 });
       }, (err) => { if (job !== j) return; setBusy(false); status.textContent = err?.message || "Couldn't sign in."; });
     };
     const needsPrivate = priv && auth.coversWorlds(account.did) && auth.coversUploads(account.did) && !auth.coversPrivateWorlds(account.did);
     const label = !canWrite ? (needsPrivate ? 'Sign in again to allow private worlds' : 'Sign in again to allow saving worlds')
-      : before ? 'Save' : mode.kind === 'copy' ? 'Save a copy to my account' : priv ? 'Save privately' : 'Save to my account';
-    const yes = btn(label, () => go(false), 'primary');
-    const asNew = before ? btn('Save as a new world', () => go(true)) : null;
+      : changed ? (priv ? 'Save as a new private world' : 'Save as a new public world')
+      : before ? 'Save' : mode.kind === 'copy' ? (priv ? 'Save a private copy' : 'Save a copy to my account') : priv ? 'Save privately' : 'Save to my account';
+    const yes = btn(label, () => go(changed), 'primary');
+    const asNew = before && !changed ? btn('Save as a new world', () => go(true)) : null;
     const no = btn('Not now', () => dialog.close());
     const setBusy = (on) => { j.busy = on; yes.disabled = on; if (asNew) asNew.disabled = on; };
     show(() => [
@@ -264,7 +283,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       licencePart(account, refresh, mode),
       priv ? h('p', { class: 'small rk-world-public' }, 'Only you can open it for now; it’s listed in My worlds, under Private. The licence says what people you add may do with a copy.')
         : h('p', { class: 'small rk-world-public' }, 'Saved worlds are public: anyone with the link can open one and look around. “All rights reserved” asks Raku not to save copies for others; it’s a request Raku honours, not a lock.'),
-      before ? h('p', { class: 'small' }, 'Save updates the world you saved earlier in this visit; Save as a new world keeps that one and adds another.') : null,
+      before && !changed ? h('p', { class: 'small' }, 'Save updates the world you saved earlier in this visit; Save as a new world keeps that one and adds another.') : null,
       canWrite ? null : needsPrivate ? h('p', { class: 'rk-ask' }, 'Saving privately needs Raku’s newer permission (private worlds). Your account server asks in a small window.')
         : h('p', { class: 'rk-ask' }, 'Saving worlds needs one more permission: uploading the world’s file and its picture. Your account server asks in a small window.'),
       blockedHolder, status,
@@ -288,6 +307,8 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     const j = job;
     const w = j.world;
     const mine = mode.kind === 'mine' ? mode.before : null;
+    // (Save never turns a world from private to public or back: that's a new world, D1)
+    if (mine && !asNew && whoChanged(mode)) asNew = true;
     const before = asNew ? null : mine;
     // A copy names the world it came from (W2); a world that is itself a copy keeps naming it, saved again or as a new one.
     const basedOn = mode.kind === 'copy' ? { uri: mode.from.uri, cid: mode.from.cid } : mine ? mine.basedOn || null : null;
@@ -307,7 +328,10 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       const gates = nameGateways(w.gateways || [], before && before.gates ? before.gates : undefined);
       const record = worldRecord({ title: j.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: j.license,
         tile: tileRef(), basedOn, pack: w.pack, gates, recipe, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
-      const priv = goesPrivate(mode);
+      const priv = goesPrivate(mode, asNew);
+      // (a world from someone's private world never goes into a public record: its at:space/… address would say a
+      // private world exists, and only its builder may make it public)
+      if (!priv && basedOnPrivate(basedOn)) throw new Error('a copy of a private world stays private');
       let rkey, uri, cid, skey = null, listed = true;
       if (priv) {
         // PW7: into a space of its own (a new world), or back into the one it's in (saved again; Save as a new world: a
@@ -329,7 +353,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       if (job !== j || !dialog || dialog.closed) return;
       j.busy = false;
       const link = uri && !priv ? h('a', { href: recordLink(uri), target: '_blank', rel: 'noopener noreferrer' }, 'See the record ↗') : null;
-      show(() => [h('h2', {}, before ? 'World saved again' : basedOn && mode.kind === 'copy' ? 'Copy saved' : priv ? 'World saved privately' : 'World saved'),
+      show(() => [h('h2', {}, before ? 'World saved again' : basedOn && mode.kind === 'copy' ? (priv ? 'Private copy saved' : 'Copy saved') : priv ? 'World saved privately' : 'World saved'),
         h('p', { class: 'rk-saved' }, priv ? `“${record.title}” is saved privately to ${at(account.handle)} (${licenceName(j.license)}). Only you can open it for now.`
           : `“${record.title}” is saved to ${at(account.handle)} (${licenceName(j.license)}). `, link),
         priv && !listed ? h('p', { class: 'small' }, 'It isn’t in your list of private worlds yet: saving it again adds it.') : null,

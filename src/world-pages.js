@@ -12,7 +12,9 @@ import { h } from './cards.js';
 import { LICENCES, offeredLicence, licenceName, readWorldRecord, sizeLine, dateLine, cleanTitle, copyRule, recipeLine } from './worlds.js';
 import { drawGateways } from './gateway-pages.js';
 import { listPrivateWorlds, privatePosterUrl, deletePrivateWorld, listWorldMembers, addWorldMembers, removeWorldMember, REMOVED_WORDS,
-  listSharedWorlds, forgetSharedWorld, peekSharedWorld, friendCalls } from './private-worlds.js';
+  listSharedWorlds, forgetSharedWorld, peekSharedWorld, friendCalls, readOwnPrivateWorld, editPrivateWorld, makePublicCopy, basedOnPrivate } from './private-worlds.js';
+import { readSpaceUri } from './spaces.js';
+import { newTid } from './tables/daisy-shared/tid.js';
 import { attachTypeahead } from './typeahead.js';
 import { cleanHandle } from './auth.js';
 
@@ -210,9 +212,41 @@ export async function drawWorlds(ctx, actor) {
   }
   more.addEventListener('click', page);
 
+  // A public world just made (D1: Make public copy) goes to the top of Public straight away.
+  function addPublic({ uri, rkey, record }) {
+    loaded.unshift({ uri, rkey, value: record });
+    list.prepend(row({ uri, value: record }));
+    empty.hidden = true;
+  }
+
+  // Is this world's licence locked (a copy of a CC BY-SA world stays CC BY-SA, W2)? The world it came from decides when
+  // Raku can read it; a copy of a private world, or one whose source can't be read: its own licence says.
+  async function licenceLocked(w) {
+    if (!w.basedOn) return false;
+    const SA = LICENCES[2].value;
+    if (basedOnPrivate(w.basedOn)) return w.license === SA;
+    try {
+      const m = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(w.basedOn.uri);
+      const src = m ? await resolver.record(m[1], m[2], m[3]) : null;
+      return !!(src && copyRule(src.value?.contentRights?.license).lock);
+    } catch { return w.license === SA; }
+  }
+  // The licence choice (W3's four, each with its line), the current one ticked; or, locked, one line. → { el, value() }
+  function licenceChoice(key, current, locked) {
+    if (locked) return { el: h('p', { class: 'small' }, `Licence: ${licenceName(current)}. This is a copy of a CC BY-SA world, so it stays CC BY-SA.`), value: () => current };
+    const name = `rk-wl-${key}-${Math.random().toString(36).slice(2, 7)}`;
+    const el = h('fieldset', { class: 'rk-world-licences' }, h('legend', {}, 'Licence: what others may do with a copy'),
+      ...LICENCES.map((l) => h('label', { class: 'rk-world-licence-row' },
+        h('input', { type: 'radio', name, value: l.value, checked: current === l.value }),
+        h('span', {}, h('b', {}, l.name), h('span', { class: 'rk-world-licence-line' }, l.line)))));
+    return { el, value: () => el.querySelector(`input[name="${name}"]:checked`)?.value || null };
+  }
+
   // "Private" (PW2, stage 2 part B): your private worlds, from your list space; each with its picture (from its own
-  // space), the private badge, Open, Share (part C: the Share box, with Copy link) and Delete; Rename and the
-  // licence later. Nothing shown when the list is empty and you've never saved one privately.
+  // space), the private badge, its size, licence and date (its record, read from its space), Open, Share (part C: the
+  // Share box, with Copy link), Edit (D1: title and licence), Make public copy (D1, PW4) and Delete. A world based on
+  // someone else's private world (a friend's copy) has no Make public copy: "only they can make it public". Nothing
+  // shown when the list is empty and you've never saved one privately.
   async function drawPrivate(box) {
     if (!auth.coversPrivateWorlds(did)) {
       box.replaceChildren(h('h2', { class: 'world-section' }, 'Private'),
@@ -233,16 +267,116 @@ export async function drawWorlds(ctx, actor) {
       const pic = h('div', { class: 'world-pic' });
       const tools = h('div', { class: 'world-tools' });
       const extra = h('div', { class: 'world-extra' });
+      const titleEl = h('span', {}, e.title);
+      const facts = h('span', { class: 'world-facts' }, dateLine(e.updatedAt || e.createdAt));
+      const from = h('span', { class: 'world-facts world-from', hidden: true });
       const li = h('li', { class: 'world-row', 'data-skey': e.skey }, pic, h('div', { class: 'world-main' },
-        h('div', { class: 'world-words' }, h('b', { class: 'world-title' }, e.title, ' ', h('span', { class: 'world-badge' }, 'Private')),
-          h('span', { class: 'world-facts' }, dateLine(e.updatedAt || e.createdAt))), tools, extra));
+        h('div', { class: 'world-words' }, h('b', { class: 'world-title' }, titleEl, ' ', h('span', { class: 'world-badge' }, 'Private')),
+          facts, from), tools, extra));
       privatePosterUrl({ auth, did, entry: e }).then((u) => {
         if (!u) return;
         if (!alive()) { URL.revokeObjectURL(u); return; }
         urls.push(u); pic.replaceChildren(h('img', { src: u, alt: '' }));
       }).catch(() => {});
-      const drawTools = () => { extra.replaceChildren(); tools.replaceChildren(btn('Open', () => tabs.go(tab.id, e.uri), 'primary'),
-        btn('Share', () => extra.replaceChildren(shareBox(e, drawTools))), btn('Delete', askDelete)); };
+      // its record (D1): size and licence, where it came from, and whether it may be made public
+      let got = null;
+      let reading = null;
+      // (once read, the record as it is now: an Edit since then updates `got`, and a public copy must carry that)
+      const readIt = () => (got ? Promise.resolve(got) : reading ||= readOwnPrivateWorld({ auth, did, entry: e }).then((x) => { got = x; showFacts(); drawTools(); return x; },
+        (err) => { reading = null; throw err; }));
+      function showFacts() {
+        if (!got) return;
+        const w = got.world;
+        facts.textContent = [sizeLine(w.size), licenceName(w.license), dateLine(w.updatedAt || w.createdAt || e.updatedAt || e.createdAt)].filter(Boolean).join(' · ');
+        if (!w.basedOn) { from.hidden = true; return; }
+        from.hidden = false;
+        if (!basedOnPrivate(w.basedOn)) { from.textContent = 'A copy of another world'; return; }
+        const src = readSpaceUri(w.basedOn.uri);
+        const say1 = (who) => { from.textContent = `Based on a private world by ${who}: only they can make it public.`; };
+        say1(src ? src.authority : 'someone else');
+        if (src) resolver.checkedHandle(src.authority).then((hd) => { if (hd && alive()) say1(`@${hd}`); }).catch(() => {});
+      }
+      const drawTools = () => {
+        extra.replaceChildren();
+        const mayPublish = !got || !basedOnPrivate(got.world.basedOn);
+        tools.replaceChildren(...[btn('Open', () => tabs.go(tab.id, e.uri), 'primary'),
+          btn('Share', () => extra.replaceChildren(shareBox(e, drawTools))), btn('Edit', askEdit),
+          mayPublish ? btn('Make public copy', askPublicCopy) : null, btn('Delete', askDelete)].filter(Boolean));
+      };
+      readIt().catch(() => {});
+      // Edit (D1): the title and the licence together, written back into the world's own space; its list entry kept in
+      // step. A new licence is for copies made from now on.
+      async function askEdit() {
+        extra.replaceChildren(h('p', { class: 'small' }, 'Reading the world…'));
+        let x;
+        try { x = await readIt(); } catch (err) { extra.replaceChildren(h('p', { class: 'small' }, `Couldn’t read it: ${err?.message || 'try again'}.`), btn('OK', drawTools)); return; }
+        if (!alive()) return;
+        const w = x.world;
+        const input = h('input', { type: 'text', class: 'rk-world-title', 'aria-label': 'Title', maxlength: '300', value: w.title });
+        const lic = licenceChoice(e.skey, w.license, await licenceLocked(w));
+        const status = h('p', { class: 'small rk-status', role: 'status', 'aria-live': 'polite' });
+        const save = btn('Save', async () => {
+          const t = cleanTitle(input.value);
+          const v = lic.value();
+          if (!t) { status.textContent = 'Give the world a title.'; input.focus(); return; }
+          if (!v) { status.textContent = 'Choose a licence.'; return; }
+          save.disabled = true; status.textContent = 'Saving…';
+          try {
+            const out = await editPrivateWorld({ auth, did, entry: e, value: got.value, title: t, license: v });
+            got = { value: out.record, cid: out.cid, world: { ...got.world, title: out.record.title, license: v, updatedAt: out.record.updatedAt } };
+            e.title = out.record.title; e.updatedAt = out.record.updatedAt;
+            titleEl.textContent = e.title;
+            showFacts(); drawTools();
+            say(out.listed ? `Saved “${e.title}” (${licenceName(v)}).` : `Saved “${e.title}”, but your list of private worlds wasn’t updated: edit it again to fix that.`);
+          } catch (err) {
+            save.disabled = false;
+            status.textContent = err?.code === 'scope' || err?.status === 403 ? 'Approve “Raku” again (the account menu: sign in again) to change your private worlds.' : `Couldn't save the change: ${err?.message || 'try again'}.`;
+          }
+        }, 'primary');
+        extra.replaceChildren(h('div', { class: 'world-edit-box' },
+          h('label', { class: 'rk-world-title-label' }, 'Title', input), lic.el,
+          h('p', { class: 'small' }, 'A new licence is for copies made from now on; copies already saved keep the licence they were made under.'),
+          status, h('div', { class: 'world-edit' }, save, btn('Cancel', drawTools))));
+        input.focus();
+      }
+      // Make public copy (PW4, D1): a new public world at a new address; this one stays private. Said plainly first: the
+      // copy's file and picture become public. The licence starts as this world's (changeable); the copy doesn't name
+      // this world. Afterwards: Open it, Post it, Done; the copy is at the top of Public.
+      async function askPublicCopy() {
+        extra.replaceChildren(h('p', { class: 'small' }, 'Reading the world…'));
+        let x;
+        try { x = await readIt(); } catch (err) { extra.replaceChildren(h('p', { class: 'small' }, `Couldn’t read it: ${err?.message || 'try again'}.`), btn('OK', drawTools)); return; }
+        if (!alive()) return;
+        if (basedOnPrivate(x.world.basedOn)) { drawTools(); return; }
+        const lic = licenceChoice(`pc-${e.skey}`, x.world.license, await licenceLocked(x.world));
+        const status = h('p', { class: 'small rk-status', role: 'status', 'aria-live': 'polite' });
+        const allowed = auth.coversWorlds(did) && auth.coversUploads(did);
+        const make = btn('Make public copy', async () => {
+          const v = lic.value();
+          if (!v) { status.textContent = 'Choose a licence.'; return; }
+          make.disabled = true; status.textContent = 'Making the public copy…';
+          try {
+            const out = await makePublicCopy({ auth, did, entry: e, license: v, newKey: () => newTid(), read: x });
+            if (!alive()) return;
+            addPublic(out);
+            const post = ctx.postBox ? btn('Post it', () => { drawTools(); ctx.postBox.openForWorld({ did, rkey: out.rkey }); }) : null;
+            extra.replaceChildren(h('div', { class: 'world-edit-box' },
+              h('p', {}, h('b', {}, 'Public copy made. '), `“${out.record.title}” is now also a public world (${licenceName(v)}), at the top of Public below. Your private world stays private.`),
+              h('div', { class: 'world-edit' }, btn('Open it', () => tabs.go(tab.id, out.uri), 'primary'), post, btn('Done', drawTools))));
+            say('Public copy made.');
+          } catch (err) {
+            make.disabled = false;
+            status.textContent = err?.code === 'scope' || err?.code === 'upload-scope' ? 'Approve “Raku” again (the account menu: sign in again) to save worlds.' : `Couldn't make the copy: ${err?.message || 'try again'}.`;
+          }
+        }, 'primary');
+        if (!allowed) make.disabled = true;
+        extra.replaceChildren(h('div', { class: 'world-edit-box' },
+          h('p', {}, h('b', {}, `Make a public copy of “${x.world.title}”?`)),
+          h('p', { class: 'small' }, 'Anyone will be able to open the copy, and its file and picture become public. Your private world stays private, and the copy doesn’t link back to it.'),
+          lic.el,
+          allowed ? null : h('p', { class: 'small' }, 'Making a public copy needs Raku’s permission to save worlds. Sign in again (the account menu) to allow it.'),
+          status, h('div', { class: 'world-edit' }, make, btn('Cancel', drawTools))));
+      }
       function askDelete() {
         extra.replaceChildren(h('p', {}, `Delete “${e.title}” from your account? This can’t be undone.`),
           h('div', { class: 'world-edit' }, btn('Delete', async () => {

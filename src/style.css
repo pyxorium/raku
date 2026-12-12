@@ -1831,6 +1831,10 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
 .world-tools button.primary, .world-edit button.primary { background: var(--glaze-btn); border-color: var(--glaze-btn); color: var(--glaze-ink); font-weight: 600; }
 .world-tools button.danger, .world-edit button.danger { border-color: var(--warn); color: var(--warn); }
 .world-edit .rk-world-title { flex: 1; min-width: 160px; }
+/* Edit and Make public copy on a private world (private worlds part D1) */
+.world-edit-box { display: grid; gap: 8px; max-width: 560px; }
+.world-edit-box .rk-world-title-label { display: grid; gap: 4px; }
+.world-edit-box p { margin: 0; }
 /* Private worlds (stage 2, part B): My worlds' Private and Public headings, and the private badge */
 .world-section { margin: 18px 0 6px; font-size: 16px; font-weight: 600; color: var(--text); }
 .world-private .world-section { margin-top: 4px; }

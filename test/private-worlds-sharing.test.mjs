@@ -233,9 +233,4 @@ test('the friend’s side in app.js: each signed-in account that may read friend
   assert.match(fn, /PRIVATE_WORDS\.signin/, 'signed in, but every sign-in is from before private worlds');
 });
 
-test("the save sheet: a friend's Save in a shared private world says copies come later; nothing written (PW1, part D)", () => {
-  const src = readFileSync(fileURLToPath(new URL('../src/world-save-ui.js', import.meta.url)), 'utf8');
-  assert.match(src, /if \(origin && origin\.private && origin\.did !== account\.did\) return \{ kind: 'privatelater', from: origin \};/);
-  assert.match(src, /Saving copies of private worlds comes later/);
-  assert.match(src, /Nothing is saved into their world\./);
-});
+// (the friend's Save: part D1 replaced "copies come later" with a private copy, test/private-worlds-copies.test.mjs)
