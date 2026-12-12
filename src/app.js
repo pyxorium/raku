@@ -73,6 +73,8 @@ import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
+import { loadPrivateWorld, PrivateWorldError, PRIVATE_WORDS } from './private-worlds.js';
+import { SignInNeeded } from './auth.js';
 import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP } from './config.js';
 import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, createBuilderMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
 import { drawWorlds, listWorlds } from './world-pages.js';
@@ -86,7 +88,7 @@ import { recognizePlayer, createPlayerCheck, playedBy, badgeWords } from './know
 
 export function mountRaku(root, { mothership, resolver, moderation, files, shelf, auth, storage = null, session = null, returned = null, keepForReturn = () => {}, loc = globalThis.location, hist = globalThis.history, tableDeps = {}, install = null,
   // The lab setting for mixed sources (src/lab.js, main.js): { on, base }. Off unless the owner turned it on on this device.
-  lab = { on: false, privateWorlds: false },
+  lab = { on: false },
   // Tile files (claude/tile-files-plan.md): each picked or dropped .tile is read in a worker of its own, off this page.
   makeTileFileWorker = () => new Worker(new URL('./tile-file-worker.js', import.meta.url), { type: 'module' }),
   // Game engines (claude/prism-tile-plan.md, P3): a saved game replayed in the game's own engine, each in a worker of its own.
@@ -365,6 +367,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (r.kind === 'record' && rendererFor(r.collection)) { tabs.go(tabs.active.id, r.uri); return; }
     // A block world (W5): Thunderbird Blocks with that world, in this tab.
     if (r.kind === 'record' && r.collection === WORLDS.collection) { tabs.go(tabs.active.id, r.uri); return; }
+    // A private world (stage 2, part B): at:space/…, in this tab, as a public world.
+    if (r.kind === 'private-world') { tabs.go(tabs.active.id, r.uri); return; }
     // A record or collection that isn't tiles (open links, OL1/OL5): the link message with the explorers' menu.
     if (r.kind === 'record' || r.kind === 'collection') { tabAddress(); showRecord(r); return; }
     // An invite link (rooms step 1): the room's join screen, the code kept out of the address (RR2); one room at a
@@ -507,6 +511,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (target.ok && target.kind === 'account') { drawAccountTiles(pageContext(p, tab), target.actor); return; }
     if (target.ok && target.kind === 'worlds') { drawWorlds(pageContext(p, tab), target.actor); return; }
     if (target.ok && target.kind === 'record' && target.collection === WORLDS.collection) { openWorld(p, tab, target, arrival); return; }
+    if (target.ok && target.kind === 'private-world') { openPrivateWorld(p, tab, target); return; }
     if (target.ok && target.kind === 'table') { openTable(p, tab, target.id, target.sub); return; }
     if (target.ok && target.kind === 'discover') { drawDiscover(pageContext(p, tab), { source: target.source }); return; }
     if (target.ok && target.kind === 'search') { drawDiscover(pageContext(p, tab), { source: 'search', query: target.query }); return; }
@@ -2249,8 +2254,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
     return roomBlocks;
   }
-  // Private worlds (stage 2, part A): "Who can see it" only with the lab flag; your list space, once made, known for this load.
-  const privateOn = () => !!lab.privateWorlds;
+  // Private worlds (stage 2): "Who can see it" for everyone since part B (part A: behind a lab flag); your list space,
+  // once made, known for this load.
+  const privateOn = () => true;
   const privateIndexKnown = new Set();
   function worldSaverFor(pane) {
     if (!pane.worldSave || pane.worldSave.attempt !== pane.attempt) {
@@ -2272,13 +2278,12 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (was && was.uri === info.uri) { Object.assign(was, info); worldSaverFor(pane).saver.opened(was); return; }
     pane.worldOpen = { ...info, arrive: null };
     worldSaverFor(pane).saver.opened(pane.worldOpen);
-    // A private world (stage 2, part A): the tab keeps its address until the address box learns at:space/… (part B).
-    if (info.private) { drawChrome(); return; }
     const tab = paneTab(pane);
     if (!tab || current(tab) !== pane.uri) return;
     pane.uri = info.uri;
     pane.title = info.title;
-    pane.shownAddress = info.handle && info.handle !== info.did ? `at://${info.handle}/${WORLDS.collection}/${info.rkey}` : info.uri;
+    // (a private world's address is its at:space/… one, DIDs only: stage 2, part B)
+    pane.shownAddress = !info.private && info.handle && info.handle !== info.did ? `at://${info.handle}/${WORLDS.collection}/${info.rkey}` : info.uri;
     tabs.replace(tab.id, info.uri);
     drawChrome();
   }
@@ -2393,6 +2398,49 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
   }
 
+
+  // A private world (stage 2, part B; claude/blocks-private-worlds-notes.md): read from its own space with the sign-in of
+  // the account that built it (any account signed in on this browser, not only the current one), then opened as a public
+  // world is. Anyone else: "This world is private" (PW9: the same answer whether it exists or not). A friend's reading
+  // comes in part C.
+  async function openPrivateWorld(p, tab, target) {
+    const mine = p.attempt;
+    const alive = () => mine === p.attempt;
+    p.title = 'Private world';
+    p.shownAddress = target.uri;
+    p.state = 'finding';
+    drawChrome();
+    status(p, 'loading', 'Opening this private world…');
+    const isPrivate = () => {
+      p.state = 'refused'; p.title = PRIVATE_WORDS.title; drawChrome();
+      status(p, 'refused', PRIVATE_WORDS.title, h('p', { class: 'small' }, PRIVATE_WORDS.line));
+    };
+    try {
+      if (await moderation.isAccountHidden(target.authority)) {
+        if (!alive()) return;
+        p.state = 'hidden'; p.title = 'Not shown'; drawChrome();
+        status(p, 'hidden', "This world isn't shown in Raku.", h('a', { href: TAKEDOWNS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Reporting and takedowns ↗'));
+        return;
+      }
+      const builder = auth.list().find((a) => a.did === target.authority);
+      if (!builder) { if (alive()) isPrivate(); return; }
+      const loaded = await loadPrivateWorld({ auth, did: builder.did, handle: builder.handle, target,
+        onTitle: (t) => { if (alive()) { p.title = t; drawChrome(); status(p, 'loading', `Opening “${t}”…`); } } });
+      if (!alive()) return;
+      openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, arrive: null, closed: false } });
+    } catch (err) {
+      if (!alive()) return;
+      if (err instanceof PrivateWorldError && err.code === 'private') {
+        p.state = 'refused'; p.title = PRIVATE_WORDS.title; drawChrome();
+        status(p, 'refused', err.message === PRIVATE_WORDS.title ? PRIVATE_WORDS.title : err.message, err.message === PRIVATE_WORDS.title ? h('p', { class: 'small' }, PRIVATE_WORDS.line) : null);
+        return;
+      }
+      p.state = 'error';
+      if (err instanceof SignInNeeded) { status(p, 'error', 'Your sign-in has run out. Sign in again (the account menu) to open your private worlds.'); return; }
+      if (err instanceof PrivateWorldError && ['too-big', 'unreadable', 'changed', 'signin'].includes(err.code)) { status(p, 'refused', err.message); return; }
+      status(p, 'error', err?.message || "Couldn't open this world.", button('Try again', () => reload(tab.id)));
+    }
+  }
 
   // Messages from ordinary tiles (tiles-protocol-up-…): logged on their tab's panel. Raku doesn't answer
   // other protocols yet; the panel just shows what was asked. (A renderer's are answered: fromRenderer; a tile with

@@ -555,9 +555,6 @@ export const PRIVATE_WORLDS = Object.freeze({
   indexPolicy: Object.freeze({ $type: 'com.atproto.personalspace.policy' }),
   // PW7's one line under "Only me and people I add"
   notSecret: 'Private, not secret: your account’s host can still read it.',
-  // Part A (stage 2): "Who can see it" shows only with this lab flag, until My worlds can list private worlds (part B).
-  // https://raku.lexicographer.space/#lab-private=on (off: =off); remembered on this device, as lab-pieces.
-  lab: Object.freeze({ flag: 'lab-private', key: 'raku.lab.private' }),
 });
 // Portals between block worlds (round 9): the screen between worlds goes once the world has opened (the tile's
 // gateways message), or after loadMs at the latest.

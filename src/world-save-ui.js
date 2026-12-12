@@ -246,7 +246,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       h('label', { class: 'rk-world-title-label' }, 'Title', title),
       whoPart(refresh, mode),
       licencePart(account, refresh, mode),
-      priv ? h('p', { class: 'small rk-world-public' }, 'Only you can open it for now; adding people comes with My worlds. The licence says what people you add may do with a copy.')
+      priv ? h('p', { class: 'small rk-world-public' }, 'Only you can open it for now; it’s listed in My worlds, under Private. The licence says what people you add may do with a copy.')
         : h('p', { class: 'small rk-world-public' }, 'Saved worlds are public: anyone with the link can open one and look around. “All rights reserved” asks Raku not to save copies for others; it’s a request Raku honours, not a lock.'),
       before ? h('p', { class: 'small' }, 'Save updates the world you saved earlier in this visit; Save as a new world keeps that one and adds another.') : null,
       canWrite ? null : needsPrivate ? h('p', { class: 'rk-ask' }, 'Saving privately needs Raku’s newer permission (private worlds). Your account server asks in a small window.')

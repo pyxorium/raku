@@ -1831,6 +1831,11 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
 .world-tools button.primary, .world-edit button.primary { background: var(--glaze-btn); border-color: var(--glaze-btn); color: var(--glaze-ink); font-weight: 600; }
 .world-tools button.danger, .world-edit button.danger { border-color: var(--warn); color: var(--warn); }
 .world-edit .rk-world-title { flex: 1; min-width: 160px; }
+/* Private worlds (stage 2, part B): My worlds' Private and Public headings, and the private badge */
+.world-section { margin: 18px 0 6px; font-size: 16px; font-weight: 600; color: var(--text); }
+.world-private .world-section { margin-top: 4px; }
+.world-private { margin-bottom: 6px; }
+.world-badge { display: inline-block; margin-left: 6px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 500; vertical-align: 1px; }
 /* Round 9: a world's gateways in My worlds (gateway-pages.js) */
 .world-gates { margin-top: 8px; display: grid; gap: 6px; }
 .world-gate-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

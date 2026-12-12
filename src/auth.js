@@ -300,6 +300,26 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
       return out;
     },
 
+    // One file from the account's own server with its sign-in (private worlds, stage 2 part B: com.atproto.space.getBlob
+    // for a world's file and picture in your own space). → Uint8Array; refused past maxBytes. Errors as call().
+    async callBytes(did, nsidAndQuery, { maxBytes = 5e6 } = {}) {
+      if (!sessions.has(did) && !(await restore(did))) throw new SignInNeeded('signed out');
+      let res;
+      try {
+        res = await sessions.get(did).fetchHandler(`/xrpc/${nsidAndQuery}`, { method: 'GET' });
+      } catch (err) {
+        if (/token|session|refresh|revoked|auth/i.test(String(err && (err.name + ' ' + err.message)))) { forget(did, 'ran-out'); throw new SignInNeeded(String(err.message)); }
+        throw err;
+      }
+      if (res.status === 401) { const out = await res.json().catch(() => ({})); forget(did, 'ran-out'); throw new SignInNeeded(out.message || 'unauthorized'); }
+      if (!res.ok) { const out = await res.json().catch(() => ({})); throw Object.assign(new Error(out.message || out.error || `The server answered ${res.status}`), { status: res.status, error: out.error }); }
+      const len = Number(res.headers.get('content-length'));
+      if (len && len > maxBytes) throw Object.assign(new Error('The file is bigger than Raku takes.'), { status: 413, error: 'TooBig' });
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.length > maxBytes) throw Object.assign(new Error('The file is bigger than Raku takes.'), { status: 413, error: 'TooBig' });
+      return buf;
+    },
+
     // A pass for a game's relay lounge (step 5b): a short token from the account's own server
     // (com.atproto.server.getServiceAuth), addressed to the relay and to entering the lounge only. Good for a
     // minute; the relay takes each one once.

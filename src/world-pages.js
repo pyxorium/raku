@@ -4,13 +4,14 @@
 // Open (Thunderbird Blocks with that world, in this tab; Back returns), Copy link, and for your own: Post (W6), Rename, Change licence
 // (locked for a copy of a CC BY-SA world), Delete (asked once more). Someone else's worlds: Open and Copy link only (W2:
 // opening is a visit; saving it makes your copy, if its licence allows). Saved worlds never appear in Discover (W6).
-import { WORLDS, LIMITS, TAKEDOWNS_PAGE } from './config.js';
+import { WORLDS, LIMITS, TAKEDOWNS_PAGE, PRIVATE_WORLDS } from './config.js';
 import { worldsPageUri, shareLink } from './address.js';
 import { NetError, fetchJson, fetchLimited } from './net.js';
 import { rawCid } from './tables/pinned.js';
 import { h } from './cards.js';
 import { LICENCES, offeredLicence, licenceName, readWorldRecord, sizeLine, dateLine, cleanTitle, copyRule, recipeLine } from './worlds.js';
 import { drawGateways } from './gateway-pages.js';
+import { listPrivateWorlds, privatePosterUrl, deletePrivateWorld } from './private-worlds.js';
 
 const worldUri = (did, rkey) => `at://${did}/${WORLDS.collection}/${rkey}`;
 
@@ -73,11 +74,15 @@ export async function drawWorlds(ctx, actor) {
   const more = h('button', { type: 'button', class: 'more', hidden: true }, 'More');
   const empty = h('p', { class: 'empty', hidden: true }, mineNow() ? 'No worlds yet. Save one in Thunderbird Blocks (the game’s pause menu, Save level) and Raku offers to keep it here.' : 'No worlds yet.');
   const note = h('p', { class: 'small world-note' }, mineNow()
-    ? 'Your saved worlds are public: anyone with a link can open one. Worlds show in Discover only when you post them.'
+    ? 'Public worlds: anyone with a link can open one. Worlds show in Discover only when you post them.'
     : 'Opening a world is a visit: build as you like; saving makes your own copy, if its licence allows.');
+  // Private worlds (stage 2, part B): yours only, from your own list (never someone else's: a list is personal)
+  const privateBox = mineNow() ? h('div', { class: 'world-private' }) : null;
   p.el.append(h('div', { class: 'shelf-page world-page' },
     h('div', { class: 'account-head' }, h('div', {}, h('h1', {}, mineNow() ? 'My worlds' : `${who}'s worlds`), h('p', { class: 'sub' }, mineNow() ? who : ''))),
+    privateBox, mineNow() ? h('h2', { class: 'world-section' }, 'Public') : null,
     note, list, empty, more));
+  if (privateBox) drawPrivate(privateBox);
 
   const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, label);
   function row(rec) {
@@ -198,5 +203,53 @@ export async function drawWorlds(ctx, actor) {
     } finally { more.disabled = false; }
   }
   more.addEventListener('click', page);
+
+  // "Private" (PW2, stage 2 part B): your private worlds, from your list space; each with its picture (from its own
+  // space), the private badge, Open and Delete. Sharing (the Share box, Copy link) comes in part C; Rename and the
+  // licence later. Nothing shown when the list is empty and you've never saved one privately.
+  async function drawPrivate(box) {
+    if (!auth.coversPrivateWorlds(did)) {
+      box.replaceChildren(h('h2', { class: 'world-section' }, 'Private'),
+        h('p', { class: 'small world-note' }, 'Your sign-in is from before private worlds. Sign in again (the account menu) to see yours here.'));
+      return;
+    }
+    let entries;
+    try { entries = await listPrivateWorlds({ auth, did }); } catch (err) {
+      if (!alive()) return;
+      box.replaceChildren(h('h2', { class: 'world-section' }, 'Private'), h('p', { class: 'small world-note' }, `Your private worlds couldn’t be read: ${err?.message || 'try again later'}.`));
+      return;
+    }
+    if (!alive() || !entries.length) return;
+    const plist = h('ul', { class: 'world-list world-list-private' });
+    box.replaceChildren(h('h2', { class: 'world-section' }, 'Private'),
+      h('p', { class: 'small world-note' }, `Only you can open these for now. ${PRIVATE_WORLDS.notSecret}`), plist);
+    for (const e of entries) {
+      const pic = h('div', { class: 'world-pic' });
+      const tools = h('div', { class: 'world-tools' });
+      const extra = h('div', { class: 'world-extra' });
+      const li = h('li', { class: 'world-row', 'data-skey': e.skey }, pic, h('div', { class: 'world-main' },
+        h('div', { class: 'world-words' }, h('b', { class: 'world-title' }, e.title, ' ', h('span', { class: 'world-badge' }, 'Private')),
+          h('span', { class: 'world-facts' }, dateLine(e.updatedAt || e.createdAt))), tools, extra));
+      privatePosterUrl({ auth, did, entry: e }).then((u) => {
+        if (!u) return;
+        if (!alive()) { URL.revokeObjectURL(u); return; }
+        urls.push(u); pic.replaceChildren(h('img', { src: u, alt: '' }));
+      }).catch(() => {});
+      const drawTools = () => { extra.replaceChildren(); tools.replaceChildren(btn('Open', () => tabs.go(tab.id, e.uri), 'primary'), btn('Delete', askDelete)); };
+      function askDelete() {
+        extra.replaceChildren(h('p', {}, `Delete “${e.title}” from your account? This can’t be undone.`),
+          h('div', { class: 'world-edit' }, btn('Delete', async () => {
+            try {
+              await deletePrivateWorld({ auth, did, entry: e });
+              li.remove(); say(`Deleted “${e.title}”.`);
+              if (!plist.children.length) box.replaceChildren();
+            } catch (err) { say(`Couldn't delete it: ${err?.message || 'try again'}.`); }
+          }, 'danger'), btn('Cancel', drawTools)));
+      }
+      drawTools();
+      plist.append(li);
+    }
+  }
+
   await page();
 }

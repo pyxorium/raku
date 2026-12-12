@@ -11,6 +11,25 @@
 // records, they stay private (stage 0 (a): sync.getBlob answers "Blob not found").
 import { PRIVATE_WORLDS, WORLDS } from './config.js';
 import { createSpaceCalls, spaceRef, readSpaceUri } from './spaces.js';
+import { readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
+import { readNamedGateways } from './portals.js';
+import { rawCid } from './tables/pinned.js';
+import { SignInNeeded } from './auth.js';
+
+/** Why a private world couldn't be opened: code 'private' ("This world is private": not yours, or not there, or no
+ *  longer shared; the server doesn't say which, PW9), 'signin' (your sign-in is from before private worlds), 'too-big',
+ *  'unreadable', 'changed', or 'upstream' (worth trying again). */
+export class PrivateWorldError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+/** The plain words for "This world is private" (PW9), shown to anyone who can't open it. */
+export const PRIVATE_WORDS = Object.freeze({
+  title: 'This world is private',
+  line: 'Only its builder and the people they add can open it. If you were added, sign in to Raku with that account.',
+  gone: 'This private world isn’t there any more, or this account can’t open it.',
+  signin: 'Your sign-in is from before private worlds. Sign in again (the account menu) to open them.',
+});
+const NOT_THERE = new Set(['SpaceNotFound', 'RecordNotFound', 'RepoNotFound', 'NotAuthorized']);
 
 /** The list entry for a private world (cafe.thunderbird.blocks.worldRef): a copy of what My worlds shows. */
 export function worldRefRecord({ uri, record, createdAt, updatedAt = null }) {
@@ -66,4 +85,85 @@ export async function savePrivately({ auth, did, record, before = null, newKey, 
 export function readPrivateWorldUri(uri) {
   const r = readSpaceUri(uri);
   return r && r.spaceType === PRIVATE_WORLDS.space && r.collection === WORLDS.collection && r.author === r.authority ? r : null;
+}
+
+/**
+ * Opens one of your own private worlds (part B: the reader is the world's builder; a friend's comes in part C).
+ * target: parseTarget's 'private-world'. did: the signed-in account that built it. handle: its handle.
+ * → { title, tileUri, info } shaped as app.js's loadWorld, with info.private and info.skey, so the save sheet saves it
+ * back into its own space. PrivateWorldError otherwise.
+ */
+export async function loadPrivateWorld({ auth, did, handle = null, target, onTitle = () => {} }) {
+  if (!did || did !== target.authority) throw new PrivateWorldError('private', PRIVATE_WORDS.title);
+  const calls = createSpaceCalls(auth, did);
+  const space = target.space;
+  const fail = (err) => {
+    if (err && NOT_THERE.has(err.error)) throw new PrivateWorldError('private', PRIVATE_WORDS.gone);
+    if (err && (err.status === 403 || err.error === 'InsufficientScope' || err.error === 'ScopeMissing')) throw new PrivateWorldError('signin', PRIVATE_WORDS.signin);
+    if (err instanceof SignInNeeded) throw err;
+    throw new PrivateWorldError('upstream', err?.message ? `The world couldn’t be read: ${err.message}` : 'The world couldn’t be read.');
+  };
+  let rec;
+  try { rec = await calls.getRecord({ space, collection: WORLDS.collection, rkey: target.rkey }); } catch (err) { fail(err); }
+  const r = readWorldRecord(rec && rec.value);
+  if (r.tooBig) throw new PrivateWorldError('too-big', `This world is too big to open here. ${tooBigWords(r)}`);
+  if (!r.world) throw new PrivateWorldError('unreadable', 'Raku can’t open this world: its record isn’t one it can read.');
+  onTitle(r.world.title);
+  let bytes;
+  try { bytes = await calls.getBlob({ space, cid: r.world.file.cid, maxBytes: WORLDS.maxBytes }); } catch (err) { fail(err); }
+  if ((await rawCid(bytes)) !== r.world.file.cid) throw new PrivateWorldError('changed', 'The world’s file didn’t match its record.');
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new PrivateWorldError('changed', 'The world’s file isn’t one the game can open.');
+  const w = r.world;
+  return { title: w.title, tileUri: w.tile || WORLDS.tile,
+    info: { uri: target.uri, cid: rec.cid, did, rkey: target.rkey, name: worldFileName(w.title), title: w.title, license: w.license,
+      handle: handle || did, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: bytes.slice().buffer,
+      gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe, private: true, skey: target.skey } };
+}
+
+/** Your list of private worlds you built (the worldRef entries), newest first: [{ skey, uri, title, poster (cid),
+ *  createdAt, updatedAt, target }]. An entry whose address isn't one of your private worlds is left out. A list that was
+ *  never made (no private worlds yet) is an empty list. At most `pages` pages of 100. */
+export async function listPrivateWorlds({ auth, did, pages = 5 }) {
+  const calls = createSpaceCalls(auth, did);
+  const space = spaceRef({ authority: did, spaceType: PRIVATE_WORLDS.index, skey: PRIVATE_WORLDS.indexKey });
+  const out = [];
+  let cursor;
+  for (let i = 0; i < pages; i++) {
+    let got;
+    try { got = await calls.listRecords({ space, collection: PRIVATE_WORLDS.ref, limit: 100, cursor }); } catch (err) {
+      if (err && NOT_THERE.has(err.error)) return out;
+      throw err;
+    }
+    for (const rec of (got && Array.isArray(got.records) ? got.records : [])) {
+      const v = rec && rec.value;
+      const t = v && readPrivateWorldUri(v.world);
+      if (!t || t.authority !== did || t.skey !== rec.rkey || typeof v.title !== 'string') continue;
+      const pc = v.poster && v.poster.image && v.poster.image.ref && typeof v.poster.image.ref.$link === 'string' ? v.poster.image.ref.$link : null;
+      out.push({ skey: rec.rkey, uri: v.world, title: v.title.slice(0, 300), poster: pc, createdAt: v.createdAt || null, updatedAt: v.updatedAt || null,
+        target: { ok: true, kind: 'private-world', authority: t.authority, skey: t.skey, rkey: t.rkey, space: t.space, uri: v.world } });
+    }
+    cursor = got && typeof got.cursor === 'string' && got.cursor ? got.cursor : null;
+    if (!cursor) break;
+  }
+  const when = (x) => x.updatedAt || x.createdAt || '';
+  return out.sort((a, b) => (when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : 0));
+}
+
+/** A private world's picture from your own space, checked against its CID, as a blob: URL; null when there's none. */
+export async function privatePosterUrl({ auth, did, entry, makeUrl = (b) => URL.createObjectURL(b) }) {
+  if (!entry.poster) return null;
+  const calls = createSpaceCalls(auth, did);
+  const bytes = await calls.getBlob({ space: entry.target.space, cid: entry.poster, maxBytes: WORLDS.posterMaxBytes }).catch(() => null);
+  if (!bytes || (await rawCid(bytes)) !== entry.poster) return null;
+  return makeUrl(new Blob([bytes], { type: 'image/jpeg' }));
+}
+
+/** Deletes one of your private worlds: its whole space (the world, anything else in it), then its entry in your list.
+ *  The space first, so a world is never left without its builder knowing; an entry left behind is skipped next time
+ *  (its space answers SpaceNotFound) and removed here when it can be. */
+export async function deletePrivateWorld({ auth, did, entry }) {
+  const calls = createSpaceCalls(auth, did);
+  try { await calls.deleteSpace(entry.target.space); } catch (err) { if (!(err && err.error === 'SpaceNotFound')) throw err; }
+  const index = spaceRef({ authority: did, spaceType: PRIVATE_WORLDS.index, skey: PRIVATE_WORLDS.indexKey });
+  await calls.deleteRecord({ space: index, collection: PRIVATE_WORLDS.ref, rkey: entry.skey });
 }

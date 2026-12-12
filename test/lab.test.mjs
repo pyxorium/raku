@@ -132,7 +132,7 @@ test('main.js reads the lab before Raku starts and watches for the flag before R
 
 test('app.js: the other source goes to renderer-host only when the lab is on; the LAB tag likewise', () => {
   const src = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-  assert.match(src, /lab = \{ on: false, privateWorlds: false \}/, 'off unless main.js says otherwise (private worlds too, stage 2 part A)');
+  assert.match(src, /lab = \{ on: false \}/, 'off unless main.js says otherwise');
   assert.match(src, /\.\.\.\(lab\.on \? \{ other: \{ base: lab\.base, raceMs: LAB_PIECES\.raceMs \} \} : \{\}\)/);
   assert.equal((src.match(/other: \{/g) || []).length, 1, 'one place hands the other source over');
   assert.match(src, /lab\.on \? h\('span', \{ class: 'lab lab-pieces'/);

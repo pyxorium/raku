@@ -9,7 +9,8 @@
 //   @<did or handle>/<rkey>
 // Everything here is plain string work: no network, so it's tested in Node.
 
-import { COLLECTION, SITE, RENDERERS, WORLDS, rendererFor } from './config.js';
+import { COLLECTION, SITE, RENDERERS, WORLDS, PRIVATE_WORLDS, rendererFor } from './config.js';
+import { readSpaceUri, spaceRecordUri } from './spaces.js';
 
 export const DID_PLC = /^did:plc:[a-z2-7]{24}$/;
 export const DID_WEB = /^did:web:[a-z0-9.-]+(%3[Aa][0-9]+)?$/i;
@@ -243,6 +244,19 @@ function tilePost(s) {
   return { ok: true, kind: 'tile-post', actor: a.actor, rkey, uri: tilePostUri(a.actor, rkey) };
 }
 
+// at:space/<authority>/<spaceType>/<skey>/<author>/<collection>/<rkey> → { kind: 'private-world', … } for a private
+// world's record (its builder's own, in its own space type); anything else in a space is refused plainly for now.
+function spaceTarget(s) {
+  const r = readSpaceUri(s.replace(/^at:space\//i, 'at:space/'));
+  if (!r) return fail("That private address isn't one Raku can read.");
+  if (!r.collection) return fail('That is a space, not something in it: Raku opens the private worlds inside spaces.');
+  if (r.spaceType === PRIVATE_WORLDS.space && r.collection === WORLDS.collection && r.author === r.authority) {
+    return { ok: true, kind: 'private-world', authority: r.authority, skey: r.skey, rkey: r.rkey, space: r.space,
+      uri: spaceRecordUri({ authority: r.authority, spaceType: r.spaceType, skey: r.skey, author: r.author, collection: r.collection, rkey: r.rkey }) };
+  }
+  return fail('Raku opens private block worlds from spaces; other private records come later.');
+}
+
 /**
  * The link "Copy link" and "Share via…" hand out (SL2): Raku's own address with one tab, the one given, in front.
  * Never the page's own address, which carries every open tab (tabs.js toHash). `origin` for tests.
@@ -336,6 +350,10 @@ export function parseTarget(input, { inner = false } = {}) {
     if (!q || q.length > SEARCH_MAX_CHARS) return fail('Type a few words to search for tiles.');
     return { ok: true, kind: 'search', query: q, uri: searchUri(q) };
   }
+  // A record in a space (private worlds, stage 2 part B; claude/blocks-private-worlds-notes.md): at:space/…, as Raku's
+  // Copy link and the list carry it. A private world opens in a tab (Thunderbird Blocks with it); other records in
+  // spaces come later (part E: tiles).
+  if (/^at:space\//i.test(s)) return spaceTarget(s);
   const post = parsePost(s);
   if (post) return post;
   const table = s.match(/^raku:table\/([a-z0-9-]{1,40})(?:\/([a-z0-9]{1,40}))?$/);

@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { readGrant, spaceAllows, coversPrivateWorlds, coversRaku, coversWorlds, PRIVATE_WORLDS, RAKU_SCOPE, PERMISSION_LINE, SIGNIN_PROMISE, rakuSet, declaredScope } from '../src/config.js';
 import { spaceRef, spaceRecordUri, readSpaceUri } from '../src/spaces.js';
 import { savePrivately, worldRefRecord, readPrivateWorldUri } from '../src/private-worlds.js';
-import { labSwitch } from '../src/lab.js';
 
 const ME = 'did:plc:rqbqpaaluty5v47jwciowpik';           // pyxorium.com
 const FRIEND = 'did:plc:ro563p5faldqu44apudq44k4';       // colorado.atprotocol.space
@@ -174,21 +173,93 @@ test('the list entry: only what My worlds shows', () => {
   assert.deepEqual(r, { $type: PRIVATE_WORLDS.ref, world: 'at:space/x', title: 'T', createdAt: '2026-12-12T20:00:00.000Z' });
 });
 
-test('the lab switch (#lab-private=on): remembered, taken out of the address (a #t=… kept), off again with =off', () => {
-  const store = new Map();
-  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  const said = [];
-  const out = { log: (m) => said.push(m) };
-  let replaced = null;
-  const hist = { replaceState: (_s, _t, u) => { replaced = u; } };
-  const loc = (hash) => ({ hash, pathname: '/', search: '', origin: 'https://raku.lexicographer.space' });
-  assert.equal(labSwitch({ settings: PRIVATE_WORLDS.lab, loc: loc(''), hist, storage, out }), false);
-  assert.equal(said.length, 0, 'nothing said when it was never on');
-  assert.equal(labSwitch({ settings: PRIVATE_WORLDS.lab, loc: loc('#t=at%3A%2F%2Fx&lab-private=on'), hist, storage, out }), true);
-  assert.equal(replaced, '/#t=at%3A%2F%2Fx');
-  assert.equal(store.get('raku.lab.private'), 'on');
-  assert.equal(labSwitch({ settings: PRIVATE_WORLDS.lab, loc: loc(''), hist, storage, out }), true, 'remembered');
-  assert.match(said.at(-1), /#lab-private=off/);
-  assert.equal(labSwitch({ settings: PRIVATE_WORLDS.lab, loc: loc('#lab-private=off'), hist, storage, out }), false);
-  assert.equal(store.has('raku.lab.private'), false);
+// ---------- part B: the address box, opening, the list, deleting ----------
+import { parseTarget, shareLink, opensHere } from '../src/address.js';
+import { loadPrivateWorld, listPrivateWorlds, deletePrivateWorld, PrivateWorldError, PRIVATE_WORDS } from '../src/private-worlds.js';
+import { rawCid } from '../src/tables/pinned.js';
+
+const LIVE_WORLD = `at:space/${ME}/${W}/3n4idql3zo2wu/${ME}/cafe.thunderbird.blocks.world/3n4idql42ncea`;
+
+test('the address box and #t= links: a private world opens in a tab; other space addresses are refused plainly', () => {
+  const t = parseTarget(LIVE_WORLD);
+  assert.deepEqual(t, { ok: true, kind: 'private-world', authority: ME, skey: '3n4idql3zo2wu', rkey: '3n4idql42ncea',
+    space: `at:space/${ME}/${W}/3n4idql3zo2wu`, uri: LIVE_WORLD });
+  assert.ok(opensHere(t), 'kept by #t= and a reload');
+  assert.equal(parseTarget(shareLink(LIVE_WORLD)).uri, LIVE_WORLD, 'a Raku link carrying it');
+  assert.equal(parseTarget(`  ${LIVE_WORLD}  `).kind, 'private-world');
+  assert.match(parseTarget(`at:space/${ME}/${W}/3n4idql3zo2wu`).reason, /a space, not something in it/);
+  assert.match(parseTarget(`at:space/${ME}/${W}/3n4idql3zo2wu/${ME}/ing.dasl.masl/3n4idql42ncea`).reason, /come later/);
+  assert.match(parseTarget(LIVE_WORLD.replace(`/${ME}/cafe.thunderbird.blocks.world`, `/${FRIEND}/cafe.thunderbird.blocks.world`)).reason, /come later/);
+  assert.equal(parseTarget('at:space/nope').ok, false);
+});
+
+// A stand-in for your own space reads (getRecord, getBlob, listRecords, deleteSpace, deleteRecord).
+async function reader({ value, file, poster = null, refs = [], fail = null }) {
+  const calls = [];
+  const fileCid = await rawCid(file);
+  return {
+    calls, fileCid,
+    async call(did, nsid, { method, body } = {}) {
+      calls.push(nsid);
+      if (fail) throw Object.assign(new Error(fail), { status: 400, error: fail });
+      if (nsid.startsWith('com.atproto.space.getRecord?')) return { uri: LIVE_WORLD, cid: 'bafyreiworldcid', value: value(fileCid) };
+      if (nsid.startsWith('com.atproto.space.listRecords?')) return { records: refs };
+      if (nsid === 'com.atproto.space.deleteSpace' || nsid === 'com.atproto.space.deleteRecord') { calls.push(JSON.stringify(body)); return {}; }
+      throw new Error(`unexpected ${nsid}`);
+    },
+    async callBytes(did, nsid) { calls.push(nsid); if (fail) throw Object.assign(new Error(fail), { status: 400, error: fail }); return nsid.includes('cid=bafkreiposter') ? poster : file; },
+  };
+}
+const GZ = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 1, 2, 3, 4]);
+const worldValue = (cid) => world({ world: { $type: 'blob', ref: { $link: cid }, mimeType: 'application/gzip', size: GZ.length } });
+
+test('opening your own private world: its record and file from its own space, checked, shaped for the tile (private, skey)', async () => {
+  const auth = await reader({ value: worldValue, file: GZ });
+  const titles = [];
+  const got = await loadPrivateWorld({ auth, did: ME, handle: 'pyxorium.com', target: parseTarget(LIVE_WORLD), onTitle: (t) => titles.push(t) });
+  assert.deepEqual(titles, ['Hidden cove']);
+  assert.equal(got.tileUri, 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3zem5m6qktq');
+  const i = got.info;
+  assert.deepEqual([i.uri, i.did, i.rkey, i.skey, i.private, i.handle, i.name, i.license], [LIVE_WORLD, ME, '3n4idql42ncea', '3n4idql3zo2wu', true, 'pyxorium.com', 'Hidden cove.cw', 'place.stream.metadata.contentRights#cc0_1__0']);
+  assert.deepEqual([...new Uint8Array(i.bytes)], [...GZ]);
+  assert.ok(auth.calls[0].includes(`space=${encodeURIComponent(`at:space/${ME}/${W}/3n4idql3zo2wu`)}`) && auth.calls[0].includes(`repo=${encodeURIComponent(ME)}`));
+  assert.ok(auth.calls[1].startsWith('com.atproto.space.getBlob?'), 'the file through space.getBlob, never sync.getBlob');
+});
+
+test("opening a private world: someone else's, gone, changed or past the limits are said plainly", async () => {
+  const t = parseTarget(LIVE_WORLD);
+  await assert.rejects(loadPrivateWorld({ auth: await reader({ value: worldValue, file: GZ }), did: FRIEND, target: t }),
+    (e) => e instanceof PrivateWorldError && e.code === 'private' && e.message === PRIVATE_WORDS.title);
+  await assert.rejects(loadPrivateWorld({ auth: await reader({ value: worldValue, file: GZ, fail: 'SpaceNotFound' }), did: ME, target: t }),
+    (e) => e.code === 'private' && e.message === PRIVATE_WORDS.gone);
+  await assert.rejects(loadPrivateWorld({ auth: await reader({ value: () => worldValue('bafkreiclh4mbfwlhj7p3q7crzojdgsrv6esf5wlttek4dw2oyvjqea575e'), file: GZ }), did: ME, target: t }),
+    (e) => e.code === 'changed');
+  await assert.rejects(loadPrivateWorld({ auth: await reader({ value: (c) => worldValue(c), file: new Uint8Array([1, 2, 3]) }), did: ME, target: t }),
+    (e) => e.code === 'changed', 'not a .cw');
+  await assert.rejects(loadPrivateWorld({ auth: await reader({ value: (c) => ({ ...worldValue(c), size: { x: 4096, y: 256, z: 4096 } }), file: GZ }), did: ME, target: t }),
+    (e) => e.code === 'too-big');
+});
+
+test('your list: your own private worlds, newest first; entries that are not yours or malformed left out; no list yet = empty', async () => {
+  const ref = (skey, title, updatedAt, uri = `at:space/${ME}/${W}/${skey}/${ME}/cafe.thunderbird.blocks.world/3n4aaaaaaaa22`) =>
+    ({ collection: PRIVATE_WORLDS.ref, rkey: skey, cid: 'bafyrei', value: { $type: PRIVATE_WORLDS.ref, world: uri, title, createdAt: '2026-12-12T10:00:00Z', ...(updatedAt ? { updatedAt } : {}),
+      poster: { image: { $type: 'blob', ref: { $link: 'bafkreiposter' }, mimeType: 'image/jpeg', size: 5 }, aspectRatio: { width: 16, height: 9 } } } });
+  const refs = [ref('3n4aaaaaaaab2', 'Older'), ref('3n4aaaaaaaac2', 'Newer', '2026-12-12T20:00:00Z'),
+    ref('3n4aaaaaaaad2', 'Not mine', null, `at:space/${FRIEND}/${W}/3n4aaaaaaaad2/${FRIEND}/cafe.thunderbird.blocks.world/x`),
+    ref('3n4aaaaaaaae2', 'Wrong key', null, `at:space/${ME}/${W}/3n4zzzzzzzzz2/${ME}/cafe.thunderbird.blocks.world/x`),
+    { collection: PRIVATE_WORLDS.ref, rkey: 'x', value: null }];
+  const got = await listPrivateWorlds({ auth: await reader({ value: worldValue, file: GZ, refs }), did: ME });
+  assert.deepEqual(got.map((e) => e.title), ['Newer', 'Older']);
+  assert.equal(got[0].poster, 'bafkreiposter');
+  assert.equal(got[0].target.kind, 'private-world');
+  assert.deepEqual(await listPrivateWorlds({ auth: await reader({ value: worldValue, file: GZ, fail: 'SpaceNotFound' }), did: ME }), []);
+  await assert.rejects(listPrivateWorlds({ auth: await reader({ value: worldValue, file: GZ, fail: 'InternalServerError' }), did: ME }));
+});
+
+test('deleting a private world: its whole space, then its entry in your list', async () => {
+  const auth = await reader({ value: worldValue, file: GZ });
+  const entry = { skey: '3n4idql3zo2wu', target: parseTarget(LIVE_WORLD) };
+  await deletePrivateWorld({ auth, did: ME, entry });
+  assert.deepEqual(auth.calls, ['com.atproto.space.deleteSpace', JSON.stringify({ space: `at:space/${ME}/${W}/3n4idql3zo2wu` }),
+    'com.atproto.space.deleteRecord', JSON.stringify({ space: `at:space/${ME}/${I}/self`, repo: ME, collection: PRIVATE_WORLDS.ref, rkey: '3n4idql3zo2wu' })]);
 });

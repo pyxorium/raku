@@ -64,6 +64,14 @@ export function createSpaceCalls(auth, did) {
     getRecord({ space, collection, rkey }) {
       return auth.call(did, `com.atproto.space.getRecord?${q({ space, repo: did, collection, rkey })}`, { method: 'GET' });
     },
+    /** One file used by a record in the account's own repo in a space (com.atproto.space.getBlob). → Uint8Array. */
+    getBlob({ space, cid, maxBytes }) {
+      return auth.callBytes(did, `com.atproto.space.getBlob?${q({ space, repo: did, cid })}`, { maxBytes });
+    },
+    /** Deletes a record from the account's own repo in a space (com.atproto.space.deleteRecord). */
+    deleteRecord({ space, collection, rkey }) {
+      return auth.call(did, 'com.atproto.space.deleteRecord', { body: { space, repo: did, collection, rkey } });
+    },
     /** Lists the account's own records in a space, one page. → { records: [{ collection, rkey, cid, value }], cursor }. */
     listRecords({ space, collection, limit = 100, cursor }) {
       return auth.call(did, `com.atproto.space.listRecords?${q({ space, repo: did, collection, limit, cursor })}`, { method: 'GET' });
