@@ -86,7 +86,7 @@ import { recognizePlayer, createPlayerCheck, playedBy, badgeWords } from './know
 
 export function mountRaku(root, { mothership, resolver, moderation, files, shelf, auth, storage = null, session = null, returned = null, keepForReturn = () => {}, loc = globalThis.location, hist = globalThis.history, tableDeps = {}, install = null,
   // The lab setting for mixed sources (src/lab.js, main.js): { on, base }. Off unless the owner turned it on on this device.
-  lab = { on: false },
+  lab = { on: false, privateWorlds: false },
   // Tile files (claude/tile-files-plan.md): each picked or dropped .tile is read in a worker of its own, off this page.
   makeTileFileWorker = () => new Worker(new URL('./tile-file-worker.js', import.meta.url), { type: 'module' }),
   // Game engines (claude/prism-tile-plan.md, P3): a saved game replayed in the game's own engine, each in a worker of its own.
@@ -1519,6 +1519,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const w = pane.worldOpen;
     if (!tab) return;
     if (!w || !w.uri) { sendGame(pane, noteMessage(NOTES.save)); return; }      // a world that isn't a record yet (G8)
+    if (w.private) { sendGame(pane, noteMessage(NOTES.privateLater)); return; }  // (private worlds' gateways: stage 2, part D)
     // (busy with a trip already, or the screen between places still up as the last trip's arrival fades: the player can't
     // see the world yet, so a step into a gateway now doesn't count; stepping out and in again does)
     if (pane.gateBusy || pane.screen) return;
@@ -2248,14 +2249,17 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
     return roomBlocks;
   }
+  // Private worlds (stage 2, part A): "Who can see it" only with the lab flag; your list space, once made, known for this load.
+  const privateOn = () => !!lab.privateWorlds;
+  const privateIndexKnown = new Set();
   function worldSaverFor(pane) {
     if (!pane.worldSave || pane.worldSave.attempt !== pane.attempt) {
       if (pane.worldSave) pane.worldSave.saver.dispose();
       const tileRef = () => { const t = runningTile(pane); return t ? { uri: `at://${t.did}/ing.dasl.masl/${t.rkey}`, cid: t.cid } : null; };
       pane.worldSave = { attempt: pane.attempt, gate: createOpenGate({ gapMs: WORLDS.openGapMs }),
         saver: pane.post
-          ? createWorldSaver({ auth, host: stage, wide: true, tileRef, onPost: (w) => postBox.openForWorld(w), beforeOpen: () => { leaveFullscreen(); }, onClosed: () => { if (playing === pane) focusPost(pane); } })
-          : createWorldSaver({ auth, host: pane.el, tileRef, onPost: (w) => postBox.openForWorld(w), onSaved: (info) => worldSavedHere(pane, info) }) };
+          ? createWorldSaver({ auth, host: stage, wide: true, tileRef, onPost: (w) => postBox.openForWorld(w), beforeOpen: () => { leaveFullscreen(); }, onClosed: () => { if (playing === pane) focusPost(pane); }, privateOn, indexKnown: privateIndexKnown })
+          : createWorldSaver({ auth, host: pane.el, tileRef, onPost: (w) => postBox.openForWorld(w), onSaved: (info) => worldSavedHere(pane, info), privateOn, indexKnown: privateIndexKnown }) };
     }
     return pane.worldSave;
   }
@@ -2268,6 +2272,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (was && was.uri === info.uri) { Object.assign(was, info); worldSaverFor(pane).saver.opened(was); return; }
     pane.worldOpen = { ...info, arrive: null };
     worldSaverFor(pane).saver.opened(pane.worldOpen);
+    // A private world (stage 2, part A): the tab keeps its address until the address box learns at:space/… (part B).
+    if (info.private) { drawChrome(); return; }
     const tab = paneTab(pane);
     if (!tab || current(tab) !== pane.uri) return;
     pane.uri = info.uri;
@@ -2630,7 +2636,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     starBtn.hidden = !k;
     const song = p.record?.song;
     const wo = p.worldOpen && p.worldOpen.uri ? p.worldOpen : null;
-    postBtn.hidden = wo ? !canPostTile(wo.did, auth.list())
+    postBtn.hidden = wo ? (!!wo.private || !canPostTile(wo.did, auth.list()))
       : !((k && k.kind === 'tile' && canPostTile(k.did, auth.list())) || (song && song.playable && canPostTile(song.did, auth.list())));
     const postWhat = wo ? 'this world' : song && !k ? (song.video ? 'this video' : 'this song') : 'this tile';
     postBtn.title = postBtn.ariaLabel = `Post ${postWhat} to Tile posts`;

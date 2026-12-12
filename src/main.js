@@ -2,7 +2,7 @@
 import 'rooms-lab/room.css';      // the room's look (rooms step 1): rooms-lab's, before Raku's own
 import './style.css';
 import { TileMothership } from '@dasl/tile-loader';
-import { TILE_LOAD_DOMAIN, SITE, SIGNIN, loadSourceOverride } from './config.js';
+import { TILE_LOAD_DOMAIN, SITE, SIGNIN, loadSourceOverride, PRIVATE_WORLDS } from './config.js';
 import { isFramed, showOpenInOwnTab } from './frame-guard.js';
 import { createResolver } from './resolve.js';
 import { createModeration } from './moderation.js';
@@ -10,7 +10,7 @@ import { createFileStore } from './tiles.js';
 import { createShelf, STORAGE_KEY } from './shelf-store.js';
 import { createAuth, isSignInReturn } from './auth.js';
 import { mountRaku } from './app.js';
-import { labPieces, watchLabFlag } from './lab.js';
+import { labPieces, watchLabFlag, labSwitch } from './lab.js';
 import { createInstallOffer, registerWorker, createUpdateCheck, watchForUpdates, watchTitleBar } from './app-shell.js';
 
 const root = document.getElementById('raku');
@@ -64,6 +64,9 @@ async function start() {
   // pasted later is caught first (watchLabFlag) and Raku reloads with it.
   const lab = labPieces({ storage });
   watchLabFlag();
+  // Private worlds, stage 2 part A: "Who can see it" on the save sheet only with #lab-private=on (until My worlds lists them).
+  lab.privateWorlds = labSwitch({ settings: PRIVATE_WORLDS.lab, storage, what: 'saving worlds privately (Who can see it)' });
+  watchLabFlag({ settings: PRIVATE_WORLDS.lab });
   const keepForReturn = (info) => guarded(() => session.setItem(SIGNIN.returnKey, JSON.stringify(info)));
   const raku = mountRaku(root, { mothership, resolver, moderation, files: createFileStore(), shelf, auth, storage, session, returned, keepForReturn, install, lab });
   // Stage 9's update rule: a newer version on start is taken at once; later, only a note (S2: never interrupt).

@@ -63,3 +63,24 @@ export function watchLabFlag({ win = globalThis, loc = globalThis.location, sett
     reload();
   });
 }
+
+/** A plain on/off lab flag (private worlds, stage 2 part A: PRIVATE_WORLDS.lab, #lab-private=on): read from the address
+ * (remembered in this browser, taken out of the address) or from storage. → true when on. Says so in the console. */
+export function labSwitch({ settings, loc = globalThis.location, hist = globalThis.history, storage = null, out = globalThis.console, what = '' } = {}) {
+  const found = readLabFlag(loc?.hash, settings.flag);
+  if (found) {
+    try {
+      if (found.value === 'off') storage?.removeItem(settings.key);
+      else storage?.setItem(settings.key, 'on');
+    } catch { /* storage refused: the setting lasts this load only */ }
+    try { hist?.replaceState(null, '', `${loc.pathname}${loc.search}${found.rest}`); } catch { /* ignore */ }
+  }
+  let on = false;
+  try { on = storage?.getItem(settings.key) === 'on'; } catch { on = false; }
+  if (found) on = found.value !== 'off';
+  try {
+    if (on) out?.log(`Raku lab: ${what || settings.flag} on. To turn it off, open ${loc?.origin || ''}/#${settings.flag}=off`);
+    else if (found) out?.log(`Raku lab: ${what || settings.flag} off.`);
+  } catch { /* ignore */ }
+  return on;
+}

@@ -17,6 +17,15 @@ test('the permission (WP3): one set, "Raku", for every sign-in', () => {
   assert.deepEqual(rakuSet(), {
     repo: ['cafe.thunderbird.sevenup.match', 'cafe.thunderbird.daisy.match', 'cafe.thunderbird.daisy.lounge', 'cafe.thunderbird.tile.post', 'cafe.thunderbird.tile.like', 'cafe.thunderbird.tile.comment', 'cafe.thunderbird.cosmicjunkyard.run', 'cafe.thunderbird.prism.game', 'cafe.thunderbird.contagion.game', 'cafe.thunderbird.blocks.world', 'cafe.thunderbird.way.signpost'],
     rpc: ['cafe.thunderbird.daisy.lounge.enter', 'cafe.thunderbird.rooms.join'],
+    // private worlds (Dec 12 2026, stage 1): the set's three space entries (test/publish-lexicons.test.mjs checks them
+    // against the lexicon)
+    space: [
+      { spaceType: 'cafe.thunderbird.blocks.privateWorld', authority: 'self', collection: ['cafe.thunderbird.blocks.world', 'cafe.thunderbird.way.signpost', 'ing.dasl.masl'],
+        action: ['read', 'create', 'update', 'delete'], manage: ['create', 'update', 'delete'] },
+      { spaceType: 'cafe.thunderbird.blocks.privateWorld', authority: '*', action: ['read'] },
+      { spaceType: 'cafe.thunderbird.blocks.worldIndex', authority: 'self', skey: 'self', collection: ['cafe.thunderbird.blocks.sharedWorldRef', 'cafe.thunderbird.blocks.worldRef'],
+        action: ['read', 'create', 'update', 'delete'], manage: ['create', 'delete'] },
+    ],
   });
 });
 

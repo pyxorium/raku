@@ -230,9 +230,11 @@ export const SIGNIN = Object.freeze({
 // since HT15, Nov 2026: hearts; since SG5, Nov 17 2026: your rpg.actor character in games, and only what Raku does:
 // claude/raku-sprite-games-plan.md; since Nov 19 2026: game runs, claude/cosmic-junkyard-v2-plan.md; since Dec 2026:
 // comments, claude/raku-comments-plan.md; since Dec 2026: block worlds, claude/classicube-round7-notes.md).
-export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results, game runs and block worlds, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.';
+// Since Dec 12 2026 (private worlds, claude/blocks-private-worlds-notes.md, stage 1's wording): "(public or private)" and
+// private worlds friends share with you, as the "Raku" set's own line says.
+export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results, game runs and block worlds (public or private), open private worlds friends share with you, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.';
 // The line under a sign-in form naming the one permission (post box, hearts, comments, tables; HT15).
-export const PERMISSION_LINE = 'saving your match results, game runs and block worlds, showing you in rooms and game lounges, posting tiles from your account, and hearting and commenting on tile posts';
+export const PERMISSION_LINE = 'saving your match results, game runs and block worlds (public or private), opening private worlds friends share with you, showing you in rooms and game lounges, posting tiles from your account, and hearting and commenting on tile posts';
 export const recordLink = (uri) => `https://pdsls.dev/${uri}`;
 
 /** Everything Raku asks for at an ordinary sign-in: the one set, "Raku". */
@@ -248,6 +250,14 @@ export function rakuSet() {
     repo: [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((L) => L.collection), TILE_POSTS.collection, HEARTS.collection,
       COMMENTS.collection, ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection, GATEWAY_SIGNPOSTS],
     rpc: [...lounges.map((L) => L.enter), ROOMS.join],
+    // Private worlds (stage 1, PW10 to PW13): the set's three space entries, as the lexicon writes them.
+    space: [
+      { spaceType: PRIVATE_WORLDS.space, authority: 'self', collection: [WORLDS.collection, GATEWAY_SIGNPOSTS, COLLECTION],
+        action: ['read', 'create', 'update', 'delete'], manage: ['create', 'update', 'delete'] },
+      { spaceType: PRIVATE_WORLDS.space, authority: '*', action: ['read'] },
+      { spaceType: PRIVATE_WORLDS.index, authority: 'self', skey: 'self', collection: [PRIVATE_WORLDS.shared, PRIVATE_WORLDS.ref],
+        action: ['read', 'create', 'update', 'delete'], manage: ['create', 'delete'] },
+    ],
   };
 }
 // The sets Raku knows by name, and what each holds: an account's server usually hands back the plain permissions, but a
@@ -262,28 +272,55 @@ function knownSets() {
   return sets;
 }
 /**
- * What a sign-in's granted permissions (its token's scope) allow: { repo, rpc }, each a Set of NSIDs, or '*' for any.
+ * What a sign-in's granted permissions (its token's scope) allow: { repo, rpc, space }; repo and rpc each a Set of NSIDs,
+ * or '*' for any; space a list of space permissions ({ spaceType, authority, skey, collection, action, manage }).
  * Reads every form a server writes (the probe, Nov 8 2026: Bluesky hands back the grouped form):
  *   repo:<nsid>[?action=…]   repo?collection=<nsid>&collection=<nsid>…   repo:*
  *   rpc:<lxm>?aud=…          rpc?lxm=<lxm>&lxm=<lxm>&aud=…               rpc:*?aud=…
+ *   space:<spaceType>?authority=…&skey=…&collection=…&action=…&manage=…    (private worlds, Dec 2026; stage 0 (c))
  *   include:<set>[?aud=…]    (a set Raku knows by name)                  transition:generic (everything)
- * Actions and audiences are left to the account's server, which refuses what the grant doesn't allow.
+ * Actions and audiences are left to the account's server, which refuses what the grant doesn't allow. A space permission's
+ * defaults are the PDS's own: authority self, any key, the space type's collections, every action but read_self, no managing.
  */
 export function readGrant(scope) {
-  const grant = { repo: new Set(), rpc: new Set() };
+  const grant = { repo: new Set(), rpc: new Set(), space: [] };
   const add = (kind, list) => { if (grant[kind] === '*') return; if (list.includes('*')) grant[kind] = '*'; else list.forEach((v) => v && grant[kind].add(v)); };
   const sets = knownSets();
   for (const tok of String(scope || '').split(/\s+/).filter(Boolean)) {
     if (tok === 'transition:generic') { grant.repo = '*'; grant.rpc = '*'; continue; }
-    const m = /^(repo|rpc|include)(?::([^?]*))?(?:\?(.*))?$/.exec(tok);
+    const m = /^(repo|rpc|include|space)(?::([^?]*))?(?:\?(.*))?$/.exec(tok);
     if (!m) continue;
     const [, kind, pos, query] = m;
     const params = new URLSearchParams(query || '');
-    if (kind === 'include') { const s = sets[pos]; if (s) { add('repo', s.repo); add('rpc', s.rpc); } continue; }
+    if (kind === 'include') { const s = sets[pos]; if (s) { add('repo', s.repo); add('rpc', s.rpc); (s.space || []).forEach((p) => grant.space.push(spacePermission(p))); } continue; }
+    if (kind === 'space') {
+      const spaceType = pos !== undefined && pos !== '' ? decodeURIComponent(pos) : params.get('spaceType');
+      if (!spaceType) continue;
+      grant.space.push(spacePermission({ spaceType, authority: params.get('authority') || undefined, skey: params.get('skey') || undefined,
+        collection: params.getAll('collection'), action: params.getAll('action'), manage: params.getAll('manage') }));
+      continue;
+    }
     const named = pos !== undefined && pos !== '' ? [decodeURIComponent(pos)] : params.getAll(kind === 'repo' ? 'collection' : 'lxm');
     add(kind, named);
   }
   return grant;
+}
+// A space permission with the PDS's defaults filled in (stage 0 (c)): collection '*' means the space type's own.
+function spacePermission({ spaceType, authority, skey, collection, action, manage }) {
+  return { spaceType, authority: authority || 'self', skey: skey || '*',
+    collection: collection && collection.length ? [...collection] : ['*'],
+    action: action && action.length ? [...action] : ['read', 'create', 'update', 'delete'],
+    manage: manage && manage.length ? [...manage] : [] };
+}
+/** Does a grant's space permissions allow this? need: { spaceType, authority: 'self' | '*' (someone else's), skey,
+ *  collection, action, manage }; anything left out isn't asked. */
+export function spaceAllows(grant, need) {
+  return grant.space.some((p) => p.spaceType === need.spaceType
+    && (need.authority === '*' ? p.authority === '*' : p.authority === 'self' || p.authority === '*')
+    && (need.skey === undefined || p.skey === '*' || p.skey === need.skey)
+    && (need.collection === undefined || p.collection.includes('*') || p.collection.includes(need.collection))
+    && (need.action === undefined || p.action.includes(need.action))
+    && (need.manage === undefined || p.manage.includes(need.manage)));
 }
 const has = (g, kind, nsid) => g[kind] === '*' || g[kind].has(nsid);
 /** Does a sign-in's permissions cover saving at this table? */
@@ -309,6 +346,19 @@ export function coversSignposts(scope) { return has(readGrant(scope), 'repo', GA
 /** Does a sign-in's permissions cover saving block worlds' records? A sign-in from before worlds doesn't. (Uploading the
  *  world file and its picture is a separate permission, asked only when needed: W10.) */
 export function coversWorlds(scope) { return has(readGrant(scope), 'repo', WORLDS.collection); }
+/** Does a sign-in's permissions cover saving private worlds (PW7)? Making a world's space, writing the world into it, and
+ *  your own list (making it, writing an entry). A sign-in from before the "Raku" set grew (Dec 12 2026) doesn't:
+ *  "Sign in again to allow private worlds". */
+export function coversPrivateWorlds(scope) {
+  const g = readGrant(scope);
+  const P = PRIVATE_WORLDS;
+  return spaceAllows(g, { spaceType: P.space, manage: 'create' })
+    && spaceAllows(g, { spaceType: P.space, collection: WORLDS.collection, action: 'create' })
+    && spaceAllows(g, { spaceType: P.space, collection: WORLDS.collection, action: 'update' })
+    && spaceAllows(g, { spaceType: P.index, skey: 'self', manage: 'create' })
+    && spaceAllows(g, { spaceType: P.index, skey: 'self', collection: P.ref, action: 'create' })
+    && spaceAllows(g, { spaceType: P.index, skey: 'self', collection: P.ref, action: 'update' });
+}
 /** Does a sign-in's permissions cover everything in "Raku"? (A sign-in from before WP5 doesn't, nor a refused one.) */
 export function coversRaku(scope) {
   const g = readGrant(scope);
@@ -487,6 +537,24 @@ export const WORLDS = Object.freeze({
 // Where a block world's gateway leads (round 9, G4, G5): an ordinary signpost (the ways lexicon, from maze-tiles), written in
 // the world author's own account from My worlds' "Leads to…"; in the "Raku" set since round 9.
 export const GATEWAY_SIGNPOSTS = 'cafe.thunderbird.way.signpost';
+// Private worlds through Spaces (claude/blocks-private-worlds-notes.md, PW1 to PW13; lexicons published Dec 12 2026 from
+// thunderbird.cafe, blocks-tiles lexicons/). One memberspace per world (space), your own list in a personalspace (index,
+// key self) holding an entry per world you built (ref, keyed by the world's space key) and per world shared with you
+// (shared). The policies are chosen here, never in the lexicons: no publicRead, never allowedApps (stage 0 (b)).
+export const PRIVATE_WORLDS = Object.freeze({
+  space: 'cafe.thunderbird.blocks.privateWorld',
+  index: 'cafe.thunderbird.blocks.worldIndex',
+  indexKey: 'self',
+  ref: 'cafe.thunderbird.blocks.worldRef',
+  shared: 'cafe.thunderbird.blocks.sharedWorldRef',
+  worldPolicy: Object.freeze({ $type: 'com.atproto.memberspace.policy' }),
+  indexPolicy: Object.freeze({ $type: 'com.atproto.personalspace.policy' }),
+  // PW7's one line under "Only me and people I add"
+  notSecret: 'Private, not secret: your account’s host can still read it.',
+  // Part A (stage 2): "Who can see it" shows only with this lab flag, until My worlds can list private worlds (part B).
+  // https://raku.lexicographer.space/#lab-private=on (off: =off); remembered on this device, as lab-pieces.
+  lab: Object.freeze({ flag: 'lab-private', key: 'raku.lab.private' }),
+});
 // Portals between block worlds (round 9): the screen between worlds goes once the world has opened (the tile's
 // gateways message), or after loadMs at the latest.
 export const WORLD_TRIP = Object.freeze({ loadMs: 20000, saveMs: 20000 });   // saveMs: Save and go's wait for the game's save
