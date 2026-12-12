@@ -13,6 +13,9 @@
     "publish-lexicons": "node scripts/publish-lexicons.mjs"
   },
   "dependencies": {
+    "@atproto/lex-json": "0.2.0",
+    "@atproto/lex-schema": "0.4.1",
+    "@atproto/lex-space": "0.1.2",
     "@atproto/oauth-client-browser": "0.5.8",
     "@dasl/tile-loader": "2.0.0",
     "renderer-host": "github:pyxorium/renderer-host#v0.4.0",

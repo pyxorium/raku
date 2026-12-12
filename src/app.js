@@ -73,7 +73,8 @@ import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
-import { loadPrivateWorld, PrivateWorldError, PRIVATE_WORDS } from './private-worlds.js';
+import { loadPrivateWorld, PrivateWorldError, PRIVATE_WORDS, friendCalls, rememberSharedWorld } from './private-worlds.js';
+import { newTid as newWorldKey } from './tables/daisy-shared/tid.js';
 import { SignInNeeded } from './auth.js';
 import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP } from './config.js';
 import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, createBuilderMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
@@ -2401,8 +2402,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
 
   // A private world (stage 2, part B; claude/blocks-private-worlds-notes.md): read from its own space with the sign-in of
   // the account that built it (any account signed in on this browser, not only the current one), then opened as a public
-  // world is. Anyone else: "This world is private" (PW9: the same answer whether it exists or not). A friend's reading
-  // comes in part C.
+  // world is. Part C: nobody here built it, so each account signed in on this browser that may read friends' worlds is
+  // tried (the current one first) with a space credential (private-worlds.js friendCalls, @atproto/lex-space loaded
+  // only now); the first one the builder added opens it, read-only, and the world goes into that account's "Shared
+  // with me" (PW9, best effort). Nobody added: "This world is private" (PW9: the same answer whether it exists or not).
   async function openPrivateWorld(p, tab, target) {
     const mine = p.attempt;
     const alive = () => mine === p.attempt;
@@ -2422,12 +2425,47 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         status(p, 'hidden', "This world isn't shown in Raku.", h('a', { href: TAKEDOWNS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Reporting and takedowns ↗'));
         return;
       }
+      const onTitle = (t) => { if (alive()) { p.title = t; drawChrome(); status(p, 'loading', `Opening “${t}”…`); } };
       const builder = auth.list().find((a) => a.did === target.authority);
-      if (!builder) { if (alive()) isPrivate(); return; }
-      const loaded = await loadPrivateWorld({ auth, did: builder.did, handle: builder.handle, target,
-        onTitle: (t) => { if (alive()) { p.title = t; drawChrome(); status(p, 'loading', `Opening “${t}”…`); } } });
+      if (builder) {
+        const loaded = await loadPrivateWorld({ auth, did: builder.did, handle: builder.handle, target, onTitle });
+        if (!alive()) return;
+        openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, arrive: null, closed: false } });
+        return;
+      }
+      // (part C) a friend
+      const cur = auth.current();
+      const signedIn = [cur, ...auth.list().filter((a) => a.did !== cur?.did)].filter(Boolean);
+      const readers = signedIn.filter((a) => !!auth.coversFriendWorlds && auth.coversFriendWorlds(a.did));
+      if (!readers.length) {
+        if (!alive()) return;
+        if (signedIn.length) { p.state = 'refused'; p.title = PRIVATE_WORDS.title; drawChrome(); status(p, 'refused', PRIVATE_WORDS.title, h('p', { class: 'small' }, PRIVATE_WORDS.signin)); }
+        else isPrivate();
+        return;
+      }
+      const builderHandle = await resolver.checkedHandle(target.authority).catch(() => null);
       if (!alive()) return;
+      let loaded = null, reader = null;
+      for (const a of readers) {
+        const friend = await friendCalls({ auth, did: a.did, target });
+        try {
+          loaded = await loadPrivateWorld({ auth, did: a.did, handle: a.handle, target, onTitle, friend, builderHandle });
+          reader = a;
+          break;
+        } catch (err) {
+          friend.forget();
+          if (err instanceof PrivateWorldError && err.code === 'private') continue;      // (not added with this account)
+          throw err;
+        }
+      }
+      if (!alive()) return;
+      if (!loaded) { isPrivate(); return; }
+      console.info('[raku] opened a private world shared with', `@${reader.handle}`, target.uri);
       openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, arrive: null, closed: false } });
+      // "Shared with me" (PW9, PW12): found again rather than written twice; never holds the world back
+      rememberSharedWorld({ auth, did: reader.did, target, title: loaded.title, newKey: newWorldKey, indexKnown: privateIndexKnown })
+        .then((r) => { if (r !== 'skipped') console.info(`[raku] shared with me: ${r}`, target.uri); })
+        .catch((err) => console.warn('[raku] the world opened, but it couldn’t be added to Shared with me', err));
     } catch (err) {
       if (!alive()) return;
       if (err instanceof PrivateWorldError && err.code === 'private') {

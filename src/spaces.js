@@ -76,5 +76,27 @@ export function createSpaceCalls(auth, did) {
     listRecords({ space, collection, limit = 100, cursor }) {
       return auth.call(did, `com.atproto.space.listRecords?${q({ space, repo: did, collection, limit, cursor })}`, { method: 'GET' });
     },
+    // The member list of a space the account is the authority of (a memberspace: a private world, PW1, PW3; part C).
+    // Changing it needs manage=update (the "Raku" set has it for private worlds); reading it, read (read_self).
+    /** Adds people (or changes their access): members [{ did, read, write }], at most 100 at a time. */
+    putMembers({ space, members }) {
+      return auth.call(did, 'com.atproto.memberspace.putMembers', { body: { space, members } });
+    },
+    /** Removes people (DIDs that aren't members are ignored). A credential already issued to them may last up to its
+     *  hour (stage 0 (b)): say "within the hour", never "at once". */
+    removeMembers({ space, dids }) {
+      return auth.call(did, 'com.atproto.memberspace.removeMembers', { body: { space, dids } });
+    },
+    /** One page of the member list. → { members: [{ did, read, write }], cursor } */
+    listMembers({ space, limit = 100, cursor }) {
+      return auth.call(did, `com.atproto.memberspace.listMembers?${q({ space, limit, cursor })}`, { method: 'GET' });
+    },
+    /** A one-use delegation token for reading someone else's space (needs a whole-space read permission: the "Raku"
+     *  set's authority=* entry). The space's authority trades it for a space credential (space-friend.js). → the token. */
+    async getDelegationToken(space) {
+      const out = await auth.call(did, `com.atproto.space.getDelegationToken?${q({ space })}`, { method: 'GET' });
+      if (!out || typeof out.token !== 'string') throw Object.assign(new Error('The account server didn’t give a token.'), { error: 'NoToken' });
+      return out.token;
+    },
   };
 }

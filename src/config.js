@@ -363,6 +363,23 @@ export function coversPrivateWorlds(scope, did = null) {
     && ok({ spaceType: P.index, skey: 'self', collection: P.ref, action: 'create' })
     && ok({ spaceType: P.index, skey: 'self', collection: P.ref, action: 'update' });
 }
+/** Private worlds, part C (sharing): may this sign-in change a private world's member list (manage=update), read a
+ *  friend's private world (a whole-space read on any authority: the delegation token), and keep "Shared with me" entries
+ *  in its own list? A sign-in from before Dec 12 2026 doesn't. */
+export function coversSharing(scope, did = null) {
+  return spaceAllows(readGrant(scope), { spaceType: PRIVATE_WORLDS.space, manage: 'update' }, did);
+}
+export function coversFriendWorlds(scope) {
+  return spaceAllows(readGrant(scope), { spaceType: PRIVATE_WORLDS.space, authority: '*', action: 'read' });
+}
+export function coversSharedList(scope, did = null) {
+  const g = readGrant(scope);
+  const P = PRIVATE_WORLDS;
+  const ok = (need) => spaceAllows(g, need, did);
+  return ok({ spaceType: P.index, skey: 'self', manage: 'create' })
+    && ok({ spaceType: P.index, skey: 'self', collection: P.shared, action: 'create' })
+    && ok({ spaceType: P.index, skey: 'self', collection: P.shared, action: 'update' });
+}
 /** Does a sign-in's permissions cover everything in "Raku"? (A sign-in from before WP5 doesn't, nor a refused one.) */
 export function coversRaku(scope) {
   const g = readGrant(scope);

@@ -18,6 +18,7 @@
 //     (it sends a recipe) is a new world, not the record the tab opened nor a copy of it.
 // The file goes up as it is (application/gzip, W8), then the poster (image/jpeg), then the record, written with the blob
 // references the account server gave back. Nothing is told to the tile (the game has already saved it in its own files).
+//   - a friend's private world (part C): "Saving copies of private worlds comes later" (part D); nothing written.
 //   - "Who can see it" (PW7, private worlds stage 2; claude/blocks-private-worlds-notes.md): Everyone (as before, the
 //     default) or "Only me and people I add", with PW7's one line. For a new world only (a world saved again stays as it
 //     is; public to private and back is a copy, PW4, part D). privateOn() says whether to offer it (part A: the
@@ -64,6 +65,8 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
         license: origin.license, did: origin.did, basedOn: origin.basedOn, lock, gates: origin.gates || null, recipe: origin.recipe || null,
         private: !!origin.private, skey: origin.skey || null } };
     }
+    // A friend's private world (part C): read-only (PW1); its copies are part D, said plainly.
+    if (origin && origin.private && origin.did !== account.did) return { kind: 'privatelater', from: origin };
     if (origin && origin.did !== account.did) {
       const rule = copyRule(origin.license);
       return rule.allowed ? { kind: 'copy', from: origin, rule } : { kind: 'nocopy', from: origin };
@@ -187,11 +190,24 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     ]);
   }
 
+  // A friend's Save in a private world shared with them (part C): nothing is written into the builder's world (PW1), and
+  // copies of private worlds come later (part D).
+  function privateLater(mode) {
+    const f = mode.from;
+    show(() => [
+      h('h2', {}, 'Saving copies of private worlds comes later'),
+      h('p', { class: 'rk-lede' }, `“${f.title}” is a private world @${f.handle} shared with you. You can open it and play; saving your own copy of a private world comes in a later update of Raku.`),
+      h('p', {}, 'Your changes stay in the game for this visit. Nothing is saved into their world.'),
+      actions(btn('Close', () => dialog.close(), 'primary')),
+    ]);
+  }
+
   function ask(account, { notice = '' } = {}) {
     const j = job;
     const refresh = () => { if (job === j) ask(account, { notice }); };
     const mode = modeFor(account, j.world.name, !!j.world.recipe);
     if (mode.kind === 'nocopy') { noCopy(mode); return; }
+    if (mode.kind === 'privatelater') { privateLater(mode); return; }
     const priv = goesPrivate(mode);
     const canWrite = auth.coversWorlds(account.did) && auth.coversUploads(account.did) && (!priv || auth.coversPrivateWorlds(account.did));
     const before = mode.kind === 'mine' ? mode.before : null;

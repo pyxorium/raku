@@ -11,7 +11,7 @@
 // records, they stay private (stage 0 (a): sync.getBlob answers "Blob not found").
 import { PRIVATE_WORLDS, WORLDS } from './config.js';
 import { createSpaceCalls, spaceRef, readSpaceUri } from './spaces.js';
-import { readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
+import { readWorldRecord, worldFileName, tooBigWords, cleanTitle } from './worlds.js';
 import { readNamedGateways } from './portals.js';
 import { rawCid } from './tables/pinned.js';
 import { SignInNeeded } from './auth.js';
@@ -87,22 +87,38 @@ export function readPrivateWorldUri(uri) {
   return r && r.spaceType === PRIVATE_WORLDS.space && r.collection === WORLDS.collection && r.author === r.authority ? r : null;
 }
 
+/** The calls for reading a friend's private world as `did` (part C): @atproto/lex-space, loaded only now (its own
+ *  chunk), with this account's delegation token. load: the module (the tests hand in a stand-in). */
+export async function friendCalls({ auth, did, target, load = () => import('./space-friend.js'), options = {} }) {
+  const { friendSpace } = await load();
+  const own = createSpaceCalls(auth, did);
+  return friendSpace({ ...options, did, space: target.space, getToken: (sp) => own.getDelegationToken(sp) });
+}
+
 /**
- * Opens one of your own private worlds (part B: the reader is the world's builder; a friend's comes in part C).
- * target: parseTarget's 'private-world'. did: the signed-in account that built it. handle: its handle.
- * → { title, tileUri, info } shaped as app.js's loadWorld, with info.private and info.skey, so the save sheet saves it
- * back into its own space. PrivateWorldError otherwise.
+ * Opens a private world. target: parseTarget's 'private-world'. did: the signed-in account reading it. handle: its
+ * handle. The builder reads with their own sign-in (part B); anyone else needs `friend`, the calls friendCalls made
+ * (part C): a member gets the world, anyone else "This world is private" (PW9: the same answer whether it exists or
+ * not). builderHandle: the builder's handle, for a friend's save sheet and the tab.
+ * → { title, tileUri, info } shaped as app.js's loadWorld, with info.private and info.skey, so the builder's save sheet
+ * saves it back into its own space (a friend's says copies come later, part D); info.did is always the builder's.
+ * PrivateWorldError otherwise.
  */
-export async function loadPrivateWorld({ auth, did, handle = null, target, onTitle = () => {} }) {
-  if (!did || did !== target.authority) throw new PrivateWorldError('private', PRIVATE_WORDS.title);
-  const calls = createSpaceCalls(auth, did);
+export async function loadPrivateWorld({ auth, did, handle = null, target, onTitle = () => {}, friend = null, builderHandle = null }) {
+  const own = !!did && did === target.authority;
+  if (!did || (!own && !friend)) throw new PrivateWorldError('private', PRIVATE_WORDS.title);
+  const calls = own ? createSpaceCalls(auth, did) : friend;
   const space = target.space;
   const fail = (err) => {
-    if (err && NOT_THERE.has(err.error)) throw new PrivateWorldError('private', PRIVATE_WORDS.gone);
+    if (err && NOT_THERE.has(err.error)) throw new PrivateWorldError('private', own ? PRIVATE_WORDS.gone : PRIVATE_WORDS.title);
     if (err && (err.status === 403 || err.error === 'InsufficientScope' || err.error === 'ScopeMissing')) throw new PrivateWorldError('signin', PRIVATE_WORDS.signin);
     if (err instanceof SignInNeeded) throw err;
+    if (err && err.error === 'TooBig') throw new PrivateWorldError('too-big', 'This world is too big to open here.');
+    if (err && err.error === 'Unverified') throw new PrivateWorldError('changed', 'The world’s record didn’t check out against its builder’s key.');
     throw new PrivateWorldError('upstream', err?.message ? `The world couldn’t be read: ${err.message}` : 'The world couldn’t be read.');
   };
+  // (a friend: the credential first, so "not added" is known before anything else is asked)
+  if (!own) { try { await friend.authorize(); } catch (err) { fail(err); } }
   let rec;
   try { rec = await calls.getRecord({ space, collection: WORLDS.collection, rkey: target.rkey }); } catch (err) { fail(err); }
   const r = readWorldRecord(rec && rec.value);
@@ -114,10 +130,12 @@ export async function loadPrivateWorld({ auth, did, handle = null, target, onTit
   if ((await rawCid(bytes)) !== r.world.file.cid) throw new PrivateWorldError('changed', 'The world’s file didn’t match its record.');
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) throw new PrivateWorldError('changed', 'The world’s file isn’t one the game can open.');
   const w = r.world;
+  const builder = target.authority;
   return { title: w.title, tileUri: w.tile || WORLDS.tile,
-    info: { uri: target.uri, cid: rec.cid, did, rkey: target.rkey, name: worldFileName(w.title), title: w.title, license: w.license,
-      handle: handle || did, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: bytes.slice().buffer,
-      gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe, private: true, skey: target.skey } };
+    info: { uri: target.uri, cid: rec.cid, did: builder, rkey: target.rkey, name: worldFileName(w.title), title: w.title, license: w.license,
+      handle: own ? handle || did : builderHandle || builder, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: bytes.slice().buffer,
+      gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe, private: true, skey: target.skey,
+      ...(own ? {} : { sharedWith: did }) } };
 }
 
 /** Your list of private worlds you built (the worldRef entries), newest first: [{ skey, uri, title, poster (cid),
@@ -166,4 +184,116 @@ export async function deletePrivateWorld({ auth, did, entry }) {
   try { await calls.deleteSpace(entry.target.space); } catch (err) { if (!(err && err.error === 'SpaceNotFound')) throw err; }
   const index = spaceRef({ authority: did, spaceType: PRIVATE_WORLDS.index, skey: PRIVATE_WORLDS.indexKey });
   await calls.deleteRecord({ space: index, collection: PRIVATE_WORLDS.ref, rkey: entry.skey });
+}
+
+// ---- Sharing (part C: PW3, PW9, PW12) ----
+
+/** The people a private world is shared with (its memberspace's member list, read-only members; the builder isn't
+ *  listed): [did], at most `pages` pages of 100. */
+export async function listWorldMembers({ auth, did, space, pages = 5 }) {
+  const calls = createSpaceCalls(auth, did);
+  const out = [];
+  let cursor;
+  for (let i = 0; i < pages; i++) {
+    const got = await calls.listMembers({ space, limit: 100, cursor });
+    for (const m of (got && Array.isArray(got.members) ? got.members : [])) {
+      if (m && typeof m.did === 'string' && m.did !== did && m.read && !out.includes(m.did)) out.push(m.did);
+    }
+    cursor = got && typeof got.cursor === 'string' && got.cursor ? got.cursor : null;
+    if (!cursor) break;
+  }
+  return out;
+}
+/** Adds people to a private world, read-only (PW1: they open and play it, they don't save over it). */
+export function addWorldMembers({ auth, did, space, dids }) {
+  const calls = createSpaceCalls(auth, did);
+  return calls.putMembers({ space, members: dids.filter((d) => d !== did).map((d) => ({ did: d, read: true, write: false })) });
+}
+/** Takes someone off a private world. They may still open it within the hour (a credential already issued). */
+export function removeWorldMember({ auth, did, space, member }) {
+  return createSpaceCalls(auth, did).removeMembers({ space, dids: [member] });
+}
+/** The words said on removing someone (PW3): never "at once". */
+export const REMOVED_WORDS = 'They can’t open it once their current access runs out, within the hour.';
+
+const sharedIndex = (did) => spaceRef({ authority: did, spaceType: PRIVATE_WORLDS.index, skey: PRIVATE_WORLDS.indexKey });
+
+/** Your "Shared with me" entries (sharedWorldRef in your list space), most recently opened first:
+ *  [{ rkey, uri, sharedBy, title, firstOpenedAt, lastOpenedAt, target }]. Entries whose address isn't a private world
+ *  of the account named as sharedBy are left out. No list yet = empty. */
+export async function listSharedWorlds({ auth, did, pages = 5 }) {
+  const calls = createSpaceCalls(auth, did);
+  const out = [];
+  let cursor;
+  for (let i = 0; i < pages; i++) {
+    let got;
+    try { got = await calls.listRecords({ space: sharedIndex(did), collection: PRIVATE_WORLDS.shared, limit: 100, cursor }); } catch (err) {
+      if (err && NOT_THERE.has(err.error)) return out;
+      throw err;
+    }
+    for (const rec of (got && Array.isArray(got.records) ? got.records : [])) {
+      const v = rec && rec.value;
+      const t = v && readPrivateWorldUri(v.world);
+      if (!t || t.authority !== v.sharedBy || t.authority === did || typeof rec.rkey !== 'string') continue;
+      out.push({ rkey: rec.rkey, uri: v.world, sharedBy: v.sharedBy, title: cleanTitle(v.title),
+        firstOpenedAt: v.firstOpenedAt || null, lastOpenedAt: v.lastOpenedAt || null,
+        target: { ok: true, kind: 'private-world', authority: t.authority, skey: t.skey, rkey: t.rkey, space: t.space, uri: v.world } });
+    }
+    cursor = got && typeof got.cursor === 'string' && got.cursor ? got.cursor : null;
+    if (!cursor) break;
+  }
+  const when = (x) => x.lastOpenedAt || x.firstOpenedAt || '';
+  return out.sort((a, b) => (when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : 0));
+}
+
+/** The "Shared with me" entry for a world (cafe.thunderbird.blocks.sharedWorldRef). No picture: a blob from another
+ *  account can't be named in your records (PW12); Raku fetches it with the credential. */
+export function sharedWorldRefRecord({ uri, sharedBy, title, firstOpenedAt, lastOpenedAt }) {
+  const r = { $type: PRIVATE_WORLDS.shared, world: uri, sharedBy, firstOpenedAt };
+  const t = cleanTitle(title);
+  if (t) r.title = t;                                   // (the world record's limits: 100 graphemes, as the lexicon)
+  if (lastOpenedAt) r.lastOpenedAt = lastOpenedAt;
+  return r;
+}
+
+/**
+ * The first time a friend's Raku opens a shared world and it answers (PW9): an entry in the friend's own list, found
+ * again rather than written twice (the same world address), its title and lastOpenedAt kept up to date. Best effort:
+ * opening never waits on it or fails because of it. → 'added' | 'updated' | 'skipped' (a sign-in without the list).
+ */
+export async function rememberSharedWorld({ auth, did, target, title, now = () => new Date().toISOString(), newKey, indexKnown = null }) {
+  if (!did || did === target.authority) return 'skipped';
+  if (auth.coversSharedList && !auth.coversSharedList(did)) return 'skipped';
+  const calls = createSpaceCalls(auth, did);
+  if (!indexKnown || !indexKnown.has(did)) {
+    await calls.createSpace({ spaceType: PRIVATE_WORLDS.index, skey: PRIVATE_WORLDS.indexKey, policy: { ...PRIVATE_WORLDS.indexPolicy }, alreadyOk: true });
+    indexKnown?.add(did);
+  }
+  const all = await listSharedWorlds({ auth, did });
+  const found = all.find((e) => e.uri === target.uri);
+  const stamp = now();
+  const record = sharedWorldRefRecord({ uri: target.uri, sharedBy: target.authority, title,
+    firstOpenedAt: found ? found.firstOpenedAt || stamp : stamp, lastOpenedAt: stamp });
+  await calls.putRecord({ space: sharedIndex(did), collection: PRIVATE_WORLDS.shared, rkey: found ? found.rkey : newKey(), record });
+  return found ? 'updated' : 'added';
+}
+
+/** Takes a world off your "Shared with me" (only your entry: the world is its builder's). */
+export function forgetSharedWorld({ auth, did, rkey }) {
+  return createSpaceCalls(auth, did).deleteRecord({ space: sharedIndex(did), collection: PRIVATE_WORLDS.shared, rkey });
+}
+
+/** A shared world's title and picture as its builder last saved it, read with the credential (friend: friendCalls).
+ *  → { title, poster: blob: URL or null }, or null when it no longer answers (removed, deleted). */
+export async function peekSharedWorld({ friend, entry, makeUrl = (b) => URL.createObjectURL(b) }) {
+  let rec;
+  try { await friend.authorize(); rec = await friend.getRecord({ collection: WORLDS.collection, rkey: entry.target.rkey }); } catch { return null; }
+  const r = readWorldRecord(rec && rec.value);
+  if (!r.world) return null;
+  let poster = null;
+  if (r.world.poster) {
+    const bytes = await friend.getBlob({ cid: r.world.poster, maxBytes: WORLDS.posterMaxBytes }).catch(() => null);
+    if (bytes && (await rawCid(bytes)) === r.world.poster) poster = makeUrl(new Blob([bytes], { type: 'image/jpeg' }));
+  }
+  return { title: r.world.title, poster };
 }

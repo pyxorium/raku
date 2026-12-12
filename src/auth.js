@@ -15,7 +15,7 @@
 //   - "Always" choices per account and game, in this browser (Q37).
 // Uses @atproto/oauth-client-browser 0.5.8 (as the site and the Foundry). createAuth takes the library's
 // exports (loaded when needed), so the browser checks can hand in a stand-in (test/browser/oauth-standin.js).
-import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, TABLES, GAME_SAVES, ROOMS } from './config.js';
+import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, TABLES, GAME_SAVES, ROOMS } from './config.js';
 import { coversUploads } from './worlds.js';
 
 export class SignInNeeded extends Error {}
@@ -238,6 +238,10 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
     coversSignposts(did) { return coversSignposts(scopes.get(did)); },
     /** Private worlds (PW7): may this account's sign-in make a world's space and write into it, and keep its own list? */
     coversPrivateWorlds(did) { return coversPrivateWorlds(scopes.get(did), did); },
+    /** Part C: may this sign-in share its private worlds, open friends' ones, and keep "Shared with me"? */
+    coversSharing(did) { return coversSharing(scopes.get(did), did); },
+    coversFriendWorlds(did) { return coversFriendWorlds(scopes.get(did)); },
+    coversSharedList(did) { return coversSharedList(scopes.get(did), did); },
     coversUploads(did) { return coversUploads(scopes.get(did)); },
     /** Does this account's sign-in cover everything Raku does (the whole "Raku" set)? */
     coversAll(did) { return coversRaku(scopes.get(did)); },

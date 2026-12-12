@@ -11,7 +11,10 @@ import { rawCid } from './tables/pinned.js';
 import { h } from './cards.js';
 import { LICENCES, offeredLicence, licenceName, readWorldRecord, sizeLine, dateLine, cleanTitle, copyRule, recipeLine } from './worlds.js';
 import { drawGateways } from './gateway-pages.js';
-import { listPrivateWorlds, privatePosterUrl, deletePrivateWorld } from './private-worlds.js';
+import { listPrivateWorlds, privatePosterUrl, deletePrivateWorld, listWorldMembers, addWorldMembers, removeWorldMember, REMOVED_WORDS,
+  listSharedWorlds, forgetSharedWorld, peekSharedWorld, friendCalls } from './private-worlds.js';
+import { attachTypeahead } from './typeahead.js';
+import { cleanHandle } from './auth.js';
 
 const worldUri = (did, rkey) => `at://${did}/${WORLDS.collection}/${rkey}`;
 
@@ -78,11 +81,14 @@ export async function drawWorlds(ctx, actor) {
     : 'Opening a world is a visit: build as you like; saving makes your own copy, if its licence allows.');
   // Private worlds (stage 2, part B): yours only, from your own list (never someone else's: a list is personal)
   const privateBox = mineNow() ? h('div', { class: 'world-private' }) : null;
+  // "Shared with me" (part C, PW9, PW12): private worlds others shared with you that you've opened, from your own list
+  const sharedBox = mineNow() ? h('div', { class: 'world-private world-shared' }) : null;
   p.el.append(h('div', { class: 'shelf-page world-page' },
     h('div', { class: 'account-head' }, h('div', {}, h('h1', {}, mineNow() ? 'My worlds' : `${who}'s worlds`), h('p', { class: 'sub' }, mineNow() ? who : ''))),
-    privateBox, mineNow() ? h('h2', { class: 'world-section' }, 'Public') : null,
+    privateBox, sharedBox, mineNow() ? h('h2', { class: 'world-section' }, 'Public') : null,
     note, list, empty, more));
   if (privateBox) drawPrivate(privateBox);
+  if (sharedBox) drawShared(sharedBox);
 
   const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, label);
   function row(rec) {
@@ -205,7 +211,7 @@ export async function drawWorlds(ctx, actor) {
   more.addEventListener('click', page);
 
   // "Private" (PW2, stage 2 part B): your private worlds, from your list space; each with its picture (from its own
-  // space), the private badge, Open and Delete. Sharing (the Share box, Copy link) comes in part C; Rename and the
+  // space), the private badge, Open, Share (part C: the Share box, with Copy link) and Delete; Rename and the
   // licence later. Nothing shown when the list is empty and you've never saved one privately.
   async function drawPrivate(box) {
     if (!auth.coversPrivateWorlds(did)) {
@@ -222,7 +228,7 @@ export async function drawWorlds(ctx, actor) {
     if (!alive() || !entries.length) return;
     const plist = h('ul', { class: 'world-list world-list-private' });
     box.replaceChildren(h('h2', { class: 'world-section' }, 'Private'),
-      h('p', { class: 'small world-note' }, `Only you can open these for now. ${PRIVATE_WORLDS.notSecret}`), plist);
+      h('p', { class: 'small world-note' }, `Only you and the people you share each one with can open these. ${PRIVATE_WORLDS.notSecret}`), plist);
     for (const e of entries) {
       const pic = h('div', { class: 'world-pic' });
       const tools = h('div', { class: 'world-tools' });
@@ -235,7 +241,8 @@ export async function drawWorlds(ctx, actor) {
         if (!alive()) { URL.revokeObjectURL(u); return; }
         urls.push(u); pic.replaceChildren(h('img', { src: u, alt: '' }));
       }).catch(() => {});
-      const drawTools = () => { extra.replaceChildren(); tools.replaceChildren(btn('Open', () => tabs.go(tab.id, e.uri), 'primary'), btn('Delete', askDelete)); };
+      const drawTools = () => { extra.replaceChildren(); tools.replaceChildren(btn('Open', () => tabs.go(tab.id, e.uri), 'primary'),
+        btn('Share', () => extra.replaceChildren(shareBox(e, drawTools))), btn('Delete', askDelete)); };
       function askDelete() {
         extra.replaceChildren(h('p', {}, `Delete “${e.title}” from your account? This can’t be undone.`),
           h('div', { class: 'world-edit' }, btn('Delete', async () => {
@@ -248,6 +255,142 @@ export async function drawWorlds(ctx, actor) {
       }
       drawTools();
       plist.append(li);
+    }
+  }
+
+  // The Share box (part C, PW3, PW9): add people by handle (with suggestions), who has access (each removable: "within
+  // the hour"), and Copy link (a Raku link to the world's at:space/… address; it grants nothing). People added open and
+  // play it, read-only (PW1). Through the world's memberspace (com.atproto.memberspace.putMembers, removeMembers,
+  // listMembers), the builder's own sign-in (manage=update).
+  function shareBox(e, close) {
+    const space = e.target.space;
+    const status = h('p', { class: 'small rk-status', role: 'status', 'aria-live': 'polite' });
+    const people = h('ul', { class: 'world-members' });
+    const input = h('input', { type: 'text', class: 'rk-share-handle', placeholder: 'their.handle', 'aria-label': 'Add someone by handle',
+      autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+    const holder = h('div', { class: 'rk-share-row' }, input);
+    const addBtn = btn('Add', () => add(), 'primary');
+    holder.append(addBtn);
+    attachTypeahead(input, holder, { id: `rk-share-ta-${e.skey}`, onChoose: (hd) => { input.value = hd; add(); } });
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && input.getAttribute('aria-activedescendant') == null) { ev.preventDefault(); add(); } });
+    const copy = btn('Copy link', async () => {
+      try { await navigator.clipboard.writeText(shareLink(e.uri)); say('Link copied. Only people you added can open it.'); } catch { say(`The world's link: ${shareLink(e.uri)}`); }
+    });
+    const box = h('div', { class: 'world-share' },
+      h('h3', {}, 'Share “', e.title, '”'),
+      h('p', { class: 'small' }, 'People you add can open it and play, with their own Raku sign-in. They can’t save over it.'),
+      holder, status,
+      h('h4', {}, 'Who can open it'), people,
+      h('p', { class: 'small' }, 'Copy link and send it however you like. The link opens it only for people you added; anyone else sees “This world is private”.'),
+      h('div', { class: 'world-edit' }, copy, btn('Done', close)));
+    let members = [];
+    const handles = new Map();
+    const canShare = !!auth.coversSharing && auth.coversSharing(did);
+    function drawPeople() {
+      people.replaceChildren(...(members.length ? members.map((m) => {
+        const li = h('li', { class: 'world-member' }, h('span', {}, handles.get(m) ? `@${handles.get(m)}` : m));
+        li.append(btn('Remove', () => remove(m, li)));
+        return li;
+      }) : [h('li', { class: 'small world-member-none' }, 'Only you, so far.')]));
+    }
+    async function load() {
+      if (!canShare) {
+        status.textContent = 'Your sign-in is from before sharing. Sign in again (the account menu) to share your private worlds.';
+        input.disabled = true; addBtn.disabled = true; people.replaceChildren();
+        return;
+      }
+      status.textContent = 'Reading who can open it…';
+      try {
+        members = await listWorldMembers({ auth, did, space });
+        await Promise.all(members.map(async (m) => handles.set(m, await resolver.checkedHandle(m).catch(() => null))));
+        if (!alive()) return;
+        status.textContent = '';
+        drawPeople();
+      } catch (err) { if (alive()) status.textContent = `Couldn't read who can open it: ${err?.message || 'try again'}.`; }
+    }
+    async function add() {
+      const typed = cleanHandle(input.value);
+      if (!typed) { input.focus(); return; }
+      addBtn.disabled = true;
+      status.textContent = `Finding @${typed.replace(/^@/, '')}…`;
+      try {
+        const who = await resolver.didFor(typed);
+        if (who === did) { status.textContent = 'That’s you: you can always open your own worlds.'; return; }
+        if (members.includes(who)) { status.textContent = `@${typed.replace(/^@/, '')} can already open it.`; return; }
+        await addWorldMembers({ auth, did, space, dids: [who] });
+        members.push(who);
+        handles.set(who, (await resolver.checkedHandle(who).catch(() => null)) || typed.replace(/^@/, ''));
+        if (!alive()) return;
+        input.value = '';
+        drawPeople();
+        status.textContent = `Added @${handles.get(who)}. Copy the link and send it to them.`;
+        copy.focus();
+      } catch (err) {
+        status.textContent = err instanceof NetError ? `Couldn't find that account: ${err.message}` : `Couldn't add them: ${err?.message || 'try again'}.`;
+      } finally { addBtn.disabled = false; }
+    }
+    async function remove(m, li) {
+      const name = handles.get(m) ? `@${handles.get(m)}` : m;
+      li.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      try {
+        await removeWorldMember({ auth, did, space, member: m });
+        members = members.filter((x) => x !== m);
+        drawPeople();
+        status.textContent = `Removed ${name}. ${REMOVED_WORDS}`;
+      } catch (err) {
+        li.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+        status.textContent = `Couldn't remove ${name}: ${err?.message || 'try again'}.`;
+      }
+    }
+    load();
+    setTimeout(() => { if (!input.disabled) input.focus(); }, 0);
+    return box;
+  }
+
+  // "Shared with me" (part C, PW9, PW12): worlds others shared with you, added the first time you opened their link;
+  // each with its picture and title as its builder last saved it (read with a space credential, @atproto/lex-space
+  // loaded only when there are some), who shared it, Open, and Remove from my list (your entry only).
+  async function drawShared(box) {
+    if (!auth.coversSharedList || !auth.coversSharedList(did)) return;
+    let entries;
+    try { entries = await listSharedWorlds({ auth, did }); } catch (err) {
+      if (!alive()) return;
+      box.replaceChildren(h('h2', { class: 'world-section' }, 'Shared with me'), h('p', { class: 'small world-note' }, `Couldn’t read these: ${err?.message || 'try again later'}.`));
+      return;
+    }
+    if (!alive() || !entries.length) return;
+    const slist = h('ul', { class: 'world-list world-list-shared' });
+    box.replaceChildren(h('h2', { class: 'world-section' }, 'Shared with me'),
+      h('p', { class: 'small world-note' }, 'Private worlds others shared with you, once you’ve opened their link. You can open and play them; they stay theirs.'), slist);
+    for (const e of entries) {
+      const pic = h('div', { class: 'world-pic' });
+      const tools = h('div', { class: 'world-tools' });
+      const extra = h('div', { class: 'world-extra' });
+      const titleEl = h('b', { class: 'world-title' }, e.title || 'A private world');
+      const by = h('span', { class: 'world-facts' }, 'Shared by …');
+      const li = h('li', { class: 'world-row', 'data-shared': e.rkey }, pic, h('div', { class: 'world-main' },
+        h('div', { class: 'world-words' }, h('span', {}, titleEl, ' ', h('span', { class: 'world-badge' }, 'Private')), by,
+          h('span', { class: 'world-facts' }, e.lastOpenedAt ? `Last opened ${dateLine(e.lastOpenedAt)}` : '')), tools, extra));
+      resolver.checkedHandle(e.sharedBy).then((hd) => { if (alive()) by.textContent = `Shared by ${hd ? `@${hd}` : e.sharedBy}`; }).catch(() => { by.textContent = `Shared by ${e.sharedBy}`; });
+      friendCalls({ auth, did, target: e.target }).then((friend) => peekSharedWorld({ friend, entry: e })).then((got) => {
+        if (!alive()) { if (got?.poster) URL.revokeObjectURL(got.poster); return; }
+        if (!got) { pic.replaceChildren(h('span', { class: 'world-pic-note' }, 'No longer opens')); return; }
+        if (got.title) titleEl.textContent = got.title;
+        if (got.poster) { urls.push(got.poster); pic.replaceChildren(h('img', { src: got.poster, alt: '' })); }
+      }).catch(() => {});
+      const drawTools = () => { extra.replaceChildren(); tools.replaceChildren(btn('Open', () => tabs.go(tab.id, e.uri), 'primary'), btn('Remove from my list', askForget)); };
+      function askForget() {
+        extra.replaceChildren(h('p', {}, `Take “${titleEl.textContent}” off your list? It stays its builder’s; opening their link again adds it back.`),
+          h('div', { class: 'world-edit' }, btn('Remove', async () => {
+            try {
+              await forgetSharedWorld({ auth, did, rkey: e.rkey });
+              li.remove(); say(`Removed “${titleEl.textContent}” from your list.`);
+              if (!slist.children.length) box.replaceChildren();
+            } catch (err) { say(`Couldn't remove it: ${err?.message || 'try again'}.`); }
+          }, 'danger'), btn('Cancel', drawTools)));
+      }
+      drawTools();
+      slist.append(li);
     }
   }
 
