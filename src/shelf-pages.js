@@ -13,6 +13,7 @@ import { describeTile } from './tiles.js';
 import { NetError } from './net.js';
 import { h, bannerCid } from './cards.js';
 import { exportFileName } from './shelf-store.js';
+import { drawPrivateTiles } from './private-tile-pages.js';
 
 // A few lookups at a time, so a big shelf doesn't fire hundreds of requests at once.
 function limiter(max = 4) {
@@ -187,7 +188,10 @@ export async function drawAccountTiles(ctx, actor) {
   const [handle, prof] = await Promise.all([resolver.checkedHandle(did), moderation.profile(did)]);
   if (!alive()) return;
   const who = handle ? `@${handle}` : did;
-  p.title = `${who}'s tiles`;
+  // Your own page (private worlds part E2, E2-6): "My tiles", as My worlds, with Private tiles and Shared with me above
+  // the public tiles.
+  const mine = !!(ctx.auth && ctx.auth.current()?.did === did);
+  p.title = mine ? 'My tiles' : `${who}'s tiles`;
   p.shownAddress = handle ? `@${handle}` : did;
   p.keep = { kind: 'account', did, handle: handle || '' };
   p.state = 'ready';
@@ -196,14 +200,21 @@ export async function drawAccountTiles(ctx, actor) {
 
   const grid = h('div', { class: 'cards' });
   const more = h('button', { type: 'button', class: 'more', hidden: true }, 'More');
-  const sub = h('p', { class: 'sub' }, prof.displayName || '');
+  const sub = h('p', { class: 'sub' }, mine ? [who, prof.displayName].filter(Boolean).join(' · ') : prof.displayName || '');
   const head = h('div', { class: 'account-head' },
     prof.avatar ? h('img', { class: 'account-av', src: prof.avatar, alt: '', referrerpolicy: 'no-referrer' }) : h('span', { class: 'account-av' }),
-    h('div', {}, h('h1', {}, `${who}'s tiles`), sub,
+    h('div', {}, h('h1', {}, mine ? 'My tiles' : `${who}'s tiles`), sub,
       // Their block worlds (W5): a page of its own.
       h('button', { type: 'button', class: 'linkish account-worlds', onclick: () => tabs.go(tab.id, worldsPageUri(handle || did)) }, 'Worlds')));
   const empty = h('p', { class: 'empty', hidden: true }, 'No tiles yet.');
-  p.el.append(h('div', { class: 'shelf-page' }, head, grid, empty, more));
+  const privateBox = mine ? h('div', { class: 'world-private tile-private' }) : null;
+  const sharedBox = mine ? h('div', { class: 'world-private world-shared tile-shared' }) : null;
+  p.el.append(h('div', { class: 'shelf-page' }, head, privateBox, sharedBox, mine ? h('h2', { class: 'world-section tile-public-head' }, 'Public') : null, grid, empty, more));
+  if (mine) {
+    const urls = [];
+    p.dispose = () => urls.forEach((u) => URL.revokeObjectURL(u));
+    drawPrivateTiles(ctx, { did, privateBox, sharedBox, urls }).catch((err) => console.warn('[raku] your private tiles couldn’t be shown', err));
+  }
 
   let cursor = null;
   let shown = 0;

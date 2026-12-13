@@ -411,6 +411,10 @@ export function coversPrivateTiles(scope, did = null) {
     && ok({ spaceType: T.index, skey: 'self', collection: T.ref, action: 'create' })
     && ok({ spaceType: T.index, skey: 'self', collection: T.ref, action: 'update' });
 }
+/** Part E2 (E2-10): may this sign-in change who can open its private tiles (manage=update on its own tile spaces)? */
+export function coversTileSharing(scope, did = null) {
+  return spaceAllows(readGrant(scope), { spaceType: PRIVATE_TILES.space, manage: 'update' }, did);
+}
 /** Does a sign-in's permissions cover everything in "Raku"? (A sign-in from before WP5 doesn't, nor a refused one.) */
 export function coversRaku(scope) {
   const g = readGrant(scope);

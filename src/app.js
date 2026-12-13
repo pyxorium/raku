@@ -31,7 +31,7 @@ import { Tile } from '@dasl/tile-loader';
 import { SITE, LIMITS, TIMES, PICKS, TAKEDOWNS_PAGE, TILE_POPUPS, TABLES, ROOMS, tableForTile, isRoomHouse, appmosphereCopy,
   rendererFor, pinnedRenderers, RENDER, HOST_NAME, LAB_PIECES, PRIVATE_TILES, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE } from './config.js';
 import { bakedPick, bakedPictureUrl } from './picks.js';
-import { parseAddress, parseTarget, atUri, SHELF_URI, ABOUT_URI, ROOM_URI, roomInHash, tableUri, DISCOVER_URI, discoverUri, wayUri, WAY_PREFIX, FILE_PREFIX, fileUri, worldsPageUri } from './address.js';
+import { parseAddress, parseTarget, atUri, SHELF_URI, ABOUT_URI, ROOM_URI, roomInHash, tableUri, DISCOVER_URI, discoverUri, wayUri, WAY_PREFIX, FILE_PREFIX, fileUri, worldsPageUri, accountPageUri } from './address.js';
 import { createTabs, current, stateAt } from './tabs.js';
 import { WAY_UP, readWays, entranceFor, readWayMessage, statusMessage, arriveMessage, testSignposts, createWayReader, chosenDoor, keepDoor,
   signpostGoTo, parseAtUri } from './ways.js';
@@ -75,10 +75,11 @@ import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
 import { loadPrivateWorld, PrivateWorldError, PRIVATE_WORDS, friendCalls, rememberSharedWorld } from './private-worlds.js';
 import { signpostCalls, tripTo, keptArrival } from './private-gateways.js';
-import { readPrivateTile, spaceTileLoader, privateTileIcon, PrivateTileError, PRIVATE_TILE_WORDS } from './private-tiles.js';
+import { readPrivateTile, spaceTileLoader, privateTileIcon, PrivateTileError, PRIVATE_TILE_WORDS, SAVE_TILE_WORDS, savedFromOf, rememberSharedTile,
+  savePrivateTile, publicOverlap, fileUploads, cleanSavedFrom } from './private-tiles.js';
 import { newTid as newWorldKey } from './tables/daisy-shared/tid.js';
 import { SignInNeeded } from './auth.js';
-import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP } from './config.js';
+import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP, WORLD_SCOPE } from './config.js';
 import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, createBuilderMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
 import { drawWorlds, listWorlds } from './world-pages.js';
 import { createRoomBlocks } from './room-blocks.js';
@@ -232,7 +233,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       () => characterNotes.set(did, choice, { kind: 'error' }));
   };
   const menu = createAccountMenu({ auth, moderation, keepForReturn: keep, say: (t) => say(t), onAbout: () => goAbout(), install, autoplay, look,
-    character, characterNotes, noteFor, onWorlds: (a) => goWorlds(a) });
+    character, characterNotes, noteFor, onWorlds: (a) => goWorlds(a), onTiles: (a) => goTiles(a) });
   let pendingReturn = returned && returned.pending ? returned.pending : null;
   const stage = h('main', { class: 'stage' });
   const sheetList = h('ul', { class: 'sheet-list' });
@@ -412,6 +413,14 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (ownPage(current(tabs.active))) tabs.go(tabs.active.id, uri);
     else openNew(uri);
   }
+  // "My tiles" (part E2, E2-6) from the account menu: the current account's tiles page, as My worlds.
+  function goTiles(account) {
+    const uri = accountPageUri(account.handle && account.handle.includes('.') ? account.handle : account.did);
+    const open = tabs.list.find((t) => current(t) === uri);
+    if (open) { tabs.activate(open.id); return; }
+    if (ownPage(current(tabs.active))) tabs.go(tabs.active.id, uri);
+    else openNew(uri);
+  }
   function goAbout() {
     const open = tabs.list.find((t) => current(t) === ABOUT_URI);
     if (open) { tabs.activate(open.id); return; }
@@ -494,6 +503,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.gateList = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null; p.saveAndGo = null;
     p.onlyReady = null;
     p.saveSource = null;
+    p.saveBox = null;                  // (part E2: a file tab's "Save privately" box)
     p.spaceTile = null;                // a private tile's (part E1): where its files come from, and its note
     if (p.screen?.url) URL.revokeObjectURL(p.screen.url);
     p.screen = null;
@@ -796,7 +806,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     // A private tile (E-2): said plainly at the bottom, with who built it and that it opens only in Raku.
     if (spaceTile) {
       const hint = h('div', { class: 'table-hint private-tile-hint', role: 'note', 'data-kind': 'private-tile' },
-        icon('info', 16), h('span', {}, PRIVATE_TILE_WORDS.note(spaceTile.by)),
+        icon('info', 16), h('span', {}, PRIVATE_TILE_WORDS.note(spaceTile.by), spaceTile.from ? h('span', { class: 'private-tile-from' }, ` · ${SAVE_TILE_WORDS.from(spaceTile.from)}`) : null),
         h('button', { type: 'button', class: 'table-hint-x', 'aria-label': 'Hide this note', title: 'Hide this note', onclick: () => hint.remove() }, icon('close', 14)));
       p.el.append(hint);
     }
@@ -901,9 +911,91 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     // Said plainly, and kept to the tab: nobody vouches for a file's maker.
     const hint = h('div', { class: 'table-hint file-hint', role: 'note', 'data-kind': 'file' },
       icon('info', 16), h('span', {}, 'Opened from a file', h('span', { class: 'file-hint-name' }, ` (${f.fileName})`), ' · author not verified'),
-      h('button', { type: 'button', class: 'table-hint-x', 'aria-label': 'Hide this note', title: 'Hide this note', onclick: () => hint.remove() }, icon('close', 14)));
+      // Saving it privately (part E2, E2-1): at the end of this bar, files only (E2-2)
+      h('button', { type: 'button', class: 'file-save-private', onclick: () => askSavePrivately(p, tab, f, hint) }, SAVE_TILE_WORDS.button),
+      h('button', { type: 'button', class: 'table-hint-x', 'aria-label': 'Hide this note', title: 'Hide this note', onclick: () => { p.saveBox?.remove(); hint.remove(); } }, icon('close', 14)));
     p.el.append(hint);
     drawChrome();
+  }
+
+  // Part E2 (claude/blocks-private-worlds-stage2e2-scope.md, E2-3 to E2-5, E2-12): a tile opened from a file, saved into
+  // a new private tile space of the current account. A small box over the bar first: what private means here, where the
+  // file says it came from (not verified), and which of its files are already public on this account (E1-F2: they stay
+  // public; said, never blocking). A sign-in without the upload permission (or from before private tiles) gets the small
+  // sign-in window from this click (E1-F1), then the save. Afterwards the tab opens the tile at its at:space/… address.
+  function askSavePrivately(p, tab, f, hint) {
+    if (p.saveBox && p.saveBox.isConnected) { p.saveBox.querySelector('button.primary')?.focus(); return; }
+    const mine = p.attempt;
+    const alive = () => mine === p.attempt && !!box.isConnected;
+    const cur = auth.current();
+    const words = h('div', { class: 'private-save-words' });
+    const lineFrom = h('p', { class: 'small private-save-from', hidden: true });
+    const lineOverlap = h('p', { class: 'small private-save-overlap' });
+    const statusLine = h('p', { class: 'small rk-status', role: 'status', 'aria-live': 'polite' });
+    const saveBtn = h('button', { type: 'button', class: 'primary' }, SAVE_TILE_WORDS.save);
+    const cancelBtn = h('button', { type: 'button', onclick: () => box.remove() }, 'Cancel');
+    const box = h('div', { class: 'private-save-box', role: 'dialog', 'aria-label': SAVE_TILE_WORDS.ask(f.name) },
+      h('h3', {}, SAVE_TILE_WORDS.ask(f.name)), words, lineFrom, lineOverlap, statusLine, h('div', { class: 'world-edit' }, saveBtn, cancelBtn));
+    p.saveBox = box;
+    hint.before(box);
+    if (!cur) {
+      words.append(h('p', { class: 'small' }, 'Sign in to Raku (the account menu) to save tiles privately.'));
+      saveBtn.hidden = true; lineOverlap.hidden = true;
+      return;
+    }
+    words.append(h('p', { class: 'small' }, SAVE_TILE_WORDS.line), h('p', { class: 'small' }, `It’s saved to @${cur.handle}.`));
+    const sf = cleanSavedFrom(f.manifest && f.manifest.savedFrom);
+    if (sf) {
+      lineFrom.hidden = false;
+      lineFrom.textContent = SAVE_TILE_WORDS.from(sf.did);
+      resolver.checkedHandle(sf.did).then((hd) => { if (hd && alive()) lineFrom.textContent = SAVE_TILE_WORDS.from(`@${hd}`); }).catch(() => {});
+    }
+    // E1-F2 (E2-4): which files this account already publishes in its public tiles
+    lineOverlap.textContent = 'Checking your public tiles…';
+    (async () => {
+      const ups = await fileUploads(f);
+      const o = await publicOverlap({ cids: ups.map((u) => u.cid), listPublic: (c) => resolver.listTiles(cur.did, c) });
+      if (!alive()) return;
+      lineOverlap.textContent = !o ? SAVE_TILE_WORDS.overlapUnknown : o.count ? SAVE_TILE_WORDS.overlap(o.count, ups.length, o.names, o.more) : '';
+      lineOverlap.hidden = !lineOverlap.textContent;
+    })().catch(() => { if (alive()) lineOverlap.textContent = SAVE_TILE_WORDS.overlapUnknown; });
+    let busy = false;
+    saveBtn.addEventListener('click', () => {
+      if (busy) return;
+      const did = cur.did;
+      if (auth.coversAnyUploads(did) && auth.coversPrivateTiles(did)) { doSave(did); return; }
+      // (the small window opened first, from this click, as the world save sheet and Add test tile do)
+      const popup = auth.openWindow();
+      if (!popup) { statusLine.textContent = SAVE_TILE_WORDS.popup; return; }
+      const waiting = new AbortController();
+      busy = true; saveBtn.disabled = true;
+      statusLine.replaceChildren(SAVE_TILE_WORDS.approve, ' ', h('button', { type: 'button', class: 'linkish', onclick: () => waiting.abort() }, 'Cancel'));
+      auth.signIn(cur.handle && cur.handle.includes('.') ? cur.handle : did, WORLD_SCOPE, { signal: waiting.signal }).then((who) => {
+        busy = false; saveBtn.disabled = false;
+        if (!alive()) return;
+        if (who !== did || !auth.coversAnyUploads(did) || !auth.coversPrivateTiles(did)) { statusLine.textContent = SAVE_TILE_WORDS.notAllowed; return; }
+        doSave(did);
+      }, (err) => { busy = false; saveBtn.disabled = false; if (alive()) statusLine.textContent = err?.message || 'Couldn’t sign in.'; });
+    });
+    async function doSave(did) {
+      busy = true; saveBtn.disabled = true; cancelBtn.disabled = true;
+      statusLine.textContent = 'Saving…';
+      try {
+        const out = await savePrivateTile({ auth, did, file: f, newKey: newWorldKey, indexKnown: privateTileIndexKnown,
+          onProgress: (n, total) => { if (alive()) statusLine.textContent = SAVE_TILE_WORDS.progress(n, total); } });
+        console.info('[raku] tile saved privately', out.uri);
+        if (mine !== p.attempt) { say(out.listed ? SAVE_TILE_WORDS.saved : SAVE_TILE_WORDS.notListed); return; }
+        box.remove();
+        tabs.go(tab.id, out.uri);
+        say(out.listed ? SAVE_TILE_WORDS.saved : SAVE_TILE_WORDS.notListed);
+      } catch (err) {
+        if (!alive()) return;
+        statusLine.textContent = err instanceof PrivateTileError ? err.message
+          : err instanceof SignInNeeded ? 'Your sign-in has run out. Sign in again (the account menu), then try again.'
+          : `Couldn’t save it privately: ${err?.message || 'try again'}.`;
+      } finally { busy = false; saveBtn.disabled = false; cancelBtn.disabled = false; }
+    }
+    setTimeout(() => { if (alive()) saveBtn.focus(); }, 0);
   }
 
   // Part 2a: the tile in the front tab, saved as a file. Its files come through Raku's kept files (most are there already,
@@ -2315,6 +2407,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // once made, known for this load.
   const privateOn = () => true;
   const privateIndexKnown = new Set();
+  const privateTileIndexKnown = new Set();      // (part E2: accounts whose private tiles list is known to be made)
   function worldSaverFor(pane) {
     if (!pane.worldSave || pane.worldSave.attempt !== pane.attempt) {
       if (pane.worldSave) pane.worldSave.saver.dispose();
@@ -2601,7 +2694,12 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       if (!alive()) return;
       p.title = d.name;
       p.keep = null;
-      p.spaceTile = { getBlob: loaded.getBlob, by: builderHandle ? `@${builderHandle}` : target.authority, target };
+      // where its file said it came from (E2-3: "not verified"), its account's handle when it can be checked
+      const sf = savedFromOf(loaded.value);
+      const fromHandle = sf ? await resolver.checkedHandle(sf.did).catch(() => null) : null;
+      if (!alive()) return;
+      p.spaceTile = { getBlob: loaded.getBlob, by: builderHandle ? `@${builderHandle}` : target.authority, target,
+        from: sf ? (fromHandle ? `@${fromHandle}` : sf.did) : null };
       drawChrome();
       const verdict = sizeVerdict(d.declaredBytes);
       if (verdict === 'refuse') {
@@ -2617,6 +2715,13 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         return;
       }
       startTile(p, tab, target.uri, target.authority, null, d);
+      // "Shared with me" for tiles (E2-7): a friend's open of a tile from its own space; found again rather than written
+      // twice; never holds the tile back. (rememberSharedTile skips the maker and a tile in a world's space.)
+      if (!loaded.own) {
+        rememberSharedTile({ auth, did: reader.did, target, name: d.name, newKey: newWorldKey, indexKnown: privateTileIndexKnown })
+          .then((r) => { if (r !== 'skipped') console.info(`[raku] shared with me (tile): ${r}`, target.uri); })
+          .catch((err) => console.warn('[raku] the tile opened, but it couldn’t be added to Shared with me', err));
+      }
     } catch (err) {
       if (!alive()) return;
       if (err instanceof PrivateTileError && err.code === 'private') { refuse(err.message === PRIVATE_TILE_WORDS.title ? PRIVATE_TILE_WORDS.line : err.message); return; }

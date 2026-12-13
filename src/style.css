@@ -1786,6 +1786,17 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
 .file-hint { top: 12px; bottom: auto; gap: 8px; }
 .file-hint > svg { flex: none; color: var(--glaze); }
 .file-hint-name { color: var(--muted); }
+/* Part E2 (E2-1, E2-5): Save privately… at the end of a file tab's bar, and its small box just under the bar */
+.file-hint .file-save-private { white-space: nowrap; }
+.private-save-box { position: absolute; left: 50%; top: 62px; transform: translateX(-50%); z-index: 3; width: min(460px, calc(100% - 24px));
+  display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: rgba(var(--kiln-rgb),.97); border: 1px solid var(--edge-strong);
+  color: var(--text); box-shadow: 0 8px 24px rgba(var(--shadow-rgb),.45); }
+.private-save-box h3 { margin: 0; font-size: 15px; }
+.private-save-box p { margin: 0; }
+.private-save-overlap:empty { display: none; }
+.private-tile-from { color: var(--muted); }
+.tile-pic img { object-fit: contain; }
+.tile-public-head { margin-top: 18px; }
 .dropping-file .stage::after {
   content: 'Drop a .tile file to open it'; position: fixed; inset: 0; z-index: 80; display: grid; place-items: center;
   background: rgba(var(--scrim-rgb), .6); color: var(--glaze-light); font-size: 18px; font-weight: 600;

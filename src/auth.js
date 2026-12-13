@@ -15,7 +15,7 @@
 //   - "Always" choices per account and game, in this browser (Q37).
 // Uses @atproto/oauth-client-browser 0.5.8 (as the site and the Foundry). createAuth takes the library's
 // exports (loaded when needed), so the browser checks can hand in a stand-in (test/browser/oauth-standin.js).
-import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, coversFriendSpace, coversTilePlacing, coversPrivateTiles, TABLES, GAME_SAVES, ROOMS } from './config.js';
+import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, coversFriendSpace, coversTilePlacing, coversPrivateTiles, coversTileSharing, TABLES, GAME_SAVES, ROOMS } from './config.js';
 import { coversUploads, coversAnyUploads } from './worlds.js';
 
 export class SignInNeeded extends Error {}
@@ -249,6 +249,7 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
     coversFriendSpace(did, spaceType) { return coversFriendSpace(scopes.get(did), spaceType); },
     coversTilePlacing(did) { return coversTilePlacing(scopes.get(did), did); },
     coversPrivateTiles(did) { return coversPrivateTiles(scopes.get(did), did); },
+    coversTileSharing(did) { return coversTileSharing(scopes.get(did), did); },
     /** Does this account's sign-in cover everything Raku does (the whole "Raku" set)? */
     coversAll(did) { return coversRaku(scopes.get(did)); },
 
