@@ -31,7 +31,7 @@ export const PRIVATE_TILE_WORDS = Object.freeze({
   note: (who) => `Private tile by ${who} · opens only in Raku, for its builder and the people they’ve added`,
   noSaves: 'This private tile can’t save records yet: saving from private tiles comes later.',
   noWays: 'Ways from private tiles come later.',
-  uploads: 'Sign in again (the account menu) to allow saving tiles privately.',
+  uploads: 'Saving tiles privately wasn’t allowed (it needs uploading files of any type), so Raku can’t copy the tile. Try again and approve it.',
 });
 // (the same server answers as a private world's: the space or the record not there, or not shared with this account)
 const NOT_THERE = new Set(['SpaceNotFound', 'RecordNotFound', 'RepoNotFound', 'NotAuthorized']);

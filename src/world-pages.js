@@ -4,7 +4,7 @@
 // Open (Thunderbird Blocks with that world, in this tab; Back returns), Copy link, and for your own: Post (W6), Rename, Change licence
 // (locked for a copy of a CC BY-SA world), Delete (asked once more). Someone else's worlds: Open and Copy link only (W2:
 // opening is a visit; saving it makes your copy, if its licence allows). Saved worlds never appear in Discover (W6).
-import { WORLDS, LIMITS, TAKEDOWNS_PAGE, PRIVATE_WORLDS, PRIVATE_TILES } from './config.js';
+import { WORLDS, LIMITS, TAKEDOWNS_PAGE, PRIVATE_WORLDS, PRIVATE_TILES, WORLD_SCOPE } from './config.js';
 import { worldsPageUri, shareLink } from './address.js';
 import { NetError, fetchJson, fetchLimited } from './net.js';
 import { rawCid } from './tables/pinned.js';
@@ -314,7 +314,25 @@ export async function drawWorlds(ctx, actor) {
       if (lab) listSpaceTiles({ auth, did, target: e.target }).then((list) => { if (list.length && alive()) { placed = list[0]; drawTools(); } }).catch(() => {});
       // Add test tile (PW13): Two Tiles Talking's lower tile copied into this world's space (private-tiles.js
       // placeTestTile: its record pinned, every file checked and uploaded again from your account, nothing public).
-      async function askTestTile() {
+      // A sign-in from before E1 (or one made from the account menu, which asks only for "Raku") can't upload a tile's
+      // files: this button asks for the upload permission itself (E-10), as the world save sheet does, its small window
+      // opened first from this click; then the tile is placed.
+      function askTestTile() {
+        if (auth.coversAnyUploads(did)) { placeIt(); return; }
+        const popup = auth.openWindow();
+        if (!popup) { extra.replaceChildren(h('p', { class: 'small' }, 'Raku needs a small sign-in window to allow saving tiles privately: allow pop-ups for Raku and try again.'), btn('OK', drawTools)); return; }
+        const waiting = new AbortController();
+        extra.replaceChildren(h('p', { class: 'small' }, 'Approve in the small window: it adds uploading files of any type, so Raku can copy the tile’s files into this world’s space. ',
+          h('button', { type: 'button', class: 'linkish', onclick: () => waiting.abort() }, 'Cancel')));
+        auth.signIn(handle && handle.includes('.') ? handle : did, WORLD_SCOPE, { signal: waiting.signal }).then((who) => {
+          if (!alive()) return;
+          if (who !== did || !auth.coversAnyUploads(did)) { extra.replaceChildren(h('p', { class: 'small' }, PRIVATE_TILE_WORDS.uploads), btn('OK', drawTools)); return; }
+          placeIt();
+        }, (err) => { if (alive()) extra.replaceChildren(h('p', { class: 'small' }, err?.message || 'Couldn’t sign in.'), btn('OK', drawTools)); });
+      }
+      // Add test tile (PW13): Two Tiles Talking's lower tile copied into this world's space (private-tiles.js
+      // placeTestTile: its record pinned, every file checked and uploaded again from your account, nothing public).
+      async function placeIt() {
         extra.replaceChildren(h('p', { class: 'small' }, 'Placing the test tile… (a copy of a small public tile, its files uploaded again from your account)'));
         const T = PRIVATE_TILES.testTile;
         const [, , tdid, , trkey] = T.uri.split('/');

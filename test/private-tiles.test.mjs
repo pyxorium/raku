@@ -337,6 +337,13 @@ test('world-pages.js: Add test tile only with the lab on, then Open test tile; t
   assert.match(src, /const lab = !!\(ctx\.labTiles && ctx\.labTiles\.on\);/);
   assert.match(src, /lab \? \(placed \? btn\('Open test tile'/);
   assert.match(src, /placeTestTile\(\{ auth, did, target: e\.target, readPublic, newKey: newTid \}\)/);
+  // (live test step 1, Dec 13: a sign-in from the account menu asks only for "Raku", so the button asks for the upload
+  // permission itself, its small window opened first from the click, as the world save sheet does)
+  const ask = src.slice(src.indexOf('function askTestTile()'), src.indexOf('async function placeIt()'));
+  assert.match(ask, /if \(auth\.coversAnyUploads\(did\)\) \{ placeIt\(\); return; \}/);
+  assert.ok(ask.indexOf('auth.openWindow()') < ask.indexOf('auth.signIn('), 'the window first, from the click');
+  assert.match(ask, /, WORLD_SCOPE, \{ signal: waiting\.signal \}\)/);
+  assert.doesNotMatch(PRIVATE_TILE_WORDS.uploads, /account menu/, 'never points at the account menu, which doesn\'t ask for uploads');
   assert.match(src, /com\.atproto\.sync\.getBlob/, 'the public original read from its own server');
   assert.match(APP, /auth, hearts, heartSignIn, comments, commentSignIn, labTiles,/, 'handed to the pages');
   const friend = readFileSync(new URL('../src/space-friend.js', import.meta.url), 'utf8');
