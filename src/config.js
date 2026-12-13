@@ -231,16 +231,18 @@ export const SIGNIN = Object.freeze({
 // claude/raku-sprite-games-plan.md; since Nov 19 2026: game runs, claude/cosmic-junkyard-v2-plan.md; since Dec 2026:
 // comments, claude/raku-comments-plan.md; since Dec 2026: block worlds, claude/classicube-round7-notes.md).
 // Since Dec 12 2026 (private worlds, claude/blocks-private-worlds-notes.md, stage 1's wording): "(public or private)" and
-// private worlds friends share with you, as the "Raku" set's own line says.
-export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results, game runs and block worlds (public or private), open private worlds friends share with you, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.';
+// private worlds friends share with you, as the "Raku" set's own line says. Since part E1 (Dec 13 2026, E-12): private
+// tiles, and private worlds and tiles friends share with you.
+export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results and game runs, your block worlds (public or private) and your private tiles, open private worlds and tiles friends share with you, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.';
 // The line under a sign-in form naming the one permission (post box, hearts, comments, tables; HT15).
-export const PERMISSION_LINE = 'saving your match results, game runs and block worlds (public or private), opening private worlds friends share with you, showing you in rooms and game lounges, posting tiles from your account, and hearting and commenting on tile posts';
+export const PERMISSION_LINE = 'saving your match results and game runs, your block worlds (public or private) and your private tiles, opening private worlds and tiles friends share with you, showing you in rooms and game lounges, posting tiles from your account, and hearting and commenting on tile posts';
 export const recordLink = (uri) => `https://pdsls.dev/${uri}`;
 
 /** Everything Raku asks for at an ordinary sign-in: the one set, "Raku". */
 export const fullScope = () => RAKU_SCOPE;
 /** Everything Raku may ask for (client-metadata.json's scope, and the loopback sign-in's on this computer): the set, and
- *  since worlds (W10) the two upload permissions, asked only by "Sign in again to allow saving worlds". */
+ *  since worlds (W10) an upload permission, asked only by "Sign in again to allow saving worlds" (or, since part E1,
+ *  placing a tile privately): uploads of any file type since E-10 (Dec 13 2026), in place of the two worlds' types. */
 export const declaredScope = () => WORLD_SCOPE;
 /** What the "Raku" set holds: the same lists as lexicons/cafe.thunderbird.authRaku.json (test/publish-lexicons.test.mjs
  *  checks they agree). The records Raku writes, and the methods it asks passes for. */
@@ -256,6 +258,12 @@ export function rakuSet() {
         action: ['read', 'create', 'update', 'delete'], manage: ['create', 'update', 'delete'] },
       { spaceType: PRIVATE_WORLDS.space, authority: '*', action: ['read'] },
       { spaceType: PRIVATE_WORLDS.index, authority: 'self', skey: 'self', collection: [PRIVATE_WORLDS.shared, PRIVATE_WORLDS.ref],
+        action: ['read', 'create', 'update', 'delete'], manage: ['create', 'delete'] },
+      // Private tiles (part E1, E-11): the same three for tiles, published with E1 so E2 needs no second sign-in.
+      { spaceType: PRIVATE_TILES.space, authority: 'self', collection: [COLLECTION],
+        action: ['read', 'create', 'update', 'delete'], manage: ['create', 'update', 'delete'] },
+      { spaceType: PRIVATE_TILES.space, authority: '*', action: ['read'] },
+      { spaceType: PRIVATE_TILES.index, authority: 'self', skey: 'self', collection: [PRIVATE_TILES.ref, PRIVATE_TILES.shared],
         action: ['read', 'create', 'update', 'delete'], manage: ['create', 'delete'] },
     ],
   };
@@ -379,6 +387,29 @@ export function coversSharedList(scope, did = null) {
   return ok({ spaceType: P.index, skey: 'self', manage: 'create' })
     && ok({ spaceType: P.index, skey: 'self', collection: P.shared, action: 'create' })
     && ok({ spaceType: P.index, skey: 'self', collection: P.shared, action: 'update' });
+}
+/** Part E1: may this sign-in read a friend's private space of this type (a private world's or a private tile's)? */
+export function coversFriendSpace(scope, spaceType) {
+  return spaceAllows(readGrant(scope), { spaceType, authority: '*', action: 'read' });
+}
+/** Part E1 (PW13): may this sign-in place a tile (ing.dasl.masl) in one of its own private worlds' spaces? (Uploading the
+ *  tile's files is the separate any-type upload permission, E-10.) */
+export function coversTilePlacing(scope, did = null) {
+  const g = readGrant(scope);
+  return spaceAllows(g, { spaceType: PRIVATE_WORLDS.space, collection: COLLECTION, action: 'create' }, did)
+    && spaceAllows(g, { spaceType: PRIVATE_WORLDS.space, collection: COLLECTION, action: 'read' }, did);
+}
+/** Part E1, for E2: may this sign-in make private tiles (a tile's own space, writing the tile, your list of them)? */
+export function coversPrivateTiles(scope, did = null) {
+  const g = readGrant(scope);
+  const T = PRIVATE_TILES;
+  const ok = (need) => spaceAllows(g, need, did);
+  return ok({ spaceType: T.space, manage: 'create' })
+    && ok({ spaceType: T.space, collection: COLLECTION, action: 'create' })
+    && ok({ spaceType: T.space, collection: COLLECTION, action: 'update' })
+    && ok({ spaceType: T.index, skey: 'self', manage: 'create' })
+    && ok({ spaceType: T.index, skey: 'self', collection: T.ref, action: 'create' })
+    && ok({ spaceType: T.index, skey: 'self', collection: T.ref, action: 'update' });
 }
 /** Does a sign-in's permissions cover everything in "Raku"? (A sign-in from before WP5 doesn't, nor a refused one.) */
 export function coversRaku(scope) {
@@ -573,11 +604,35 @@ export const PRIVATE_WORLDS = Object.freeze({
   // PW7's one line under "Only me and people I add"
   notSecret: 'Private, not secret: your account’s host can still read it.',
 });
+// Private tiles (part E1, claude/blocks-private-worlds-stage2e-notes.md, E-1 to E-13; PW8, PW13): any tile (ing.dasl.masl)
+// kept in a space opens in Raku for its builder and the people they added. Their own space types (E-11, lexicons in
+// pyxorium/tile-posts, published from thunderbird.cafe): one memberspace per tile (space), your list in a personalspace
+// (index, key self) of your own (ref, keyed by the tile's space key) and shared ones (shared). spaces: the space types a
+// private tile may be opened from (a private world's space holds a tile too, PW13; other apps' types come later, one by
+// one, stage 0 (c)). testTile: the tile the lab copies into a private world (E-8: Two Tiles Talking's lower tile on
+// thunderbird.cafe, pinned at its record's CID, Dec 5 2026). lab: the flag that offers it (E-9), remembered in key.
+export const PRIVATE_TILES = Object.freeze({
+  space: 'cafe.thunderbird.tile.privateTile',
+  index: 'cafe.thunderbird.tile.privateIndex',
+  indexKey: 'self',
+  ref: 'cafe.thunderbird.tile.privateRef',
+  shared: 'cafe.thunderbird.tile.sharedRef',
+  tilePolicy: Object.freeze({ $type: 'com.atproto.memberspace.policy' }),
+  indexPolicy: Object.freeze({ $type: 'com.atproto.personalspace.policy' }),
+  spaces: Object.freeze(['cafe.thunderbird.blocks.privateWorld', 'cafe.thunderbird.tile.privateTile']),
+  testTile: Object.freeze({ uri: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3xqcog3sc2a',
+    cid: 'bafyreie53mdiemdgacmbkpcwzya7norqrezkivmedaa5lfynh4my6curgy', name: 'Lower tile (Two Tiles Talking)', maxBytes: 25 * 1024 * 1024 }),
+  lab: Object.freeze({ flag: 'lab-private-tiles', key: 'raku.lab.private-tiles' }),
+  iconBytes: 512 * 1024,
+});
 // Portals between block worlds (round 9): the screen between worlds goes once the world has opened (the tile's
 // gateways message), or after loadMs at the latest.
 export const WORLD_TRIP = Object.freeze({ loadMs: 20000, saveMs: 20000 });   // saveMs: Save and go's wait for the game's save
-// "Sign in again to allow saving worlds" (W10): the "Raku" set and the two upload permissions together.
-export const WORLD_SCOPE = `${RAKU_SCOPE} ${WORLDS.uploads.map((t) => `blob:${t}`).join(' ')}`;
+// "Sign in again to allow saving worlds" (W10): the "Raku" set and the upload permission together. Since part E1 (E-10,
+// Dec 13 2026) uploads of any file type (a tile's files: HTML, scripts, pictures, sounds…), in place of the worlds' two
+// types (WORLDS.uploads, which an older sign-in's grant still covers for worlds). An upload permission can't go in a set.
+export const UPLOADS_ANY = 'blob:*/*';
+export const WORLD_SCOPE = `${RAKU_SCOPE} ${UPLOADS_ANY}`;
 // "Play here" (claude/raku-play-here-plan.md): a tile post's tile running in its post. awayMs: how long fully out of view
 // before it stops (PH2); hintMs: how long "Keys go to the tile" shows after Play (PH8). Round C
 // (claude/raku-expand-plan.md): expanding opens the tile to Raku's window in expandMs, expandEase (EX4: window, 400 ms,

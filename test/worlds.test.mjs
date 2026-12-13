@@ -105,7 +105,7 @@ test('the record (W8): the blob references as the server gave them, the size, th
 });
 
 test('the upload permission (W10): asked beside "Raku" only for worlds; declared in the sign-in description', () => {
-  assert.equal(WORLD_SCOPE, `${RAKU_SCOPE} blob:application/gzip blob:image/jpeg`);
+  assert.equal(WORLD_SCOPE, `${RAKU_SCOPE} blob:*/*`);
   assert.equal(declaredScope(), WORLD_SCOPE);
   assert.equal(oauthMetadata().scope, WORLD_SCOPE);
   // the forms a server writes

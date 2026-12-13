@@ -22,7 +22,7 @@ const BEFORE = EXPANDED.split(' ').filter((t) => !t.startsWith('space:')).join('
 test('reading a grant: space permissions, in the set by name and in the expanded form, with the PDS defaults', () => {
   for (const scope of [`atproto ${EXPANDED}`, RAKU_SCOPE]) {
     const g = readGrant(scope);
-    assert.equal(g.space.length, 3, scope.slice(0, 40));
+    assert.equal(g.space.length, scope === RAKU_SCOPE ? 6 : 3, scope.slice(0, 40));   // (the set by name: the tiles' three too, since E1)
     assert.ok(spaceAllows(g, { spaceType: W, manage: 'create' }));
     assert.ok(spaceAllows(g, { spaceType: W, collection: 'ing.dasl.masl', action: 'create' }), 'a tile in your own world (PW13)');
     assert.ok(spaceAllows(g, { spaceType: W, authority: '*', action: 'read' }), "a friend's world, read");
@@ -60,13 +60,13 @@ test('a sign-in from before the set grew still covers everything else, but not p
   assert.ok(!coversPrivateWorlds(`${BEFORE} space:${W}?manage=create`), 'no list');
 });
 
-test('the declared scope is unchanged (the space permissions travel inside the set): deploy.yml stays as it is', () => {
-  assert.equal(declaredScope(), 'atproto include:cafe.thunderbird.authRaku blob:application/gzip blob:image/jpeg');
+test('the declared scope: the space permissions travel inside the set; since E1 (E-10) uploads of any type beside it, as deploy.yml checks', () => {
+  assert.equal(declaredScope(), 'atproto include:cafe.thunderbird.authRaku blob:*/*');
 });
 
 test('the new wording (stage 1): public or private, and worlds friends share with you', () => {
-  assert.match(SIGNIN_PROMISE, /block worlds \(public or private\), open private worlds friends share with you, /);
-  assert.match(PERMISSION_LINE, /block worlds \(public or private\), opening private worlds friends share with you, /);
+  assert.match(SIGNIN_PROMISE, /block worlds \(public or private\) and your private tiles, open private worlds and tiles friends share with you, /);
+  assert.match(PERMISSION_LINE, /block worlds \(public or private\) and your private tiles, opening private worlds and tiles friends share with you, /);
 });
 
 test('at:space/… addresses: made and read back; handles, at://, wrong part counts and bad keys refused', () => {
@@ -182,14 +182,15 @@ const LIVE_WORLD = `at:space/${ME}/${W}/3n4idql3zo2wu/${ME}/cafe.thunderbird.blo
 
 test('the address box and #t= links: a private world opens in a tab; other space addresses are refused plainly', () => {
   const t = parseTarget(LIVE_WORLD);
-  assert.deepEqual(t, { ok: true, kind: 'private-world', authority: ME, skey: '3n4idql3zo2wu', rkey: '3n4idql42ncea',
+  assert.deepEqual(t, { ok: true, kind: 'private-world', authority: ME, spaceType: W, skey: '3n4idql3zo2wu', rkey: '3n4idql42ncea',
     space: `at:space/${ME}/${W}/3n4idql3zo2wu`, uri: LIVE_WORLD });
   assert.ok(opensHere(t), 'kept by #t= and a reload');
   assert.equal(parseTarget(shareLink(LIVE_WORLD)).uri, LIVE_WORLD, 'a Raku link carrying it');
   assert.equal(parseTarget(`  ${LIVE_WORLD}  `).kind, 'private-world');
   assert.match(parseTarget(`at:space/${ME}/${W}/3n4idql3zo2wu`).reason, /a space, not something in it/);
-  assert.match(parseTarget(`at:space/${ME}/${W}/3n4idql3zo2wu/${ME}/ing.dasl.masl/3n4idql42ncea`).reason, /come later/);
-  assert.match(parseTarget(LIVE_WORLD.replace(`/${ME}/cafe.thunderbird.blocks.world`, `/${FRIEND}/cafe.thunderbird.blocks.world`)).reason, /come later/);
+  // (part E1: a tile in a private world's space is a private tile, test/private-tiles.test.mjs)
+  assert.equal(parseTarget(`at:space/${ME}/${W}/3n4idql3zo2wu/${ME}/ing.dasl.masl/3n4idql42ncea`).kind, 'private-tile');
+  assert.match(parseTarget(LIVE_WORLD.replace(`/${ME}/cafe.thunderbird.blocks.world`, `/${FRIEND}/cafe.thunderbird.blocks.world`)).reason, /not other records/);
   assert.equal(parseTarget('at:space/nope').ok, false);
 });
 

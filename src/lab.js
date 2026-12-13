@@ -11,7 +11,7 @@
 // tile's #t=…, stays). While it's on, the console says so at each load and a small "LAB" tag sits beside Raku's name.
 // No DOM here: tested in Node (test/lab.test.mjs).
 
-import { LAB_PIECES } from './config.js';
+import { LAB_PIECES, PRIVATE_TILES } from './config.js';
 
 /** The flag in an address's hash: { value: 'on' | 'iroh' | 'off', rest: the hash without it } or null when there's none.
  * Any other value means 'on' (muxl-pieces-lab), as before Round C. */
@@ -52,6 +52,28 @@ export function labPieces({ loc = globalThis.location, hist = globalThis.history
     else if (found) out?.log('Raku lab: off. Video pieces come from the PDS only, as before.');
   } catch { /* ignore */ }
   return { on, base, which };
+}
+
+/** A plain on/off lab setting (part E1, E-9: #lab-private-tiles=on and =off, PRIVATE_TILES.lab): remembered in this
+ * browser's storage, taken out of the address at once (the rest stays), said in the console. → { on }. */
+export function labSwitch({ loc = globalThis.location, hist = globalThis.history, storage = null, out = globalThis.console, settings = PRIVATE_TILES.lab,
+  what = 'the private tiles lab (Add test tile in My worlds)' } = {}) {
+  const found = readLabFlag(loc?.hash, settings.flag);
+  if (found) {
+    try {
+      if (found.value === 'off') storage?.removeItem(settings.key);
+      else storage?.setItem(settings.key, 'on');
+    } catch { /* storage refused: the setting lasts this load only */ }
+    try { hist?.replaceState(null, '', `${loc.pathname}${loc.search}${found.rest}`); } catch { /* ignore */ }
+  }
+  let on = false;
+  try { on = storage?.getItem(settings.key) === 'on'; } catch { on = false; }
+  if (found) on = found.value !== 'off';
+  try {
+    if (on) out?.log(`Raku lab: ${what} is on. To turn it off, open ${loc?.origin || ''}/#${settings.flag}=off`);
+    else if (found) out?.log(`Raku lab: ${what} is off.`);
+  } catch { /* ignore */ }
+  return { on };
 }
 
 /** Watches for the flag being pasted while Raku is open: keeps Raku's own listener from reading it as an address and

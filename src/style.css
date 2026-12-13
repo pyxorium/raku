@@ -1868,3 +1868,10 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
   .world-row { flex-direction: column; }
   .world-pic { width: 100%; }
 }
+
+/* Private tiles (part E1): the note at the bottom of a private tile's tab (the table-hint bar, E-2), with the file note's
+   icon colour; the lab's test tile in My worlds shows its at:space/… address, which is long. */
+.private-tile-hint { gap: 8px; }
+.private-tile-hint > svg { flex: none; color: var(--glaze); }
+.world-test-tile code { word-break: break-all; font-size: 0.85em; }
+.world-tools button.lab-tile { border-style: dashed; }

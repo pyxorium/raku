@@ -12,15 +12,15 @@ import { COMMENT_COLLECTION } from '../src/comments.js';
 const PDS = 'https://fibercap.us-west.host.bsky.network';
 const ID = 'cafe.thunderbird.authRaku';
 
-test('the set: "Raku", the wording agreed (WP6; hearts added HT15; game runs, Nov 19 2026; comments, Dec 2026; block worlds, Dec 2026; private worlds, Dec 2026), repo, rpc and space, no wildcard collections or methods', () => {
+test('the set: "Raku", the wording agreed (WP6; hearts added HT15; game runs, Nov 19 2026; comments, Dec 2026; block worlds, Dec 2026; private worlds, Dec 2026; private tiles, Dec 13 2026), repo, rpc and space, no wildcard collections or methods', () => {
   const [l, ...more] = readLexicons();
   assert.equal(more.length, 0);
   assert.equal(l.id, ID);
   const m = l.defs.main;
   assert.equal(m.type, 'permission-set');
   assert.equal(m.title, 'Raku');
-  assert.equal(m.detail, 'Lets Raku save your match results, game runs and block worlds (public or private, and where their gateways lead), open private worlds friends share with you, show you in rooms and game lounges, post tiles from your account, and heart and comment on tile posts.');
-  assert.deepEqual(m.permissions.map((p) => p.resource), ['repo', 'rpc', 'space', 'space', 'space']);
+  assert.equal(m.detail, 'Lets Raku save your match results and game runs, your block worlds (public or private, and where their gateways lead) and your private tiles, open private worlds and tiles friends share with you, show you in rooms and game lounges, post tiles from your account, and heart and comment on tile posts.');
+  assert.deepEqual(m.permissions.map((p) => p.resource), ['repo', 'rpc', 'space', 'space', 'space', 'space', 'space', 'space']);
   for (const p of m.permissions) {
     assert.equal(p.type, 'permission');
     for (const v of [...(p.collection || []), ...(p.lxm || [])]) assert.ok(!v.includes('*'), `${v}: no wildcards in a set`);
@@ -58,6 +58,31 @@ test('private worlds: your own (save, share, delete; worlds, gateways, a tile), 
   assert.deepEqual(index[0].collection, ['cafe.thunderbird.blocks.sharedWorldRef', 'cafe.thunderbird.blocks.worldRef']);
   assert.deepEqual(index[0].action, ['read', 'create', 'update', 'delete']);
   assert.deepEqual(index[0].manage, ['create', 'delete'], 'a personal space: made once, never members to change');
+});
+
+// Private tiles (part E1, E-11): their own space types (published from pyxorium/tile-posts, before this set), the same
+// three entries as private worlds'. Written out here rather than read from config.js, as the worlds' are.
+const TILE_SPACE = 'cafe.thunderbird.tile.privateTile';
+const TILE_INDEX = 'cafe.thunderbird.tile.privateIndex';
+test("private tiles: your own (make, share, delete; the tile), a friend's (read only), your own list (key self)", () => {
+  const spaces = readLexicons()[0].defs.main.permissions.filter((p) => p.resource === 'space');
+  const own = spaces.filter((p) => p.spaceType === TILE_SPACE && p.authority === 'self');
+  const others = spaces.filter((p) => p.spaceType === TILE_SPACE && p.authority === '*');
+  const index = spaces.filter((p) => p.spaceType === TILE_INDEX);
+  assert.deepEqual([own.length, others.length, index.length], [1, 1, 1]);
+  assert.deepEqual(own[0].collection, ['ing.dasl.masl']);
+  assert.deepEqual(own[0].action, ['read', 'create', 'update', 'delete']);
+  assert.deepEqual(own[0].manage, ['create', 'update', 'delete']);
+  assert.equal(own[0].skey, undefined, 'any tile of yours');
+  assert.deepEqual(others[0].action, ['read']);
+  for (const k of ['collection', 'manage', 'skey']) assert.equal(others[0][k], undefined, k);
+  assert.equal(index[0].authority, 'self');
+  assert.equal(index[0].skey, 'self');
+  assert.deepEqual(index[0].collection, ['cafe.thunderbird.tile.privateRef', 'cafe.thunderbird.tile.sharedRef']);
+  assert.deepEqual(index[0].manage, ['create', 'delete']);
+  // the same entries as config.js's rakuSet() (Raku reads a grant by them)
+  const set = rakuSet().space.filter((p) => p.spaceType.startsWith('cafe.thunderbird.tile.'));
+  assert.deepEqual(set, [own[0], others[0], index[0]].map(({ type, resource, ...rest }) => rest));
 });
 
 test("today's Raku reads a grant from the grown set as before: the space permissions are passed over, everything else still covered", () => {

@@ -127,7 +127,28 @@ test('main.js reads the lab before Raku starts and watches for the flag before R
   const watch = src.indexOf('watchLabFlag()');
   const mount = src.indexOf('mountRaku(root');
   assert.ok(read > 0 && watch > read && mount > watch, 'read, watch, then mount');
-  assert.match(src, /mountRaku\(root, \{[^}]*\blab \}\)/);
+  assert.match(src, /mountRaku\(root, \{[^}]*\blab, labTiles \}\)/);
+});
+
+// The private tiles lab (part E1, E-9): #lab-private-tiles=on and =off, remembered, taken out of the address.
+test('the private tiles lab: on, off, remembered on this device, taken out of the address; read before Raku starts', async () => {
+  const { labSwitch } = await import('../src/lab.js');
+  const { PRIVATE_TILES } = await import('../src/config.js');
+  assert.deepEqual({ ...PRIVATE_TILES.lab }, { flag: 'lab-private-tiles', key: 'raku.lab.private-tiles' });
+  const storage = memory();
+  let at = place('#t=at%3A%2F%2Fx&a=0&lab-private-tiles=on');
+  const q = quiet();
+  assert.deepEqual(labSwitch({ ...at, storage, out: q }), { on: true });
+  assert.equal(at.loc.hash, '#t=at%3A%2F%2Fx&a=0', 'the flag taken out, the tab kept');
+  assert.match(q.lines[0], /#lab-private-tiles=off/);
+  assert.deepEqual(labSwitch({ ...place(''), storage, out: quiet() }), { on: true }, 'remembered');
+  assert.deepEqual(labSwitch({ ...place('#lab-private-tiles=off'), storage, out: quiet() }), { on: false });
+  assert.deepEqual(labSwitch({ ...place(''), storage, out: quiet() }), { on: false }, 'forgotten');
+  assert.deepEqual(labSwitch({ ...place('#lab-pieces=on'), storage, out: quiet() }), { on: false }, "the other lab's flag isn't this one");
+  const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const read = src.indexOf('labSwitch({ storage, settings: PRIVATE_TILES.lab })');
+  const watch = src.indexOf('watchLabFlag({ settings: PRIVATE_TILES.lab })');
+  assert.ok(read > 0 && watch > read && src.indexOf('mountRaku(root') > watch);
 });
 
 test('app.js: the other source goes to renderer-host only when the lab is on; the LAB tag likewise', () => {

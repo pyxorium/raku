@@ -13,14 +13,14 @@
 import { fetchLimited, NetError } from './net.js';
 import { LIMITS } from './config.js';
 
-const NOT_FOUND = { ok: false, status: 404, statusText: 'Not found' };
+export const NOT_FOUND = Object.freeze({ ok: false, status: 404, statusText: 'Not found' });
 // Same header list as @dasl/tile-loader's lib/masl.js (not exported by the package).
 const MASL_HEADERS = [
   'content-disposition', 'content-encoding', 'content-language', 'content-security-policy', 'content-type',
   'link', 'permissions-policy', 'referrer-policy', 'service-worker-allowed', 'sourcemap', 'speculation-rules',
   'supports-loading-mode', 'x-content-type-options',
 ];
-function maslResponse(entry, body) {
+export function maslResponse(entry, body) {
   const headers = {};
   for (const k of MASL_HEADERS) if (typeof entry[k] !== 'undefined') headers[k] = entry[k];
   return { ok: true, status: 200, statusText: 'Ok', headers, body };

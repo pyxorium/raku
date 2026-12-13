@@ -10,7 +10,8 @@ import { createFileStore } from './tiles.js';
 import { createShelf, STORAGE_KEY } from './shelf-store.js';
 import { createAuth, isSignInReturn } from './auth.js';
 import { mountRaku } from './app.js';
-import { labPieces, watchLabFlag } from './lab.js';
+import { labPieces, labSwitch, watchLabFlag } from './lab.js';
+import { PRIVATE_TILES } from './config.js';
 import { createInstallOffer, registerWorker, createUpdateCheck, watchForUpdates, watchTitleBar } from './app-shell.js';
 
 const root = document.getElementById('raku');
@@ -64,8 +65,11 @@ async function start() {
   // pasted later is caught first (watchLabFlag) and Raku reloads with it.
   const lab = labPieces({ storage });
   watchLabFlag();
+  // The private tiles lab (part E1, E-9): #lab-private-tiles=on offers Add test tile on your private worlds.
+  const labTiles = labSwitch({ storage, settings: PRIVATE_TILES.lab });
+  watchLabFlag({ settings: PRIVATE_TILES.lab });
   const keepForReturn = (info) => guarded(() => session.setItem(SIGNIN.returnKey, JSON.stringify(info)));
-  const raku = mountRaku(root, { mothership, resolver, moderation, files: createFileStore(), shelf, auth, storage, session, returned, keepForReturn, install, lab });
+  const raku = mountRaku(root, { mothership, resolver, moderation, files: createFileStore(), shelf, auth, storage, session, returned, keepForReturn, install, lab, labTiles });
   // Stage 9's update rule: a newer version on start is taken at once; later, only a note (S2: never interrupt).
   // Just back from a sign-in in this tab there's something to finish (a save), so no reload then: the note.
   const updates = createUpdateCheck({ session, startedAt: returned ? -Infinity : Date.now(), onNewer: (build) => raku.showUpdate(build), reload: () => globalThis.location.reload() });

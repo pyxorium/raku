@@ -9,7 +9,7 @@
 //   @<did or handle>/<rkey>
 // Everything here is plain string work: no network, so it's tested in Node.
 
-import { COLLECTION, SITE, RENDERERS, WORLDS, PRIVATE_WORLDS, rendererFor } from './config.js';
+import { COLLECTION, SITE, RENDERERS, WORLDS, PRIVATE_WORLDS, PRIVATE_TILES, rendererFor } from './config.js';
 import { readSpaceUri, spaceRecordUri } from './spaces.js';
 
 export const DID_PLC = /^did:plc:[a-z2-7]{24}$/;
@@ -245,16 +245,27 @@ function tilePost(s) {
 }
 
 // at:space/<authority>/<spaceType>/<skey>/<author>/<collection>/<rkey> → { kind: 'private-world', … } for a private
-// world's record (its builder's own, in its own space type); anything else in a space is refused plainly for now.
+// world's record (its builder's own, in its own space type); { kind: 'private-tile', … } for a tile (ing.dasl.masl, part
+// E1, E-1) its builder keeps in one of Raku's own private space types (a private world's, PW13, or a private tile's, E2).
+// Anything else in a space is refused plainly (E-6), never saying whether something is there (PW9).
+export const SPACE_REFUSALS = Object.freeze({
+  unreadable: "That private address isn't one Raku can read.",
+  space: 'That is a space, not something in it: Raku opens the tiles and block worlds inside private spaces.',
+  otherApp: "Raku opens tiles and block worlds from its own private spaces for now; other apps' spaces come later.",
+  otherRecord: 'Raku opens the tiles and block worlds inside private spaces, not other records.',
+});
 function spaceTarget(s) {
   const r = readSpaceUri(s.replace(/^at:space\//i, 'at:space/'));
-  if (!r) return fail("That private address isn't one Raku can read.");
-  if (!r.collection) return fail('That is a space, not something in it: Raku opens the private worlds inside spaces.');
-  if (r.spaceType === PRIVATE_WORLDS.space && r.collection === WORLDS.collection && r.author === r.authority) {
-    return { ok: true, kind: 'private-world', authority: r.authority, skey: r.skey, rkey: r.rkey, space: r.space,
-      uri: spaceRecordUri({ authority: r.authority, spaceType: r.spaceType, skey: r.skey, author: r.author, collection: r.collection, rkey: r.rkey }) };
-  }
-  return fail('Raku opens private block worlds from spaces; other private records come later.');
+  if (!r) return fail(SPACE_REFUSALS.unreadable);
+  if (!r.collection) return fail(SPACE_REFUSALS.space);
+  if (!PRIVATE_TILES.spaces.includes(r.spaceType)) return fail(SPACE_REFUSALS.otherApp);
+  const uri = spaceRecordUri({ authority: r.authority, spaceType: r.spaceType, skey: r.skey, author: r.author, collection: r.collection, rkey: r.rkey });
+  const base = { ok: true, authority: r.authority, spaceType: r.spaceType, skey: r.skey, rkey: r.rkey, space: r.space, uri };
+  // (only the builder writes in a private space: PW1; a record of anyone else's there isn't opened)
+  if (r.author !== r.authority) return fail(SPACE_REFUSALS.otherRecord);
+  if (r.spaceType === PRIVATE_WORLDS.space && r.collection === WORLDS.collection) return { ...base, kind: 'private-world' };
+  if (r.collection === COLLECTION) return { ...base, kind: 'private-tile' };
+  return fail(SPACE_REFUSALS.otherRecord);
 }
 
 /**
@@ -351,8 +362,8 @@ export function parseTarget(input, { inner = false } = {}) {
     return { ok: true, kind: 'search', query: q, uri: searchUri(q) };
   }
   // A record in a space (private worlds, stage 2 part B; claude/blocks-private-worlds-notes.md): at:space/…, as Raku's
-  // Copy link and the list carry it. A private world opens in a tab (Thunderbird Blocks with it); other records in
-  // spaces come later (part E: tiles).
+  // Copy link and the list carry it. A private world opens in a tab (Thunderbird Blocks with it); a private tile (part
+  // E1) runs from its own files in the space.
   if (/^at:space\//i.test(s)) return spaceTarget(s);
   const post = parsePost(s);
   if (post) return post;

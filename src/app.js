@@ -29,7 +29,7 @@
 
 import { Tile } from '@dasl/tile-loader';
 import { SITE, LIMITS, TIMES, PICKS, TAKEDOWNS_PAGE, TILE_POPUPS, TABLES, ROOMS, tableForTile, isRoomHouse, appmosphereCopy,
-  rendererFor, pinnedRenderers, RENDER, HOST_NAME, LAB_PIECES, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE } from './config.js';
+  rendererFor, pinnedRenderers, RENDER, HOST_NAME, LAB_PIECES, PRIVATE_TILES, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE } from './config.js';
 import { bakedPick, bakedPictureUrl } from './picks.js';
 import { parseAddress, parseTarget, atUri, SHELF_URI, ABOUT_URI, ROOM_URI, roomInHash, tableUri, DISCOVER_URI, discoverUri, wayUri, WAY_PREFIX, FILE_PREFIX, fileUri, worldsPageUri } from './address.js';
 import { createTabs, current, stateAt } from './tabs.js';
@@ -75,6 +75,7 @@ import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
 import { loadPrivateWorld, PrivateWorldError, PRIVATE_WORDS, friendCalls, rememberSharedWorld } from './private-worlds.js';
 import { signpostCalls, tripTo, keptArrival } from './private-gateways.js';
+import { readPrivateTile, spaceTileLoader, privateTileIcon, PrivateTileError, PRIVATE_TILE_WORDS } from './private-tiles.js';
 import { newTid as newWorldKey } from './tables/daisy-shared/tid.js';
 import { SignInNeeded } from './auth.js';
 import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP } from './config.js';
@@ -91,6 +92,8 @@ import { recognizePlayer, createPlayerCheck, playedBy, badgeWords } from './know
 export function mountRaku(root, { mothership, resolver, moderation, files, shelf, auth, storage = null, session = null, returned = null, keepForReturn = () => {}, loc = globalThis.location, hist = globalThis.history, tableDeps = {}, install = null,
   // The lab setting for mixed sources (src/lab.js, main.js): { on, base }. Off unless the owner turned it on on this device.
   lab = { on: false },
+  // The private tiles lab (part E1, E-9; lab.js labSwitch): { on }. Off unless the owner turned it on on this device.
+  labTiles = { on: false },
   // Tile files (claude/tile-files-plan.md): each picked or dropped .tile is read in a worker of its own, off this page.
   makeTileFileWorker = () => new Worker(new URL('./tile-file-worker.js', import.meta.url), { type: 'module' }),
   // Game engines (claude/prism-tile-plan.md, P3): a saved game replayed in the game's own engine, each in a worker of its own.
@@ -119,7 +122,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // named --pot-… colours (light-mode groundwork, claude/raku-light-mode-plan.md).
   const pot = () => brandPot();
   // The lab setting's tag (src/lab.js), beside the name in the title bar and, on phones, beside the small name by the address.
-  const labTag = () => (lab.on ? h('span', { class: 'lab lab-pieces', title: `Lab: video pieces from ${new URL(lab.base).host} first, the PDS as fallback. To turn it off, open ${loc.origin}/#${LAB_PIECES.flag}=off` }, ' LAB') : null);
+  const labTag = () => (lab.on ? h('span', { class: 'lab lab-pieces', title: `Lab: video pieces from ${new URL(lab.base).host} first, the PDS as fallback. To turn it off, open ${loc.origin}/#${LAB_PIECES.flag}=off` }, ' LAB')
+    : labTiles.on ? h('span', { class: 'lab lab-private-tiles', title: `Lab: Add test tile on your private worlds in My worlds. To turn it off, open ${loc.origin}/#${PRIVATE_TILES.lab.flag}=off` }, ' LAB') : null);
   const brand = h('span', { class: 'brand' }, pot(), SITE.name, SITE.lab ? h('span', { class: 'lab' }, ' (lab)') : null, labTag());
   const strip = h('div', { class: 'tabstrip', role: 'tablist', 'aria-label': 'Open tabs' });
   const newTabBtn = h('button', { class: 'newtab', type: 'button', title: 'New tab', 'aria-label': 'New tab', onclick: () => openNew() }, icon('plus', 18));
@@ -371,6 +375,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (r.kind === 'record' && r.collection === WORLDS.collection) { tabs.go(tabs.active.id, r.uri); return; }
     // A private world (stage 2, part B): at:space/…, in this tab, as a public world.
     if (r.kind === 'private-world') { tabs.go(tabs.active.id, r.uri); return; }
+    // A private tile (part E1): at:space/…, in this tab, run from its own files in the space.
+    if (r.kind === 'private-tile') { tabs.go(tabs.active.id, r.uri); return; }
     // A record or collection that isn't tiles (open links, OL1/OL5): the link message with the explorers' menu.
     if (r.kind === 'record' || r.kind === 'collection') { tabAddress(); showRecord(r); return; }
     // An invite link (rooms step 1): the room's join screen, the code kept out of the address (RR2); one room at a
@@ -488,6 +494,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.gateList = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null; p.saveAndGo = null;
     p.onlyReady = null;
     p.saveSource = null;
+    p.spaceTile = null;                // a private tile's (part E1): where its files come from, and its note
     if (p.screen?.url) URL.revokeObjectURL(p.screen.url);
     p.screen = null;
     p.arrival = null;
@@ -524,6 +531,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       openPrivateWorld(p, tab, target, arrival);
       return;
     }
+    if (target.ok && target.kind === 'private-tile') { openPrivateTile(p, tab, target); return; }
     if (target.ok && target.kind === 'table') { openTable(p, tab, target.id, target.sub); return; }
     if (target.ok && target.kind === 'discover') { drawDiscover(pageContext(p, tab), { source: target.source }); return; }
     if (target.ok && target.kind === 'search') { drawDiscover(pageContext(p, tab), { source: 'search', query: target.query }); return; }
@@ -573,7 +581,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const mine = p.attempt;
     return {
       p, tab, kit, shelf, tabs, resolver, moderation, openNew, say, drawChrome, discover, linkMessage, player, autoplay, postBox, ways,
-      auth, hearts, heartSignIn, comments, commentSignIn,
+      auth, hearts, heartSignIn, comments, commentSignIn, labTiles,
       alive: () => mine === p.attempt,
       status: (kind, text, ...actions) => status(p, kind, text, ...actions),
       hideStatus: () => hideStatus(p),
@@ -711,12 +719,13 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // check (PT1, PT5): { did, rkey, cid } when the tile started from a kept copy of its record: read again once its page
   // is in, and a note if it has changed or been deleted since.
   function startTile(p, tab, uri, did, pds, d, check = null) {
-    const keep = p.keep, screen = p.screen, arrival = p.arrival, worldOpen = p.worldOpen;
+    const keep = p.keep, screen = p.screen, arrival = p.arrival, worldOpen = p.worldOpen, spaceTile = p.spaceTile;
     p.screen = null;                                   // (kept: clearPane would let go of its picture)
     clearPane(p);
     p.keep = keep;
     p.arrival = arrival;
     p.worldOpen = worldOpen;                           // (a world the tab opened, handed to the tile in its welcome)
+    p.spaceTile = spaceTile;                           // (part E1: a private tile, its files from its space)
     if (screen) { p.screen = screen; p.el.append(screen.el); }
     // What "Save this tile as a file" saves (part 2a): this tile, at the version read (an ordinary tile only: tables,
     // renderer tiles and the rooms house open elsewhere and never reach here).
@@ -733,7 +742,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     // the check mark shows once they all match (never anything more: the tile runs the same either way).
     const player = recognizePlayer(d.manifest);
     const playerCheck = player ? createPlayerCheck(player) : null;
-    const loader = createPathLoader({
+    // A private tile (part E1): the same loader shape, its files read from the space and checked against their CIDs.
+    const makeLoader = spaceTile ? (o) => spaceTileLoader({ getBlob: spaceTile.getBlob, manifest: d.manifest, onData: o.onData, onFile: o.onFile }) : createPathLoader;
+    const loader = makeLoader({
       files, pds, did, manifest: d.manifest,
       onData: playerCheck ? (path, bytes) => {
         playerCheck.see(path, bytes).then((st) => { if (st === 'yes' && alive() && !p.badge) { p.badge = { kind: 'player', player }; drawChrome(); } });
@@ -768,9 +779,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (!TILE_POPUPS) frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads');
     p.frame = frame;
     p.el.prepend(frame);
-    loadIcon(p, did, pds, d.manifest, alive);
-    // A tile with ways (a /ways.json): Raku is its host (ways.js).
-    if (d.manifest.resources?.['/ways.json']) hostWays(p, did, pds, d.manifest);
+    if (spaceTile) loadPrivateIcon(p, spaceTile, d.manifest, alive);
+    else loadIcon(p, did, pds, d.manifest, alive);
+    // A tile with ways (a /ways.json): Raku is its host (ways.js). Not a private tile's (E-5: later).
+    if (!spaceTile && d.manifest.resources?.['/ways.json']) hostWays(p, did, pds, d.manifest);
     // What this tile asks of Raku (decision 12): a small Messages button appears with its first message.
     p.panel = createPanel({ label: `What "${d.name}" asks of Raku` });
     p.panel.button.classList.add('panel-pill');
@@ -781,6 +793,13 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       h('button', { type: 'button', class: 'panel-pill-x', 'aria-label': 'Hide the Messages button until this tile is opened again',
         title: 'Hide until this tile is opened again', onclick: () => { p.panel.toggle(false); pill.hidden = true; } }, icon('close', 14)));
     p.el.append(p.panel.el, pill);
+    // A private tile (E-2): said plainly at the bottom, with who built it and that it opens only in Raku.
+    if (spaceTile) {
+      const hint = h('div', { class: 'table-hint private-tile-hint', role: 'note', 'data-kind': 'private-tile' },
+        icon('info', 16), h('span', {}, PRIVATE_TILE_WORDS.note(spaceTile.by)),
+        h('button', { type: 'button', class: 'table-hint-x', 'aria-label': 'Hide this note', title: 'Hide this note', onclick: () => hint.remove() }, icon('close', 14)));
+      p.el.append(hint);
+    }
     // One of a table's own tiles, opened on its own: say so, and offer the table (decision Q34).
     const table = keep && tableForTile(keep.did, keep.rkey);
     if (keep && isRoomHouse(keep.did, keep.rkey)) {
@@ -2524,6 +2543,110 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
   }
 
+  // A private tile (part E1; claude/blocks-private-worlds-stage2e-notes.md, E-1 to E-13; PW8): an ing.dasl.masl record in
+  // one of Raku's own private spaces (a private world's, PW13, or a private tile's own, E2), run from its own files in
+  // the space through the same loading server and sandbox as any tile. Who may open it as a private world: the builder
+  // (any account signed in on this browser), then each signed-in account that may read friends' spaces of this type
+  // (the current one first) with a space credential; nobody added: "This tile is private" (PW9, E-13). The tab: the
+  // tile's own name and icon, its at:space/… address, a note at the bottom (E-2); no Post, no Keep, no Save as a file
+  // (E-4: p.keep and p.saveSource stay empty); its record saves are refused (E-3) and its ways aren't hosted (E-5).
+  async function openPrivateTile(p, tab, target) {
+    const mine = p.attempt;
+    const alive = () => mine === p.attempt;
+    p.title = PRIVATE_TILE_WORDS.tab;
+    p.shownAddress = target.uri;
+    p.state = 'finding';
+    drawChrome();
+    status(p, 'loading', PRIVATE_TILE_WORDS.opening);
+    const refuse = (line = PRIVATE_TILE_WORDS.line) => {
+      p.state = 'refused'; p.title = PRIVATE_TILE_WORDS.title; drawChrome();
+      status(p, 'refused', PRIVATE_TILE_WORDS.title, h('p', { class: 'small' }, line));
+    };
+    try {
+      if (await moderation.isAccountHidden(target.authority)) {
+        if (!alive()) return;
+        p.state = 'hidden'; p.title = 'Not shown'; drawChrome();
+        status(p, 'hidden', "This tile isn't shown in Raku.", h('a', { href: TAKEDOWNS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Reporting and takedowns ↗'));
+        return;
+      }
+      let loaded = null, reader = null;
+      const builder = auth.list().find((a) => a.did === target.authority);
+      if (builder) {
+        loaded = await readPrivateTile({ auth, did: builder.did, target });
+        reader = builder;
+      } else {
+        const cur = auth.current();
+        const signedIn = [cur, ...auth.list().filter((a) => a.did !== cur?.did)].filter(Boolean);
+        const readers = signedIn.filter((a) => !!auth.coversFriendSpace && auth.coversFriendSpace(a.did, target.spaceType));
+        if (!readers.length) { if (!alive()) return; refuse(signedIn.length ? PRIVATE_TILE_WORDS.signin : PRIVATE_TILE_WORDS.line); return; }
+        for (const a of readers) {
+          const friend = await friendCalls({ auth, did: a.did, target });
+          try {
+            loaded = await readPrivateTile({ auth, did: a.did, target, friend });
+            reader = a;
+            break;
+          } catch (err) {
+            friend.forget();
+            if (err instanceof PrivateTileError && err.code === 'private') continue;      // (not added with this account)
+            throw err;
+          }
+        }
+        if (!alive()) return;
+        if (!loaded) { refuse(); return; }
+        console.info('[raku] opened a private tile shared with', `@${reader.handle}`, target.uri);
+      }
+      if (!alive()) return;
+      const d = loaded.d;
+      const builderHandle = loaded.own ? builder.handle : await resolver.checkedHandle(target.authority).catch(() => null);
+      if (!alive()) return;
+      p.title = d.name;
+      p.keep = null;
+      p.spaceTile = { getBlob: loaded.getBlob, by: builderHandle ? `@${builderHandle}` : target.authority, target };
+      drawChrome();
+      const verdict = sizeVerdict(d.declaredBytes);
+      if (verdict === 'refuse') {
+        p.state = 'error';
+        status(p, 'refused', `This tile is too large to open here (${formatBytes(d.declaredBytes)}). Raku opens tiles up to ${formatBytes(LIMITS.maxBytes)}.`);
+        return;
+      }
+      if (verdict === 'ask' && !largeOk.has(target.uri)) {
+        p.state = 'asking';
+        status(p, 'ask', `This tile is large (${formatBytes(d.declaredBytes)}). Open anyway?`,
+          button('Open anyway', () => { largeOk.add(target.uri); startTile(p, tab, target.uri, target.authority, null, d); }, 'primary'),
+          button('Not now', () => (tabs.canBack(tab.id) ? tabs.back(tab.id) : tabs.go(tab.id, null))));
+        return;
+      }
+      startTile(p, tab, target.uri, target.authority, null, d);
+    } catch (err) {
+      if (!alive()) return;
+      if (err instanceof PrivateTileError && err.code === 'private') { refuse(err.message === PRIVATE_TILE_WORDS.title ? PRIVATE_TILE_WORDS.line : err.message); return; }
+      p.state = 'error';
+      if (err instanceof SignInNeeded) { status(p, 'error', 'Your sign-in has run out. Sign in again (the account menu) to open your private tiles.'); return; }
+      if (err instanceof PrivateTileError && ['too-big', 'unreadable', 'changed', 'signin'].includes(err.code)) { status(p, 'refused', err.message); return; }
+      status(p, 'error', err?.message || "Couldn't open this tile.", button('Try again', () => reload(tab.id)));
+    }
+  }
+  // What a private tile may not ask of Raku this round (E-3, E-5): saving records (a game's, or a block world's: a public
+  // record coming from a private tile would show that it exists) and ways. Refused plainly, said once per visit; true when
+  // the message was answered here.
+  function fromPrivateTile(pane, d) {
+    const once = (words) => { if (pane.spaceTile.said !== words) { pane.spaceTile.said = words; say(words); } };
+    const saving = readSaveMessage(d);
+    if (saving) {
+      if (saving.kind !== 'open' && saving.id) sendGame(pane, resultMessage(saving.id, { ok: false, error: 'not-allowed' }));
+      once(PRIVATE_TILE_WORDS.noSaves);
+      return true;
+    }
+    const blocks = readBlocksMessage(d);
+    if (blocks && blocks.kind === 'world-saved') { once(PRIVATE_TILE_WORDS.noSaves); return true; }
+    if (d.action === WAY_UP) {
+      if (pane.panel) { pane.panel.log({ dir: 'page', from: 'tile', to: 'Raku', kind: 'ways', note: PRIVATE_TILE_WORDS.noWays }); pane.panel.button.hidden = false; }
+      once(PRIVATE_TILE_WORDS.noWays);
+      return true;
+    }
+    return false;
+  }
+
   // Messages from ordinary tiles (tiles-protocol-up-…): logged on their tab's panel. Raku doesn't answer
   // other protocols yet; the panel just shows what was asked. (A renderer's are answered: fromRenderer; a tile with
   // ways has its way messages answered: fromWayTile; a block-building tile's: blocks.js.)
@@ -2548,6 +2671,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
     for (const [id, pane] of panes) {
       if (!pane.frame || pane.frame.contentWindow !== e.source) continue;
+      if (pane.spaceTile && fromPrivateTile(pane, d)) return;
       if (pane.renderer) { fromRenderer(pane, d); return; }
       if (pane.ways && d.action === WAY_UP) { fromWayTile(pane, id, d); return; }
       // A block-building tile (Thunderbird Blocks, R1 and R2): its hello answered with who Raku is; none of its
@@ -2575,6 +2699,15 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       return;
     }
   });
+
+  // A private tile's icon (E-2): from its space, checked against its CID (private-tiles.js privateTileIcon).
+  async function loadPrivateIcon(p, spaceTile, manifest, alive) {
+    const bytes = await privateTileIcon({ getBlob: spaceTile.getBlob, manifest });
+    const type = bytes && sniffPicture(bytes);
+    if (!type || !alive()) return;
+    p.icon = URL.createObjectURL(new Blob([bytes], { type }));
+    drawChrome();
+  }
 
   async function loadIcon(p, did, pds, manifest, alive) {
     const icons = Array.isArray(manifest.icons) ? manifest.icons : [];

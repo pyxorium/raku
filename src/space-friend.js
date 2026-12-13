@@ -1,4 +1,4 @@
-// Reading a private world someone else built (private worlds stage 2, part C; claude/blocks-private-worlds-notes.md,
+// Reading a private world (or, since part E1, a private tile) someone else built (private worlds stage 2, part C; claude/blocks-private-worlds-notes.md,
 // stage 0 (b)). Loaded only when a friend's private world opens or a "Shared with me" picture is drawn (a dynamic import,
 // its own chunk): @atproto/lex-space and what it needs are about 100 KB gzipped, never part of Raku's start.
 //
@@ -14,18 +14,22 @@
 import { SpaceReader, SpaceRef } from '@atproto/lex-space';
 import { l } from '@atproto/lex-schema';
 import { lexToJson } from '@atproto/lex-json';
-import { PRIVATE_WORLDS, WORLDS, GATEWAY_SIGNPOSTS, COLLECTION } from './config.js';
+import { PRIVATE_WORLDS, PRIVATE_TILES, WORLDS, GATEWAY_SIGNPOSTS, COLLECTION, LIMITS } from './config.js';
 
 // The private-world space type as lex-space wants it (stage 1's lexicon: three collections). The records are read
 // loosely here: Raku checks a world record itself (worlds.js readWorldRecord), as it does a public one.
 const loose = (nsid) => l.record('any', nsid, l.object({}));
 const PRIVATE_WORLD_SPACE = l.space('tid', PRIVATE_WORLDS.space, [loose(WORLDS.collection), loose(GATEWAY_SIGNPOSTS), loose(COLLECTION)]);
+// A private tile's own space (part E1, E-11: one tile, ing.dasl.masl). Raku checks the tile's record itself (tiles.js).
+const PRIVATE_TILE_SPACE = l.space('tid', PRIVATE_TILES.space, [loose(COLLECTION)]);
+const SPACE_TYPES = { [PRIVATE_WORLDS.space]: PRIVATE_WORLD_SPACE, [PRIVATE_TILES.space]: PRIVATE_TILE_SPACE };
 
 // One reader per (reading account, space): its credential is cached inside it for its hour. In memory only.
 const readers = new Map();
 
-// fetch with a time limit and a size limit on what it hands back (the world's file can be a few MB).
-function limitedFetch(fetchImpl, { timeoutMs = 30000, maxBytes = WORLDS.maxBytes } = {}) {
+// fetch with a time limit and a size limit on what it hands back. Since part E1 the limit is a tile's (LIMITS.maxBytes: a
+// space may hold a tile, whose files can be larger than a world's); each getBlob still checks its own maxBytes after.
+function limitedFetch(fetchImpl, { timeoutMs = 30000, maxBytes = LIMITS.maxBytes } = {}) {
   return async (input, init = {}) => {
     const signal = init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
     const res = await fetchImpl(input, { ...init, signal });
@@ -56,10 +60,12 @@ function plain(err) {
  */
 export function friendSpace({ did, space, getToken, fetchImpl = globalThis.fetch, didResolver = undefined }) {
   const ref = SpaceRef.parse(space);
+  const schema = SPACE_TYPES[String(ref.spaceType)];
+  if (!schema) throw Object.assign(new Error('Raku doesn’t read spaces of this kind.'), { error: 'SpaceNotFound' });
   const key = `${did} ${space}`;
   let reader = readers.get(key);
   if (!reader) {
-    reader = new SpaceReader(PRIVATE_WORLD_SPACE, ref, {
+    reader = new SpaceReader(schema, ref, {
       fetch: limitedFetch(fetchImpl),
       ...(didResolver ? { didResolver } : {}),        // (the checks' own PLC; Raku uses lex-space's, plc.directory)
       delegationTokenProvider: async (sp) => getToken(sp.toString()),

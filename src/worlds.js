@@ -197,6 +197,9 @@ export function coversUploads(scope, types = WORLDS.uploads) {
   const g = grantedUploads(scope);
   return types.every((t) => g.some((p) => typeMatches(p, t)));
 }
+/** Part E1 (E-10): may this sign-in upload files of any type (a tile's files, placed or saved privately)? Only star/star
+ *  (or an old wide grant) does: a list of types can't cover a tile, whose files may be anything. */
+export function coversAnyUploads(scope) { return grantedUploads(scope).includes('*/*'); }
 
 // ---------- the licence each account chose last (W3: asked the first time, then remembered) ----------
 export function createLicenceMemory(storage, key = WORLDS.licenceKey) {

@@ -4,7 +4,7 @@
 // Open (Thunderbird Blocks with that world, in this tab; Back returns), Copy link, and for your own: Post (W6), Rename, Change licence
 // (locked for a copy of a CC BY-SA world), Delete (asked once more). Someone else's worlds: Open and Copy link only (W2:
 // opening is a visit; saving it makes your copy, if its licence allows). Saved worlds never appear in Discover (W6).
-import { WORLDS, LIMITS, TAKEDOWNS_PAGE, PRIVATE_WORLDS } from './config.js';
+import { WORLDS, LIMITS, TAKEDOWNS_PAGE, PRIVATE_WORLDS, PRIVATE_TILES } from './config.js';
 import { worldsPageUri, shareLink } from './address.js';
 import { NetError, fetchJson, fetchLimited } from './net.js';
 import { rawCid } from './tables/pinned.js';
@@ -14,6 +14,7 @@ import { drawGateways, GATES_UNLINKED } from './gateway-pages.js';
 import { listPrivateWorlds, privatePosterUrl, deletePrivateWorld, listWorldMembers, addWorldMembers, removeWorldMember, REMOVED_WORDS,
   listSharedWorlds, forgetSharedWorld, peekSharedWorld, friendCalls, readOwnPrivateWorld, editPrivateWorld, makePublicCopy, basedOnPrivate, savePrivateWorldValue } from './private-worlds.js';
 import { readSpaceUri } from './spaces.js';
+import { placeTestTile, listSpaceTiles, PRIVATE_TILE_WORDS } from './private-tiles.js';
 import { newTid } from './tables/daisy-shared/tid.js';
 import { attachTypeahead } from './typeahead.js';
 import { cleanHandle } from './auth.js';
@@ -296,15 +297,53 @@ export async function drawWorlds(ctx, actor) {
         say1(src ? src.authority : 'someone else');
         if (src) resolver.checkedHandle(src.authority).then((hd) => { if (hd && alive()) say1(`@${hd}`); }).catch(() => {});
       }
+      // The lab's test tile (part E1, PW13, E-9): with #lab-private-tiles=on, Add test tile, or Open test tile once the
+      // world's space holds one (found by listing its tiles).
+      const lab = !!(ctx.labTiles && ctx.labTiles.on);
+      let placed = null;
       const drawTools = () => {
         extra.replaceChildren();
         const mayPublish = !got || !basedOnPrivate(got.world.basedOn);
         tools.replaceChildren(...[btn('Open', () => tabs.go(tab.id, e.uri), 'primary'),
           btn('Share', () => extra.replaceChildren(shareBox(e, drawTools))), btn('Edit', askEdit),
           ctx.ways ? btn('Gateways', askGateways) : null,
-          mayPublish ? btn('Make public copy', askPublicCopy) : null, btn('Delete', askDelete)].filter(Boolean));
+          mayPublish ? btn('Make public copy', askPublicCopy) : null, btn('Delete', askDelete),
+          lab ? (placed ? btn('Open test tile', () => tabs.go(tab.id, placed.uri), 'lab-tile') : btn('Add test tile', askTestTile, 'lab-tile')) : null].filter(Boolean));
       };
       readIt().catch(() => {});
+      if (lab) listSpaceTiles({ auth, did, target: e.target }).then((list) => { if (list.length && alive()) { placed = list[0]; drawTools(); } }).catch(() => {});
+      // Add test tile (PW13): Two Tiles Talking's lower tile copied into this world's space (private-tiles.js
+      // placeTestTile: its record pinned, every file checked and uploaded again from your account, nothing public).
+      async function askTestTile() {
+        extra.replaceChildren(h('p', { class: 'small' }, 'Placing the test tile… (a copy of a small public tile, its files uploaded again from your account)'));
+        const T = PRIVATE_TILES.testTile;
+        const [, , tdid, , trkey] = T.uri.split('/');
+        const readPublic = {
+          record: () => resolver.tileRecord(tdid, trkey),
+          async blob(cid, maxBytes) {
+            const { pds: tpds } = await resolver.account(tdid);
+            const got2 = await fetchLimited(`${tpds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(tdid)}&cid=${encodeURIComponent(cid)}`, { timeoutMs: LIMITS.fileMs, maxBytes });
+            return got2.ok ? got2.bytes : null;
+          },
+        };
+        try {
+          const out = await placeTestTile({ auth, did, target: e.target, readPublic, newKey: newTid });
+          if (!alive()) return;
+          placed = out;
+          console.info(`[raku] test tile ${out.found ? 'already in' : 'placed in'} ${e.uri}: ${out.uri}`);
+          drawTools();
+          extra.replaceChildren(h('div', { class: 'world-test-tile' },
+            h('p', {}, h('b', {}, out.found ? 'The test tile is already here.' : 'Test tile placed.'), ` “${out.name}” is in this world’s space: you, and the people you share the world with, can open it.`),
+            h('p', { class: 'small' }, h('code', {}, out.uri)),
+            h('div', { class: 'world-tools' }, btn('Open', () => tabs.go(tab.id, out.uri), 'primary'),
+              btn('Copy link', async () => { try { await navigator.clipboard.writeText(shareLink(out.uri)); say('Link copied. Only you and the people you share the world with can open it.'); } catch { say(`The tile’s address: ${out.uri}`); } }),
+              btn('Done', drawTools))));
+        } catch (err) {
+          if (!alive()) return;
+          const words = err?.code === 'uploads' ? PRIVATE_TILE_WORDS.uploads : `Couldn’t place the test tile: ${err?.message || 'try again'}.`;
+          extra.replaceChildren(h('p', { class: 'small' }, words), btn('OK', drawTools));
+        }
+      }
       // Gateways (part D2): as a public world's (gateway-pages.js), with its signposts in its own space; "Leads to…"
       // offers your private worlds above your public ones (D2-3). Rename writes the world back into its space.
       async function askGateways() {

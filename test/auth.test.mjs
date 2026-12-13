@@ -25,6 +25,12 @@ test('the permission (WP3): one set, "Raku", for every sign-in', () => {
       { spaceType: 'cafe.thunderbird.blocks.privateWorld', authority: '*', action: ['read'] },
       { spaceType: 'cafe.thunderbird.blocks.worldIndex', authority: 'self', skey: 'self', collection: ['cafe.thunderbird.blocks.sharedWorldRef', 'cafe.thunderbird.blocks.worldRef'],
         action: ['read', 'create', 'update', 'delete'], manage: ['create', 'delete'] },
+      // private tiles (part E1, E-11): the same three for tiles
+      { spaceType: 'cafe.thunderbird.tile.privateTile', authority: 'self', collection: ['ing.dasl.masl'],
+        action: ['read', 'create', 'update', 'delete'], manage: ['create', 'update', 'delete'] },
+      { spaceType: 'cafe.thunderbird.tile.privateTile', authority: '*', action: ['read'] },
+      { spaceType: 'cafe.thunderbird.tile.privateIndex', authority: 'self', skey: 'self', collection: ['cafe.thunderbird.tile.privateRef', 'cafe.thunderbird.tile.sharedRef'],
+        action: ['read', 'create', 'update', 'delete'], manage: ['create', 'delete'] },
     ],
   });
 });
@@ -91,7 +97,7 @@ test("reading a grant: every form a server writes, the probe's grouped form too"
 test('on this computer a loopback sign-in back to 127.0.0.1; elsewhere the description file', () => {
   const local = clientIdFor({ hostname: '127.0.0.1', port: '5180' });
   assert.match(local, /^http:\/\/localhost\?redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A5180%2F&scope=/);
-  assert.ok(decodeURIComponent(local).endsWith(`scope=${fullScope()} blob:application/gzip blob:image/jpeg`), "since worlds (W10): everything Raku may ask for");
+  assert.ok(decodeURIComponent(local).endsWith(`scope=${fullScope()} blob:*/*`), "since worlds (W10): everything Raku may ask for (uploads of any type since E-10)");
   assert.equal(clientIdFor({ hostname: 'raku.lexicographer.space', port: '' }), SIGNIN.clientId);
 });
 
