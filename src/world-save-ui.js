@@ -28,6 +28,11 @@
 //     uploaded again from the friend's account, basedOn naming the builder's at:space/… address (it stays inside the
 //     friend's space) with the credit as public copies have. A world based on someone's private world stays private when
 //     saved again or as a new world.
+//   - in a room's building-together session (private worlds stage 3, S3-5, S3-6; roomSession()): no choice; the session's
+//     private world saves back into its space ("Who can see it: Only you and people you add"), a friend's copy stays
+//     private, and anything else saves for Everyone, a world never saved with "To keep a world private, save it privately
+//     on your own first, then build together." (a session is private from its start or never).
+//   - MT6: a save in place keeps naming the tile the world was made in when another tile saves it (keptTile).
 // host: where the sheet goes (a tab's pane); wide: over Raku's whole window (a tile playing in a post).
 import { WORLDS, WORLD_SCOPE, SIGNIN_PROMISE, PRIVATE_WORLDS, recordLink } from './config.js';
 import { savePrivately, basedOnPrivate } from './private-worlds.js';
@@ -35,15 +40,17 @@ import { SignInNeeded } from './auth.js';
 import { h } from './cards.js';
 import { openDialog, signInForm, blockedBox } from './signin-ui.js';
 import { newTid } from './tables/daisy-shared/tid.js';
-import { LICENCES, offeredLicence, licenceName, titleFromName, cleanTitle, sizeLine, bytesLine, tooBigWords, worldRecord, createLicenceMemory, copyRule } from './worlds.js';
+import { LICENCES, offeredLicence, licenceName, titleFromName, cleanTitle, sizeLine, bytesLine, tooBigWords, worldRecord, createLicenceMemory, copyRule, keptTile } from './worlds.js';
 import { nameGateways } from './portals.js';
 import { GATES_UNLINKED } from './private-gateways.js';
 
 const at = (hd) => `@${hd}`;
+/** S3-6: a world never saved, saved from a room's building-together session, is public. */
+export const SESSION_PUBLIC_ONLY = 'To keep a world private, save it privately on your own first, then build together.';
 
 export function createWorldSaver({ auth, host, wide = false, storage = globalThis.localStorage, tileRef = () => null, onPost = null,
   beforeOpen = () => {}, onClosed = () => {}, onSaved = () => {}, newKey = () => newTid(), now = () => new Date().toISOString(), makeUrl = (b) => URL.createObjectURL(b),
-  privateOn = () => false, indexKnown = new Set() }) {
+  privateOn = () => false, roomSession = () => false, indexKnown = new Set() }) {
   const licences = createLicenceMemory(storage);
   // This visit's saved worlds, by the game's file name: { rkey, uri, cid, createdAt, title, license } (W5: saving the same
   // world again updates its record).
@@ -68,7 +75,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       const lock = origin.basedOn && origin.license === SA ? SA : null;      // (a copy of a CC BY-SA world stays CC BY-SA)
       return { kind: 'mine', before: { rkey: origin.rkey, uri: origin.uri, cid: origin.cid, createdAt: origin.createdAt, title: origin.title,
         license: origin.license, did: origin.did, basedOn: origin.basedOn, lock, gates: origin.gates || null, recipe: origin.recipe || null,
-        private: !!origin.private, skey: origin.skey || null } };
+        private: !!origin.private, skey: origin.skey || null, tileRef: origin.tileRef || null } };
     }
     // A friend's private world (part D1): read-only (PW1), so a Save is their own copy, where its licence allows; always
     // private (fromPrivate).
@@ -186,7 +193,13 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
         h('p', { class: 'small' }, by ? `Your copy is private: only you and people you add can open it. It comes from @${by}’s private world, so only they can make it public.`
           : 'It comes from someone else’s private world, so it stays private: only they can make it public.'));
     }
-    if (!privateOn()) return null;
+    if (!privateOn()) {
+      if (!roomSession()) return null;
+      // S3-5, S3-6: in a room's session, what it is, no choice
+      if (goesPrivate(mode)) return h('div', { class: 'rk-world-who' }, h('p', {}, h('b', {}, 'Who can see it: '), 'Only you and people you add'));
+      return h('div', { class: 'rk-world-who' }, h('p', {}, h('b', {}, 'Who can see it: '), 'Everyone'),
+        mode.kind === 'mine' ? null : h('p', { class: 'small' }, SESSION_PUBLIC_ONLY));
+    }
     const name = `rk-who-${Math.random().toString(36).slice(2, 8)}`;
     const row = (value, label, line) => h('label', { class: 'rk-world-licence-row' },
       h('input', { type: 'radio', name, value, checked: job.who === value, onchange: () => { job.who = value; job.whoTouched = true; refresh(); } }),
@@ -328,7 +341,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       // world starts its own: gate-1 … in the shared order)
       const gates = nameGateways(w.gateways || [], before && before.gates ? before.gates : undefined);
       const record = worldRecord({ title: j.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: j.license,
-        tile: tileRef(), basedOn, pack: w.pack, gates, recipe, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
+        tile: keptTile(before, tileRef()), basedOn, pack: w.pack, gates, recipe, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
       const priv = goesPrivate(mode, asNew);
       // (a world from someone's private world never goes into a public record: its at:space/… address would say a
       // private world exists, and only its builder may make it public)
@@ -349,7 +362,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       }
       if (!lock) licences.set(account.did, j.license);
       saved.set(w.name, { rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: j.license, did: account.did, basedOn, lock,
-        gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null, private: priv, skey });
+        gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null, private: priv, skey, tileRef: record.tile || null });
       told(w, account, saved.get(w.name), record);
       if (job !== j || !dialog || dialog.closed) return;
       j.busy = false;
@@ -394,7 +407,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     const stamp = now();
     const gates = nameGateways(w.gateways || [], before.gates || undefined);
     const record = worldRecord({ title: before.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: before.license,
-      tile: tileRef(), basedOn: before.basedOn || null, pack: w.pack, gates, recipe: w.recipe || before.recipe || null, createdAt: before.createdAt || stamp, updatedAt: stamp });
+      tile: keptTile(before, tileRef()), basedOn: before.basedOn || null, pack: w.pack, gates, recipe: w.recipe || before.recipe || null, createdAt: before.createdAt || stamp, updatedAt: stamp });
     let uri, cid;
     if (before.private) {
       ({ uri, cid } = await savePrivately({ auth, did: account.did, record, newKey, indexKnown,
@@ -402,7 +415,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     } else ({ uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey: before.rkey, record }));
     saved.set(w.name, { rkey: before.rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: before.license, did: account.did,
       basedOn: before.basedOn || null, lock: before.lock || null, gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null,
-      private: !!before.private, skey: before.skey || null });
+      private: !!before.private, skey: before.skey || null, tileRef: record.tile || null });
     told(w, account, saved.get(w.name), record);
     return { uri, cid };
   }

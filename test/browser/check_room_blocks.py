@@ -1,6 +1,6 @@
 # Building together in a Raku room, stage 3 (claude/blocks-multiplayer-plan.md, BT3 to BT10, BT22, BT26, BT27): three Raku
-# pages in one room through rooms-lab's real room page and its real relay (room-servers.mjs), Thunderbird Blocks (the
-# version 8 candidate, building together) opened for everyone and shared live, each copy answered by its own Raku through
+# pages in one room through rooms-lab's real room page and its real relay (room-servers.mjs), Thunderbird Blocks (version
+# 9: building together, spread arrivals, private worlds' gate) opened for everyone and shared live, each copy answered by its own Raku through
 # the room page's tileTalk (rooms-lab 0.14.0). Separate browser contexts stand for separate computers.
 #   Sam:   Raku signed in as thunderbird.cafe (the room's host; Storybook Cove is his world, CC BY, with a gateway)
 #   Robin: Raku signed in as thunderbirdwine.bsky.social (his Builder remembered in this browser: 4)
@@ -18,8 +18,8 @@
 #
 # Usage: python3 test/browser/check_room_blocks.py <work folder> <tiles-loading-server folder> <Thunderbird Blocks tile folder>
 #        <portal worlds folder> [--rooms-lab <rooms-lab folder>]
-#   (the tile folder: the version 8 candidate with building together, e.g. C:\thunderbird-cafe\thunderbird-blocks\tile-test-together
-#   laid over tiles\thunderbird; the portal worlds: thunderbird-blocks' build\portal_worlds.py output; port 80 free)
+#   (the tile folder: Thunderbird Blocks version 9, e.g. C:\thunderbird-cafe\thunderbird-blocks\tiles\thunderbird;
+#   the portal worlds: thunderbird-blocks' build\portal_worlds.py output; port 80 free)
 import base64, hashlib, json, math, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote, quote
@@ -328,10 +328,15 @@ try:
               wait_for(lambda: all(st(p)['session']['uri'] == HALL and in_session(p) for p in (sam, rob, ada)) and gsum(sam) == msum(sam) == gsum(rob) == gsum(ada), 40),
               [(st(p)['session']['uri'], st(p)['status']) for p in (sam, rob, ada)])
         arr = G('two-gates', 0)['arrive']['pos']
-        # (as they land: all three land on that spot, and the game's own pushing then moves them apart, sometimes far)
+        # (Thunderbird Blocks version 9 spreads arrivals, MT7: the leader one step out where the game put him, the others
+        # on fixed spots a step or two further out, a block apart; before it, all three landed on that spot)
         landed = lambda: [tf(p).evaluate('[0, 1, 2].map((i) => _Tile_TestPlayer(i))') for p in (sam, rob, ada)]
-        check('...one step out of the Hall\'s front door (gate-2, as the signpost names it), all three as they land',
-              wait_for(lambda: all(math.hypot(q[0] - arr[0], q[2] - arr[2]) < 0.75 for q in landed()), 10, step=0.05), landed())
+        def spread_out():
+            q = landed()
+            apart = all(math.hypot(q[i][0] - q[j][0], q[i][2] - q[j][2]) >= 0.9 for i in range(3) for j in range(i + 1, 3))
+            return math.hypot(q[0][0] - arr[0], q[0][2] - arr[2]) < 0.75 and apart and all(math.hypot(x[0] - arr[0], x[2] - arr[2]) < 7 for x in q)
+        check('...Sam one step out of the Hall\'s front door (gate-2, as the signpost names it), Robin and Ada spread a little further out',
+              wait_for(spread_out, 10, step=0.05), landed())
         hall_note = '&eYou can build here, but only pyxorium can save this world.'
         check('...with "You can build here, but only pyxorium can save this world." (all rights reserved, its owner not here)',
               wait_for(lambda: has_line(rob, hall_note) and has_line(ada, hall_note), 10), chat(ada))

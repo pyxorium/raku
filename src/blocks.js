@@ -141,16 +141,51 @@ export function readWorldUri(uri) {
   const m = typeof uri === 'string' && uri.length <= 600 ? WORLD_URI.exec(uri) : null;
   return m ? { uri, did: m[1], rkey: m[2] } : null;
 }
+// Private worlds stage 3: a private world's address (its builder's own record in the world's own space; DIDs only), as a
+// session carries it. (private-worlds.js reads it fully; this is the shape check for the messages here.)
+const PRIVATE_WORLD_URI = /^at:space\/(did:[a-z]+:[A-Za-z0-9._:%-]{1,200})\/cafe\.thunderbird\.blocks\.privateWorld\/([A-Za-z0-9._~:-]{1,512})\/(did:[a-z]+:[A-Za-z0-9._:%-]{1,200})\/cafe\.thunderbird\.blocks\.world\/([A-Za-z0-9._~:-]{1,512})$/;
+/** A private world's address → { uri, did, rkey, private: true }, or null (someone else's record in a space: null). */
+export function readPrivateWorldAddress(uri) {
+  const m = typeof uri === 'string' && uri.length <= 1024 ? PRIVATE_WORLD_URI.exec(uri) : null;
+  return m && m[1] === m[3] ? { uri, did: m[1], rkey: m[4], private: true } : null;
+}
+/** A world's address, public or private → { uri, did, rkey, private? }, or null. */
+export const readAnyWorldUri = (uri) => readWorldUri(uri) || readPrivateWorldAddress(uri);
 const cleanLine = (t, max) => String(t || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 /** session-saved { uri, title, who, signed }: someone saved the session's world in place (BT26). → fields or null. */
 export function readSessionSaved(p) {
   if (!p || p.kind !== 'session-saved') return null;
-  const w = readWorldUri(p.uri);
+  const w = readAnyWorldUri(p.uri);
   if (!w) return null;
   return { uri: w.uri, did: w.did, rkey: w.rkey, title: cleanLine(p.title, 64) || 'a world', who: cleanLine(p.who, NAME_MAX) || 'Someone', signed: p.signed === true };
 }
 /** session-state { in } → true / false, or null. */
 export const readSessionState = (p) => (p && p.kind === 'session-state' && typeof p.in === 'boolean' ? p.in : null);
+
+// ---- private worlds stage 3 (claude/blocks-private-worlds-stage3-scope.md, S3-1 to S3-8) ----
+//   tile → Raku   hello { v: 1, together: 2 }   a page that keeps private worlds' gate (Raku brings private worlds into
+//                 a room only for such a page: an older one would let anyone in the room join)
+//   tile → Raku   may-join { uri }              may this person join a session on this private world? (S3-1)
+//   Raku → tile   may-join { uri, ok, by }      yes when one of their sign-ins can open it; by: the builder's name in the game
+//   tile → Raku   session-info { in, uri?, starter?, lead?, members? }   the session this copy is in, when it changes
+//   Raku → tile   session-remove { name }       someone taken off the world while building: the session's owner removes them
+//   Raku → tile   world-fetch-failed { uri, reason: 'private' }   a trip's private world this person wasn't added to
+/** Does this tile's hello say its page keeps the gate (together: 2 or later)? */
+export const helloKeepsGate = (p) => !!(p && p.kind === 'hello' && Number.isInteger(p.together) && p.together >= 2);
+/** may-join { uri } → the private world's address, or null. */
+export const readMayJoin = (p) => (p && p.kind === 'may-join' && readPrivateWorldAddress(p.uri) ? p.uri : null);
+export const mayJoinMessage = ({ uri, ok, by = null }) => down({ kind: 'may-join', uri, ok: ok === true, ...(by ? { by: cleanLine(by, NAME_MAX) } : {}) });
+/** session-info → { in: false } or { in: true, uri (or null), starter, lead, members: [{ name, signed, you }] }, or null. */
+export function readSessionInfo(p) {
+  if (!p || p.kind !== 'session-info' || typeof p.in !== 'boolean') return null;
+  if (!p.in) return { in: false };
+  const uri = readAnyWorldUri(p.uri) ? p.uri : null;
+  const members = (Array.isArray(p.members) ? p.members : []).slice(0, 16)
+    .filter((m) => m && typeof m.name === 'string')
+    .map((m) => ({ name: cleanLine(m.name, NAME_MAX), signed: m.signed === true, you: m.you === true }));
+  return { in: true, uri, starter: p.starter === true, lead: p.lead === true, members };
+}
+export const sessionRemoveMessage = (name) => down({ kind: 'session-remove', name: cleanLine(name, NAME_MAX) });
 
 const down = (payload) => ({ action: BLOCKS_DOWN, payload });
 /** The world just saved was written to a record (BT26): inPlace when it updated the record the world came from. */
@@ -169,7 +204,7 @@ export function worldFetchedMessage({ uri, name, bytes, pack = null, note = null
   if (note) payload.note = cleanLine(note, 120);
   return down(payload);
 }
-export const worldFetchFailedMessage = (uri) => down({ kind: 'world-fetch-failed', uri });
+export const worldFetchFailedMessage = (uri, reason = null) => down({ kind: 'world-fetch-failed', uri, ...(reason ? { reason } : {}) });
 
 export const ROOM_NOTES = Object.freeze({
   // BT10: a gateway to anything but a block world can't take a room's card along

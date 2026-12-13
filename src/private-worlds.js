@@ -134,7 +134,7 @@ export async function loadPrivateWorld({ auth, did, handle = null, target, onTit
   return { title: w.title, tileUri: w.tile || WORLDS.tile,
     info: { uri: target.uri, cid: rec.cid, did: builder, rkey: target.rkey, name: worldFileName(w.title), title: w.title, license: w.license,
       handle: own ? handle || did : builderHandle || builder, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: bytes.slice().buffer,
-      gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe, private: true, skey: target.skey,
+      gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe, tileRef: w.tileRef || null, private: true, skey: target.skey,
       ...(own ? {} : { sharedWith: did }) } };
 }
 
@@ -289,10 +289,16 @@ export function addWorldMembers({ auth, did, space, dids }) {
   const calls = createSpaceCalls(auth, did);
   return calls.putMembers({ space, members: dids.filter((d) => d !== did).map((d) => ({ did: d, read: true, write: false })) });
 }
-/** Takes someone off a private world. They may still open it within the hour (a credential already issued). */
-export function removeWorldMember({ auth, did, space, member }) {
-  return createSpaceCalls(auth, did).removeMembers({ space, dids: [member] });
+/** Takes someone off a private world. They may still open it within the hour (a credential already issued). Anyone
+ *  listening (onMemberRemoved: a room's building together, private worlds stage 3, S3-8) hears it once it's done. */
+export async function removeWorldMember({ auth, did, space, member }) {
+  const out = await createSpaceCalls(auth, did).removeMembers({ space, dids: [member] });
+  for (const fn of [...removedListeners]) { try { fn({ did, space, member }); } catch (err) { console.warn('[raku] after removing someone', err); } }
+  return out;
 }
+const removedListeners = new Set();
+/** S3-8: hear when someone is taken off one of your private worlds (by any Share box); → a function that stops it. */
+export function onMemberRemoved(fn) { removedListeners.add(fn); return () => removedListeners.delete(fn); }
 /** The words said on removing someone (PW3): never "at once". */
 export const REMOVED_WORDS = 'They can’t open it once their current access runs out, within the hour.';
 

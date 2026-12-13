@@ -1851,6 +1851,10 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
 .world-private .world-section { margin-top: 4px; }
 .world-private { margin-bottom: 6px; }
 .world-badge { display: inline-block; margin-left: 6px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 500; vertical-align: 1px; }
+/* private worlds stage 3: a room's "Open a world…" in groups (Private, Shared with me, Public), and the add box's rows */
+.rk-room-world-group { margin: 12px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.rk-room-add-list label { display: inline-flex; align-items: center; gap: 6px; }
+.rk-room-add-typed { color: var(--muted); }
 /* Part C: the Share box on a private world, and "Shared with me" */
 .world-share { display: grid; gap: 8px; margin-top: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .world-share h3 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }

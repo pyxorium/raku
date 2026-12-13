@@ -1491,8 +1491,34 @@ from and carries the answer back to that frame; nothing new crosses between comp
   the room.
 - In a tab, the rooms' `live` messages aren't logged on the Messages panel (version 8 says its live hello in every tab).
 - Unit tests: `test/room-blocks.test.mjs`. Browser: `test/browser/check_room_blocks.py` (`<work> <tiles-loading-server>
-  <Thunderbird Blocks tile folder: the version 8 candidate> <portal worlds folder> [--rooms-lab …]`): three Raku pages in
-  one room through rooms-lab's real room page and relay.
+  <Thunderbird Blocks tile folder: version 9 since private worlds stage 3> <portal worlds folder> [--rooms-lab …]`): three
+  Raku pages in one room through rooms-lab's real room page and relay (arrivals spread after a gateway trip since version 9).
+
+## Building together on a private world (Dec 2026): private worlds stage 3
+
+A session can be on a private world (`claude/blocks-private-worlds-stage3-scope.md`, S3-1 to S3-9), for a tile whose
+hello says `together: 2` (Thunderbird Blocks version 9, Mandala Blocks version 4: their page keeps the gate). The
+session's live messages still reach every copy in the room; the gate is the honest copy's (S3-1). `src/room-blocks.js`:
+- **"Open a world…"** lists Private, Shared with me and Public (S3-4); a pasted `at:space/…` link opens if one of this
+  browser's sign-ins can (`readPrivateAs` in `src/app.js`: the builder's, else a friend's that was added).
+- **may-join** (S3-1, S3-3): before joining, the tile asks; yes when a sign-in here can open the world, with the builder's
+  name for the tile's "Only people … added can join".
+- **The one-tap add** (S3-2): the tile's `session-info` says a session started; its builder starting it gets a box over
+  the room (the room's signed-in people ticked, typed names greyed, the line that the room carries the building to
+  everyone in it), read-only through the world's memberspace; a friend starting one on someone else's world gets "Only
+  @… can add people". While it runs, "Add people…" under the card: who's added, with Remove.
+- **Removed while building** (S3-8): `removeWorldMember` tells anyone listening (`onMemberRemoved` in
+  `src/private-worlds.js`), so a Remove in this box or in My worlds' Share box sends `session-remove` to the builder's
+  copy, which takes them out of the session.
+- **Saving** (S3-5, S3-6): Save and join and Save and go save the builder's private world back into its space
+  (`allowPrivate`); a friend's Save is part D1's private copy; alone in the room "Who can see it" as in a tab, in a session
+  no choice (a world never saved: Everyone, "To keep a world private, save it privately on your own first, then build
+  together."). A save in place keeps naming the tile the world was made in when another tile saves it (MT6, `keptTile`).
+- **Gateway trips** (S3-7): a private world's signpost from its own space; into a private world, its builder (leading)
+  is told who can't follow, with Add them and go / Go without them / Stay; a copy whose sign-ins can't open the
+  destination gets `world-fetch-failed` with `reason: 'private'`.
+- Unit tests: `test/room-private.test.mjs`. Against Bluesky's own server code: the chat's
+  `claude/blocks-private-worlds-tools/check-s3-pds.mjs`.
 
 ## Try it
 

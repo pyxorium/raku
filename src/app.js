@@ -73,7 +73,8 @@ import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
-import { loadPrivateWorld, PrivateWorldError, PRIVATE_WORDS, friendCalls, rememberSharedWorld } from './private-worlds.js';
+import { loadPrivateWorld, PrivateWorldError, PRIVATE_WORDS, friendCalls, rememberSharedWorld, readPrivateWorldUri, listPrivateWorlds,
+  listSharedWorlds, listWorldMembers, addWorldMembers, removeWorldMember, onMemberRemoved } from './private-worlds.js';
 import { signpostCalls, tripTo, keptArrival } from './private-gateways.js';
 import { readPrivateTile, spaceTileLoader, privateTileIcon, PrivateTileError, PRIVATE_TILE_WORDS, SAVE_TILE_WORDS, savedFromOf, rememberSharedTile,
   savePrivateTile, publicOverlap, fileUploads, cleanSavedFrom } from './private-tiles.js';
@@ -2387,18 +2388,41 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         arrivalIn: (info, entrance) => arrivalIn(info, entrance),
         openTab: (uri) => openNew(uri),
         wayUri: (did, key) => wayUri(did, key),
-        myWorlds: async () => {
+        // private worlds stage 3 (S3-4): Private and Shared with me too, for a tile that keeps the gate
+        myWorlds: async ({ withPrivate = false } = {}) => {
           const a = auth.current();
-          if (!a) return [];
+          if (!a) return { private: [], shared: [], public: [] };
           const { pds } = await resolver.account(a.did);
-          const { records } = await listWorlds({ pds, did: a.did });
-          return records.map((r) => ({ uri: r.uri, title: (r.value && typeof r.value.title === 'string' && r.value.title) || 'A world' }));
+          const [{ records }, priv, shared] = await Promise.all([listWorlds({ pds, did: a.did }),
+            withPrivate && auth.coversPrivateWorlds(a.did) ? listPrivateWorlds({ auth, did: a.did }).catch(() => []) : [],
+            withPrivate && auth.coversSharedList && auth.coversSharedList(a.did) ? listSharedWorlds({ auth, did: a.did }).catch(() => []) : []]);
+          return {
+            private: priv.map((e) => ({ uri: e.uri, title: e.title || 'A private world' })),
+            shared: shared.map((e) => ({ uri: e.uri, title: e.title || 'A private world' })),
+            public: records.map((r) => ({ uri: r.uri, title: (r.value && typeof r.value.title === 'string' && r.value.title) || 'A world' })),
+          };
         },
-        readLink: async (text) => {
+        readLink: async (text, { withPrivate = false } = {}) => {
           const t = parseTarget(String(text || '').trim());
+          if (withPrivate && t.ok && t.kind === 'private-world') return { uri: t.uri };
           if (!t.ok || t.kind !== 'record' || t.collection !== WORLDS.collection || !t.rkey) return null;
-          return { did: await resolver.didFor(t.actor), rkey: t.rkey };
+          return { uri: `at://${await resolver.didFor(t.actor)}/${WORLDS.collection}/${t.rkey}` };
         },
+        loadPrivate: async (uri) => {
+          const target = readPrivateWorldUri(uri);
+          if (!target) throw new Error('not a world');
+          try { return (await readPrivateAs({ ...target, uri })).info; } catch (err) {
+            if (err instanceof PrivateWorldError && (err.code === 'private' || err.code === 'signin')) throw new Error('private');
+            throw err;
+          }
+        },
+        privateLookUp: (w, key) => privateLookUp(w, key),
+        didFor: (handle) => resolver.didFor(handle),
+        handleOf: (did) => resolver.checkedHandle(did),
+        listMembers: (did, space) => listWorldMembers({ auth, did, space }),
+        addMembers: (did, space, dids) => addWorldMembers({ auth, did, space, dids }),
+        removeMember: (did, space, member) => removeWorldMember({ auth, did, space, member }),
+        onMemberRemoved: (fn) => onMemberRemoved(fn),
       });
     }
     return roomBlocks;
@@ -2502,7 +2526,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     return { title: w.title, tileUri: w.tile || WORLDS.tile, pds,
       info: { uri: `at://${did}/${WORLDS.collection}/${rkey}`, cid: rec.cid, did, rkey, name: worldFileName(w.title), title: w.title, license: w.license,
         handle: handle || did, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: got.bytes.slice().buffer,
-        gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe } };
+        gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe, tileRef: w.tileRef || null } };
   }
   // Round 9 (G3): where a traveller arriving through gateway `entrance` stands: that gateway's box in the world just
   // loaded (its record's names, or, for a world saved before round 9, its file's gateways numbered in the shared order).
@@ -2555,6 +2579,28 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // tried (the current one first) with a space credential (private-worlds.js friendCalls, @atproto/lex-space loaded
   // only now); the first one the builder added opens it, read-only, and the world goes into that account's "Shared
   // with me" (PW9, best effort). Nobody added: "This world is private" (PW9: the same answer whether it exists or not).
+  // Private worlds stage 3 (S3-1, S3-4): a private world read with whichever of this browser's sign-ins can open it (its
+  // builder's, else a friend's that was added), as openPrivateWorld does, without a tab (a room's building together):
+  // → loadPrivateWorld's { title, tileUri, info }; PrivateWorldError('private') when none can. Hidden accounts refused.
+  async function readPrivateAs(target) {
+    if (await moderation.isAccountHidden(target.authority)) throw new Error('hidden');
+    const builder = auth.list().find((a) => a.did === target.authority);
+    if (builder) return loadPrivateWorld({ auth, did: builder.did, handle: builder.handle, target });
+    const cur = auth.current();
+    const readers = [cur, ...auth.list().filter((a) => a.did !== cur?.did)].filter(Boolean)
+      .filter((a) => !!auth.coversFriendWorlds && auth.coversFriendWorlds(a.did));
+    if (!readers.length) throw new PrivateWorldError('private', PRIVATE_WORDS.title);
+    const builderHandle = await resolver.checkedHandle(target.authority).catch(() => null);
+    for (const a of readers) {
+      const friend = await friendCalls({ auth, did: a.did, target });
+      try { return await loadPrivateWorld({ auth, did: a.did, handle: a.handle, target, friend, builderHandle }); } catch (err) {
+        friend.forget();
+        if (err instanceof PrivateWorldError && err.code === 'private') continue;
+        throw err;
+      }
+    }
+    throw new PrivateWorldError('private', PRIVATE_WORDS.title);
+  }
   async function openPrivateWorld(p, tab, target, arrival = null) {
     const mine = p.attempt;
     const alive = () => mine === p.attempt;

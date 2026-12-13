@@ -158,6 +158,11 @@ export function tooBigWords(r, limits = WORLDS) {
  * gates (round 9): the gateways' names, written as `gateways` and `lastGateway` (worlds saved before round 9 have neither).
  * recipe (Mandala Blocks stage 4): where a rolled world came from, written when readRecipe passes it; left out otherwise.
  */
+/** MT6: the tile a save in place names: the record's own when the world came from another tile (a session's trip across
+ *  tiles), else the tile running (its newest version). */
+export function keptTile(before, running) {
+  return before && before.tileRef && running && before.tileRef.uri !== running.uri ? before.tileRef : running;
+}
 export function worldRecord({ title, world, poster = null, posterSize = null, size, license, tile = null, basedOn = null, pack = null, gates = null, recipe = null, createdAt, updatedAt = null }) {
   const r = { $type: WORLDS.collection, title: cleanTitle(title), world, size: { x: size.x, y: size.y, z: size.z }, contentRights: { license } };
   if (poster && posterSize) r.poster = { image: poster, aspectRatio: { width: posterSize.width, height: posterSize.height }, alt: `A view in the block world “${r.title}”.` };
@@ -233,10 +238,13 @@ export function readWorldRecord(v, limits = WORLDS) {
   if (blocks > limits.maxBlocks) return { tooBig: 'blocks', bytes: fileSize || 0, blocks, size };
   const pc = v.poster && v.poster.image && v.poster.image.ref && typeof v.poster.image.ref.$link === 'string' ? v.poster.image.ref.$link : null;
   const tile = v.tile && typeof v.tile.uri === 'string' && /^at:\/\/[^/]+\/ing\.dasl\.masl\/[^/]+$/.test(v.tile.uri) ? v.tile.uri : null;
+  // MT6 (private worlds stage 3 took it on): the record's own tile as a strongRef, so a save in place from another tile
+  // (a session's gateway trip across tiles) keeps naming the tile the world was made in
+  const tileRef = tile && typeof v.tile.cid === 'string' && /^b[a-z2-7]{20,}$/.test(v.tile.cid) ? { uri: tile, cid: v.tile.cid } : null;
   const basedOn = v.basedOn && typeof v.basedOn.uri === 'string' && typeof v.basedOn.cid === 'string' ? { uri: v.basedOn.uri, cid: v.basedOn.cid } : null;
   const license = v.contentRights && typeof v.contentRights.license === 'string' ? v.contentRights.license : '';
   const pack = v.pack && v.pack.$type === `${WORLDS.collection}#builtInPack` ? packName(v.pack.name) : null;
-  return { world: { title: cleanTitle(v.title) || 'Untitled world', size, blocks, license, file: { cid, size: fileSize }, poster: pc, tile, basedOn, pack,
+  return { world: { title: cleanTitle(v.title) || 'Untitled world', size, blocks, license, file: { cid, size: fileSize }, poster: pc, tile, tileRef, basedOn, pack,
     recipe: readRecipe(v.recipe), createdAt: typeof v.createdAt === 'string' ? v.createdAt : null, updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : null } };
 }
 

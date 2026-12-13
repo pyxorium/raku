@@ -79,7 +79,7 @@ function setup({ accounts = [{ did: SAM, handle: 'sam.bsky.social' }], signposts
     arrivalIn: async (info, entrance) => ({ arrive: entrance === 'gate-2' ? { box: { min: [5, 1, 5], max: [5, 3, 6] }, axis: 'ns' } : null }),
     openTab: (uri) => { tabs.push(uri); return {}; },
     wayUri: (did, key) => `raku:way/${did}/${key}`,
-    myWorlds: async () => [{ uri: COVE, title: 'Storybook Cove' }],
+    myWorlds: async () => ({ private: [], shared: [], public: [{ uri: COVE, title: 'Storybook Cove' }] }),
     readLink: async () => null,
   });
   const tile = { uri: 'at://did:plc:tb/ing.dasl.masl/blocks', cid: 'bafytile', send: (action, payload) => { sent.push({ action, payload }); return true; }, setExtra: (n) => { extras.push(n); return true; } };
