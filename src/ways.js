@@ -7,7 +7,9 @@
 // tile, or (since Thunderbird Blocks round 9) a block world (cafe.thunderbird.blocks.world, its entrance a gateway's
 // name, e.g. gate-1), with an optional entrance and label. Empty: dormant. One: straight there. Several: "Pick a door".
 // A block world's gateways have signposts too (portals.js): in the world author's account, keyed
-// <world's record key>.<gateway's name>.
+// <world's record key>.<gateway's name>. A private world's gateways (private worlds part D2, D2-2) have theirs in the
+// world's own space, under the same key, and may also lead to a private world (privateWorld: an at:space/… address, one
+// of the builder's own); a public signpost never may, so a privateWorld door read from a public one is broken.
 //
 // The messages, between Raku and a tile with ways (the maze's src/ways.js, M23):
 //   tile → Raku   tiles-protocol-up-way-payload    { v: 1, kind: "hello", tile }                 when it loads
@@ -31,6 +33,8 @@ export const WORLD = 'cafe.thunderbird.blocks.world';      // a block world (Thu
 const MAX_EXITS = 24;
 const MAX_DOORS = 12;
 const ID = /^[a-z0-9-]{1,64}$/;
+import { readSpaceUri } from './spaces.js';
+const PRIVATE_WORLD_SPACE = 'cafe.thunderbird.blocks.privateWorld';   // (config.js PRIVATE_WORLDS.space; ways.js reads no config)
 const AT_URI = /^at:\/\/(did:(?:plc:[a-z2-7]{24}|web:[a-zA-Z0-9.:%-]+))\/([a-zA-Z0-9.-]+)\/([A-Za-z0-9._:~-]{1,512})$/;
 
 /** at://<did>/<collection>/<rkey> (a DID, as ways.json, places and signposts write them) → its parts, or null. */
@@ -109,7 +113,11 @@ export function overrideFor(did, rkey, overrides) {
  * author's own server, with its limits), honouring the test signposts:
  *   signpost(did, rkey)  → { state: 'dormant' | 'open' | 'error', note, to }    (missing: dormant)
  *   state(signpostUri)   → 'open' | 'dormant'                                    (unreadable: dormant)
- *   doors(to)            → [door]: { tile, did, rkey, pinned, place, entrance, label, name, by } or { label, broken }
+ *   doors(to, inSpace)   → [door]: { tile, did, rkey, pinned, place, entrance, label, name, by } or { label, broken }
+ *                          inSpace (D2): the signpost is a private world's, read from its space: { owner (the builder's
+ *                          DID), titleOf(uri) → a private world's title or null }; a privateWorld door is
+ *                          { privateWorld, did, rkey, space, tile, entrance, label, name, by: null }. Without inSpace a
+ *                          privateWorld door is broken (a public signpost never leads into a private world).
  *                          (a block world's door: { world, did, rkey, tile, entrance, label, name, by, poster }: tile is the
  *                          tile the world names, at its current version, W11; poster the world picture's CID)
  *   lookUp(did, rkey)    → signpost(), with its doors when open
@@ -135,10 +143,21 @@ export function createWayReader({ resolver, moderation = null, overrides = null,
     const s = await signpost(at.did, at.rkey).catch(() => ({ state: 'dormant' }));
     return s.state === 'open' ? 'open' : 'dormant';
   }
-  async function door(dest) {
+  async function door(dest, inSpace = null) {
     const label = clip(dest.label, 100);
     const entrance = typeof dest.entrance === 'string' && ID.test(dest.entrance) ? dest.entrance : null;
     let tileUri = null, pinned = null, placeName = '', place = null;
+    if (typeof dest.privateWorld === 'string') {
+      // A private world (D2-2): only from a private world's own signpost, and only one of its builder's own worlds.
+      if (!inSpace) return { label, broken: 'A public gateway can’t lead into a private world.' };
+      const r = readSpaceUri(dest.privateWorld);
+      if (!r || r.spaceType !== PRIVATE_WORLD_SPACE || r.collection !== WORLD || r.author !== r.authority) return { label, broken: "This way points at something that isn't a world." };
+      if (inSpace.owner && r.authority !== inSpace.owner) return { label, broken: 'This way points at someone else’s private world.' };
+      if (moderation && await moderation.isAccountHidden(r.authority)) return { label, broken: 'This world isn’t shown in Raku.', hidden: true };
+      const title = inSpace.titleOf ? await Promise.resolve(inSpace.titleOf(dest.privateWorld)).catch(() => null) : null;
+      return { privateWorld: dest.privateWorld, did: r.authority, rkey: r.rkey, space: r.space, tile: defaultTile, pinned: null, place: null,
+        entrance, label, name: clip(title, 100) || 'A private world', by: null };
+    }
     if (typeof dest.world === 'string') {
       // A block world (round 9): its record read from its author's server; the trip opens it in the tile it names.
       const at = parseAtUri(dest.world);
@@ -176,21 +195,26 @@ export function createWayReader({ resolver, moderation = null, overrides = null,
       by: by || null,
     };
   }
-  async function doors(to) {
-    return Promise.all(to.map((d) => door(d).catch(() => ({ label: clip(d && d.label, 100), broken: "This way couldn't be looked up just now." }))));
+  async function doors(to, inSpace = null) {
+    return Promise.all(to.map((d) => door(d, inSpace).catch(() => ({ label: clip(d && d.label, 100), broken: "This way couldn't be looked up just now." }))));
   }
   async function lookUp(did, rkey) {
     const s = await signpost(did, rkey);
     if (s.state !== 'open') return { ...s, doors: [] };
     return { ...s, doors: await doors(s.to) };
   }
-  return { signpost, state, doors, lookUp };
+  /** A private world's signpost (D2), already read from its space ({ state, note, to }), with its doors when open. */
+  async function lookUpRead(s, inSpace) {
+    if (s.state !== 'open') return { ...s, doors: [] };
+    return { ...s, doors: await doors(s.to, inSpace) };
+  }
+  return { signpost, state, doors, lookUp, lookUpRead };
 }
 
 /** The door a "Go to" chose (its destination's place or tile address, exactly as the signpost writes it), or null. */
 export function chosenDoor(view, pick) {
   if (!pick || !view || !Array.isArray(view.doors)) return null;
-  const i = (view.to || []).findIndex((d) => d && (d.place === pick || d.tile === pick || d.world === pick));
+  const i = (view.to || []).findIndex((d) => d && (d.place === pick || d.tile === pick || d.world === pick || d.privateWorld === pick));
   const door = i >= 0 ? view.doors[i] : null;
   return door && !door.broken ? door : null;
 }
@@ -198,7 +222,7 @@ export function chosenDoor(view, pick) {
 /** What a history entry keeps of a door (tabs.js state), so Back and Forward return without reading again. */
 export const keepDoor = (d) => ({ tile: d.tile, did: d.did, rkey: d.rkey, pinned: d.pinned || null, place: d.place || null,
   entrance: d.entrance || null, label: d.label || '', name: d.name, by: d.by || null,
-  ...(d.world ? { world: d.world, poster: d.poster || null } : {}) });
+  ...(d.world ? { world: d.world, poster: d.poster || null } : {}), ...(d.privateWorld ? { privateWorld: d.privateWorld } : {}) });
 
 /** Whether a signpost renderer's "Go to" names one of the signpost's destinations → { pick, entrance } or null (RW5). */
 export function signpostGoTo(given, address) {

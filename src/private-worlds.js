@@ -222,6 +222,17 @@ export async function editPrivateWorld({ auth, did, entry, value, title, license
 }
 
 /**
+ * A private world's record written back into its own space as it is given (part D2: a gateway renamed from My worlds'
+ * Gateways), its list entry kept in step. value: the whole record. → savePrivately's answer and the record written.
+ */
+export async function savePrivateWorldValue({ auth, did, entry, value, indexKnown = null }) {
+  const record = { ...value, $type: WORLDS.collection };
+  const out = await savePrivately({ auth, did, record, indexKnown,
+    before: { skey: entry.skey, rkey: entry.target.rkey, createdAt: entry.createdAt || value.createdAt } });
+  return { ...out, record };
+}
+
+/**
  * Make a public copy (PW4, D1): a new ordinary cafe.thunderbird.blocks.world record in your repo, at a new address;
  * the private world stays as it is. Its file and picture are read from the private world's space (checked against their
  * CIDs) and uploaded again as ordinary uploads, so they become public by being used in a public record (stage 0 (a)).

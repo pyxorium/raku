@@ -220,5 +220,4 @@ export const NOTES = Object.freeze({
   save: 'Save this world to link its gateways.',
   closed: 'The gateway was closed; you arrive at the start.',
   inPost: 'Open this world in its own tab to travel through its gateways.',
-  privateLater: 'Gateways in private worlds come in a later update of Raku.',
 });

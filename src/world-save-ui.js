@@ -37,6 +37,7 @@ import { openDialog, signInForm, blockedBox } from './signin-ui.js';
 import { newTid } from './tables/daisy-shared/tid.js';
 import { LICENCES, offeredLicence, licenceName, titleFromName, cleanTitle, sizeLine, bytesLine, tooBigWords, worldRecord, createLicenceMemory, copyRule } from './worlds.js';
 import { nameGateways } from './portals.js';
+import { GATES_UNLINKED } from './private-gateways.js';
 
 const at = (hd) => `@${hd}`;
 
@@ -357,6 +358,8 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
         h('p', { class: 'rk-saved' }, priv ? `“${record.title}” is saved privately to ${at(account.handle)} (${licenceName(j.license)}). Only you can open it for now.`
           : `“${record.title}” is saved to ${at(account.handle)} (${licenceName(j.license)}). `, link),
         priv && !listed ? h('p', { class: 'small' }, 'It isn’t in your list of private worlds yet: saving it again adds it.') : null,
+        // (D2-4: a copy, or a world saved as a new one, carries no gateway links)
+        !before && (mode.kind === 'copy' || mine) && record.gateways && record.gateways.length ? h('p', { class: 'small' }, GATES_UNLINKED) : null,
         h('p', { class: 'small' }, 'Saving it in the game again brings this back, to update it or save another.'),
         // "Post it" (W6): a world post in Tile posts (the post box opens over Raku's window once this closes)
         // (not for a private world: a post is public)
@@ -375,22 +378,31 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
    * its title and licence as they are, no sheet. Only for your own world saved again, with the permission to upload;
    * → { uri, cid } when written, or null when it can't be done that way (the caller shows the sheet instead).
    */
-  async function saveQuietly(found, account) {
+  async function saveQuietly(found, account, { allowPrivate = false } = {}) {
     if (!found || !found.world || !account) return null;
     const w = found.world;
     const mode = modeFor(account, w.name, !!w.recipe);
-    if (mode.kind !== 'mine' || !(auth.coversWorlds(account.did) && auth.coversUploads(account.did))) return null;
-    if (mode.before.private) return null;                    // (private worlds' gateways: stage 2, part D)
+    if (mode.kind !== 'mine') return null;
     const before = mode.before;
+    // Private worlds (part D2: Save and go through a gateway): back into the world's own space, as the sheet saves it
+    // again. Only when asked (Save and join, building together, keeps to public worlds until stage 3).
+    if (before.private) {
+      if (!allowPrivate || !before.skey || !(auth.coversPrivateWorlds(account.did) && auth.coversUploads(account.did))) return null;
+    } else if (!(auth.coversWorlds(account.did) && auth.coversUploads(account.did))) return null;
     const world = await auth.uploadBlob(account.did, w.bytes, 'application/gzip');
     const posterRef = w.poster ? await auth.uploadBlob(account.did, w.poster.bytes, 'image/jpeg') : null;
     const stamp = now();
     const gates = nameGateways(w.gateways || [], before.gates || undefined);
     const record = worldRecord({ title: before.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: before.license,
       tile: tileRef(), basedOn: before.basedOn || null, pack: w.pack, gates, recipe: w.recipe || before.recipe || null, createdAt: before.createdAt || stamp, updatedAt: stamp });
-    const { uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey: before.rkey, record });
+    let uri, cid;
+    if (before.private) {
+      ({ uri, cid } = await savePrivately({ auth, did: account.did, record, newKey, indexKnown,
+        before: { skey: before.skey, rkey: before.rkey, createdAt: before.createdAt } }));
+    } else ({ uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey: before.rkey, record }));
     saved.set(w.name, { rkey: before.rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: before.license, did: account.did,
-      basedOn: before.basedOn || null, lock: before.lock || null, gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null });
+      basedOn: before.basedOn || null, lock: before.lock || null, gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null,
+      private: !!before.private, skey: before.skey || null });
     told(w, account, saved.get(w.name), record);
     return { uri, cid };
   }

@@ -74,6 +74,7 @@ import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
 import { loadPrivateWorld, PrivateWorldError, PRIVATE_WORDS, friendCalls, rememberSharedWorld } from './private-worlds.js';
+import { signpostCalls, tripTo, keptArrival } from './private-gateways.js';
 import { newTid as newWorldKey } from './tables/daisy-shared/tid.js';
 import { SignInNeeded } from './auth.js';
 import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP } from './config.js';
@@ -497,7 +498,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const p = paneFor(tab);
     const uri = current(tab);
     if (p.uri === uri) return;
-    const arrival = arrivalFor(tab);
+    // (part D2, D2-6: a trip through a private world's gateway keeps its arrival beside the destination's own address)
+    const arrival = arrivalFor(tab) || keptArrival(stateAt(tab), tab.moved, !!p.freshRecord);
+    const trip = tripState(tab, p);
     // Round 9 (G6): a trip from one block world to another in the same tile swaps the world in place (no reload, the
     // music carries on); anything else starts afresh.
     const inPlace = swapPlan(p, tab, uri);
@@ -511,8 +514,16 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (target.ok && target.kind === 'room') { rooms.draw(p, tab); drawChrome(); return; }
     if (target.ok && target.kind === 'account') { drawAccountTiles(pageContext(p, tab), target.actor); return; }
     if (target.ok && target.kind === 'worlds') { drawWorlds(pageContext(p, tab), target.actor); return; }
+    // (D2-6: a public world reached through a private world's gateway: the screen between places, as a way's door)
+    if (target.ok && target.kind === 'record' && target.collection === WORLDS.collection && trip && trip.door && trip.door.world === uri) {
+      p.shownAddress = uri; enterDoor(p, tab, trip.door, arrival); return;
+    }
     if (target.ok && target.kind === 'record' && target.collection === WORLDS.collection) { openWorld(p, tab, target, arrival); return; }
-    if (target.ok && target.kind === 'private-world') { openPrivateWorld(p, tab, target); return; }
+    if (target.ok && target.kind === 'private-world') {
+      if (trip) showScreen(p, { name: 'A private world' }).forWorld = true;
+      openPrivateWorld(p, tab, target, arrival);
+      return;
+    }
     if (target.ok && target.kind === 'table') { openTable(p, tab, target.id, target.sub); return; }
     if (target.ok && target.kind === 'discover') { drawDiscover(pageContext(p, tab), { source: target.source }); return; }
     if (target.ok && target.kind === 'search') { drawDiscover(pageContext(p, tab), { source: 'search', query: target.query }); return; }
@@ -522,6 +533,12 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (target.ok && target.kind === 'way') { openWay(p, tab, target, arrival); return; }
     if (target.ok && target.kind === 'file') { openFileTile(p, tab, target); return; }
     openTile(p, tab, uri, { arrival });
+  }
+  // A trip through a private world's gateway (D2-6): the state tripTo kept beside the destination's address, when this
+  // tab has just gone there (or Forward again); never on Reload (which opens the world at its start point).
+  function tripState(tab, p) {
+    const st = stateAt(tab);
+    return st && st.from && !p.freshRecord && (tab.moved === 'go' || tab.moved === 'forward') ? st : null;
   }
   // Back along a trail (ways): the place you go back to puts you at the portal you left it by (the next leg's exit),
   // when that place has an entrance of that name (else its first entrance).
@@ -1525,7 +1542,6 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const w = pane.worldOpen;
     if (!tab) return;
     if (!w || !w.uri) { sendGame(pane, noteMessage(NOTES.save)); return; }      // a world that isn't a record yet (G8)
-    if (w.private) { sendGame(pane, noteMessage(NOTES.privateLater)); return; }  // (private worlds' gateways: stage 2, part D)
     // (busy with a trip already, or the screen between places still up as the last trip's arrival fades: the player can't
     // see the world yet, so a step into a gateway now doesn't count; stepping out and in again does)
     if (pane.gateBusy || pane.screen) return;
@@ -1535,7 +1551,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     pane.gateBusy = true;
     const mine = pane.attempt;
     const key = gateSignpostKey(w.rkey, g.id);
-    const view = await ways.lookUp(w.did, key).catch(() => ({ state: 'error', doors: [] }));
+    // (a private world's signpost from its own space, D2-2: the builder's sign-in, or the friend's space credential)
+    const view = await (w.private ? privateLookUp(w, key) : ways.lookUp(w.did, key)).catch(() => ({ state: 'error', doors: [] }));
     if (mine !== pane.attempt || pane.worldOpen !== w) { pane.gateBusy = false; return; }
     if (view.state === 'dormant') { pane.gateBusy = false; sendGame(pane, noteMessage(NOTES.nowhere)); return; }
     const usable = view.state === 'open' ? view.doors.filter((d) => !d.broken) : [];
@@ -1556,9 +1573,24 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const sc = showScreen(pane);
     const from = { exit: g.id, world: w.uri };
     // (the next place's screen counts its minimum time from this moment, RW9)
-    const go = (door) => { pane.gateBusy = false; pane.tripStarted = sc.since; tabs.go(tab.id, wayUri(w.did, key), { door: keepDoor(door), from }); };
+    const go = (door) => {
+      pane.gateBusy = false; pane.tripStarted = sc.since;
+      if (!w.private) { tabs.go(tab.id, wayUri(w.did, key), { door: keepDoor(door), from }); return; }
+      // D2-6: no public way address for a private signpost: the tab shows where it leads, the arrival kept beside it
+      const t = tripTo(door.world ? keepDoor(door) : door, from);
+      if (!t) { removeScreen(pane); sendGame(pane, noteMessage(NOTES.blocked)); sendGame(pane, stepOutMessage(g)); return; }
+      tabs.go(tab.id, t.uri, t.state);
+    };
     if (view.doors.length === 1) { go(usable[0]); return; }
     pickDoors(pane, view, { onGo: go, onStay: stay });
+  }
+  // A private world's gateway signpost, read from the world's own space (part D2): as its builder, with their own
+  // sign-in; as a friend (w.sharedWith), with the space credential the world was opened with. → as ways.lookUp.
+  async function privateLookUp(w, key) {
+    const sp = await signpostCalls({ auth, w, friendCalls });
+    const s = await sp.read(key);
+    if (s.state === 'error') return { state: 'error', doors: [] };
+    return ways.lookUpRead(s, { owner: w.did });
   }
   // G7's question, on the screen between places: → 'save' | 'go' | 'stay'.
   function askBeforeLeaving(pane, w) {
@@ -1589,7 +1621,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const account = auth.list().find((a) => a.did === w.did) || null;
     if (!found.world) { removeScreen(pane); sendGame(pane, noteMessage("The game couldn't save this world.")); return false; }
     try {
-      const r = await worldSaverFor(pane).saver.saveQuietly(found, account);
+      const r = await worldSaverFor(pane).saver.saveQuietly(found, account, { allowPrivate: true });   // (a private world too: part D2)
       if (r) return true;
     } catch (err) {
       removeScreen(pane);
@@ -1631,6 +1663,11 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (!run || !target.ok) return null;
     const st = stateAt(tab) || {};
     if (target.kind === 'way' && st.door && st.door.world && !p.freshWay) {
+      const t = parseAtUri(st.door.tile);
+      return t && t.did === run.did && t.rkey === run.rkey ? { door: st.door } : null;
+    }
+    // (D2-6: a public world reached through a private world's gateway, its door kept beside its own address)
+    if (target.kind === 'record' && target.collection === WORLDS.collection && tab.moved === 'go' && st.from && st.door && st.door.world === uri) {
       const t = parseAtUri(st.door.tile);
       return t && t.did === run.did && t.rkey === run.rkey ? { door: st.door } : null;
     }
@@ -2406,7 +2443,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // tried (the current one first) with a space credential (private-worlds.js friendCalls, @atproto/lex-space loaded
   // only now); the first one the builder added opens it, read-only, and the world goes into that account's "Shared
   // with me" (PW9, best effort). Nobody added: "This world is private" (PW9: the same answer whether it exists or not).
-  async function openPrivateWorld(p, tab, target) {
+  async function openPrivateWorld(p, tab, target, arrival = null) {
     const mine = p.attempt;
     const alive = () => mine === p.attempt;
     p.title = 'Private world';
@@ -2430,7 +2467,11 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       if (builder) {
         const loaded = await loadPrivateWorld({ auth, did: builder.did, handle: builder.handle, target, onTitle });
         if (!alive()) return;
-        openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, arrive: null, closed: false } });
+        // (part D2: arriving through a gateway, or Back to the one you left by)
+        const a = await arrivalIn(loaded.info, arrival && arrival.entrance);
+        if (!alive()) return;
+        if (p.screen) p.screen.nameEl.textContent = loaded.title;
+        openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, ...a } });
         return;
       }
       // (part C) a friend
@@ -2461,7 +2502,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       if (!alive()) return;
       if (!loaded) { isPrivate(); return; }
       console.info('[raku] opened a private world shared with', `@${reader.handle}`, target.uri);
-      openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, arrive: null, closed: false } });
+      const a = await arrivalIn(loaded.info, arrival && arrival.entrance);
+      if (!alive()) return;
+      if (p.screen) { p.screen.nameEl.textContent = loaded.title; p.screen.byEl.textContent = builderHandle ? `by @${builderHandle}` : ''; }
+      openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, ...a } });
       // "Shared with me" (PW9, PW12): found again rather than written twice; never holds the world back
       rememberSharedWorld({ auth, did: reader.did, target, title: loaded.title, newKey: newWorldKey, indexKnown: privateIndexKnown })
         .then((r) => { if (r !== 'skipped') console.info(`[raku] shared with me: ${r}`, target.uri); })

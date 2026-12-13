@@ -10,9 +10,9 @@ import { NetError, fetchJson, fetchLimited } from './net.js';
 import { rawCid } from './tables/pinned.js';
 import { h } from './cards.js';
 import { LICENCES, offeredLicence, licenceName, readWorldRecord, sizeLine, dateLine, cleanTitle, copyRule, recipeLine } from './worlds.js';
-import { drawGateways } from './gateway-pages.js';
+import { drawGateways, GATES_UNLINKED } from './gateway-pages.js';
 import { listPrivateWorlds, privatePosterUrl, deletePrivateWorld, listWorldMembers, addWorldMembers, removeWorldMember, REMOVED_WORDS,
-  listSharedWorlds, forgetSharedWorld, peekSharedWorld, friendCalls, readOwnPrivateWorld, editPrivateWorld, makePublicCopy, basedOnPrivate } from './private-worlds.js';
+  listSharedWorlds, forgetSharedWorld, peekSharedWorld, friendCalls, readOwnPrivateWorld, editPrivateWorld, makePublicCopy, basedOnPrivate, savePrivateWorldValue } from './private-worlds.js';
 import { readSpaceUri } from './spaces.js';
 import { newTid } from './tables/daisy-shared/tid.js';
 import { attachTypeahead } from './typeahead.js';
@@ -301,9 +301,30 @@ export async function drawWorlds(ctx, actor) {
         const mayPublish = !got || !basedOnPrivate(got.world.basedOn);
         tools.replaceChildren(...[btn('Open', () => tabs.go(tab.id, e.uri), 'primary'),
           btn('Share', () => extra.replaceChildren(shareBox(e, drawTools))), btn('Edit', askEdit),
+          ctx.ways ? btn('Gateways', askGateways) : null,
           mayPublish ? btn('Make public copy', askPublicCopy) : null, btn('Delete', askDelete)].filter(Boolean));
       };
       readIt().catch(() => {});
+      // Gateways (part D2): as a public world's (gateway-pages.js), with its signposts in its own space; "Leads to…"
+      // offers your private worlds above your public ones (D2-3). Rename writes the world back into its space.
+      async function askGateways() {
+        extra.replaceChildren(h('p', { class: 'small' }, 'Reading the world…'));
+        try { await readIt(); } catch (err) { extra.replaceChildren(h('p', { class: 'small' }, `Couldn’t read it: ${err?.message || 'try again'}.`), btn('OK', drawTools)); return; }
+        if (!alive()) return;
+        extra.replaceChildren(drawGateways({ did, handle, rkey: e.target.rkey, pds, auth, resolver, ways: ctx.ways, say,
+          privateWorld: { uri: e.uri }, value: () => got.value,
+          ownWorlds: () => [...entries.map((x) => ({ uri: x.uri, rkey: x.target.rkey, title: x.title, private: true })), ...ownWorlds()],
+          saveWorld: async (next, words) => {
+            try {
+              const out = await savePrivateWorldValue({ auth, did, entry: e, value: next });
+              got = { ...got, value: out.record, cid: out.cid };
+              say(words);
+            } catch (err) {
+              say(err?.code === 'scope' || err?.status === 403 ? 'Approve “Raku” again (the account menu: sign in again) to change your private worlds.' : `Couldn't save the change: ${err?.message || 'try again'}.`);
+              throw err;
+            }
+          } }));
+      }
       // Edit (D1): the title and the licence together, written back into the world's own space; its list entry kept in
       // step. A new licence is for copies made from now on.
       async function askEdit() {
@@ -362,6 +383,8 @@ export async function drawWorlds(ctx, actor) {
             const post = ctx.postBox ? btn('Post it', () => { drawTools(); ctx.postBox.openForWorld({ did, rkey: out.rkey }); }) : null;
             extra.replaceChildren(h('div', { class: 'world-edit-box' },
               h('p', {}, h('b', {}, 'Public copy made. '), `“${out.record.title}” is now also a public world (${licenceName(v)}), at the top of Public below. Your private world stays private.`),
+              // (D2-4: copies carry no gateway links, as before)
+              Array.isArray(out.record.gateways) && out.record.gateways.length ? h('p', { class: 'small' }, GATES_UNLINKED) : null,
               h('div', { class: 'world-edit' }, btn('Open it', () => tabs.go(tab.id, out.uri), 'primary'), post, btn('Done', drawTools))));
             say('Public copy made.');
           } catch (err) {
