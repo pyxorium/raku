@@ -12,7 +12,8 @@
 
 // v2 (Nov 2026, light mode): the offline page follows the look, so an installed Raku's worker installs afresh and keeps
 // the new page (a worker file that's unchanged byte for byte is never installed again).
-const CACHE = 'raku-offline-v2';
+// v3 (Dec 2026, dark styles): the offline page follows the Dark style too (claude/raku-dark-mode-plan.md, stage 2).
+const CACHE = 'raku-offline-v3';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', (event) => {

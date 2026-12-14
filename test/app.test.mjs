@@ -126,7 +126,7 @@ test("the page policy allows Raku's own worker and manifest, nothing else", () =
 function loadWorker() {
   const handlers = {};
   const cache = new Map();
-  const caches = new Map([['raku-offline-v1', new Map()], ['someone-else', new Map()]]);
+  const caches = new Map([['raku-offline-v1', new Map()], ['raku-offline-v2', new Map()], ['someone-else', new Map()]]);
   const fetched = [];
   let online = true;
   const sandbox = {
@@ -154,7 +154,7 @@ test('the worker keeps only the offline page, and clears only older pages of its
   assert.deepEqual([...w.cache.keys()], ['/offline.html']);
   assert.equal(w.cache.get('/offline.html').cache, 'reload', 'a fresh copy from the network');
   await w.run('activate', {});
-  assert.deepEqual([...w.caches.keys()].sort(), ['raku-offline-v2', 'someone-else'], 'the older page goes (v1 before light mode)');
+  assert.deepEqual([...w.caches.keys()].sort(), ['raku-offline-v3', 'someone-else'], 'the older pages go (v1 before light mode, v2 before the dark styles)');
 });
 
 test("the ground rule: only navigations to Raku's own address, network first; everything else untouched", async () => {

@@ -647,14 +647,15 @@ export const PLAY_HERE = Object.freeze({ awayMs: 3000, hintMs: 2500, expand: 'wi
 // a tile post's tile starts by itself once share (about two-thirds) of it is on screen and has stayed so settleMs (AU2);
 // it stops as Play here does (awayMs above). Over LIMITS.askBytes it never starts by itself (AU4).
 export const AUTOPLAY = Object.freeze({ key: 'raku-autoplay', share: 0.66, settleMs: 1000 });
-// The look (claude/raku-light-mode-plan.md, LM1, LM2, LM7, LM12 to LM17): Match device, Light or Dark, remembered in this
-// browser under key (starting at Match device); the light style under styleKey (starting at Clear). public/look.js and
-// public/offline.html read the same keys and keep their own copy of the styles' theme colours (test/look.test.mjs).
-// dark: the dark look's strip (--kiln), its theme-color. Each light style: strip (its --kiln, drawn in its swatch; Smoke and
-// clay's is the dark strip it keeps, LM17), dot (its --glaze-btn) and theme (its theme-color: Smoke and clay's is dark); with the
-// strip, page (--stage), card (--card), words (--text) and turq (--glaze-light) are the palette bar beside its name (LM18).
-export const LOOK = Object.freeze({ key: 'raku-look', styleKey: 'raku-light-style', looks: Object.freeze(['device', 'light', 'dark']),
-  defaultLook: 'device', defaultStyle: 'clear', dark: '#26211d' });
+// The look (claude/raku-light-mode-plan.md, LM1, LM2, LM7, LM12 to LM17; claude/raku-dark-mode-plan.md, DM2, DM5): Match
+// device, Light or Dark, remembered in this browser under key (starting at Match device); the light style under styleKey
+// (starting at Clear), the dark style under darkKey (starting at Bisque, today's dark). The two styles are separate
+// choices. public/look.js and public/offline.html read the same keys and keep their own copy of the styles' theme colours
+// (test/look.test.mjs). Each style, light or dark: strip (its --kiln, drawn in its swatch; Smoke and clay's light one is
+// the dark strip it keeps, LM17), dot (its --glaze-btn) and theme (its theme-color: Smoke and clay's is dark in both looks);
+// with the strip, page (--stage), card (--card), words (--text) and turq (--glaze-light) are the palette bar beside its name (LM18).
+export const LOOK = Object.freeze({ key: 'raku-look', styleKey: 'raku-light-style', darkKey: 'raku-dark-style',
+  looks: Object.freeze(['device', 'light', 'dark']), defaultLook: 'device', defaultStyle: 'clear', defaultDark: 'bisque' });
 export const LIGHT_STYLES = Object.freeze([
   { id: 'bisque', name: 'Bisque', strip: '#e4dccf', dot: '#2fa596', theme: '#e4dccf', page: '#ece5d9', card: '#fbf8f2', words: '#2a231d', turq: '#1a6b62' },
   { id: 'porcelain', name: 'Porcelain', strip: '#dee1e6', dot: '#29a391', theme: '#dee1e6', page: '#eceef1', card: '#fbfbfc', words: '#1e2329', turq: '#106f65' },
@@ -662,6 +663,16 @@ export const LIGHT_STYLES = Object.freeze([
   { id: 'washi', name: 'Washi', strip: '#efe6cf', dot: '#3aa594', theme: '#efe6cf', page: '#f5f0e2', card: '#fbf9f4', words: '#402e21', turq: '#217166' },
   { id: 'smoke', name: 'Smoke and clay', strip: '#26211d', dot: '#2fa596', theme: '#26211d', page: '#efebe7', card: '#faf9f7', words: '#2a231d', turq: '#196c61' },
   { id: 'clear', name: 'Clear', strip: '#e7e6e4', dot: '#2fa596', theme: '#e7e6e4', page: '#f4f4f3', card: '#ffffff', words: '#161413', turq: '#0d665b' },
+].map((s) => Object.freeze(s)));
+// The six night twins (claude/raku-dark-mode-plan.md, DM1, DM6, DM10), in the same order and with the same names: Bisque
+// at night is today's dark (:root in src/style.css, the default); the others are src/style.css's [data-dark] blocks.
+export const DARK_STYLES = Object.freeze([
+  { id: 'bisque', name: 'Bisque', strip: '#26211d', dot: '#2fa596', theme: '#26211d', page: '#171411', card: '#221d19', words: '#efe6d8', turq: '#7fd6c8' },
+  { id: 'porcelain', name: 'Porcelain', strip: '#1b1d1f', dot: '#29a391', theme: '#1b1d1f', page: '#0d0e0f', card: '#191b1d', words: '#d8e2ef', turq: '#76d7c6' },
+  { id: 'celadon', name: 'Celadon', strip: '#1d211f', dot: '#36a897', theme: '#1d211f', page: '#0f1110', card: '#1a1f1d', words: '#d6f0e9', turq: '#8ad5c7' },
+  { id: 'washi', name: 'Washi', strip: '#252018', dot: '#3aa594', theme: '#252018', page: '#13100c', card: '#241e16', words: '#ead4c3', turq: '#8dd3c6' },
+  { id: 'smoke', name: 'Smoke and clay', strip: '#26211d', dot: '#2fa596', theme: '#26211d', page: '#11100e', card: '#201d19', words: '#f1e3d6', turq: '#7fd6c8' },
+  { id: 'clear', name: 'Clear', strip: '#1c1c1b', dot: '#2fa596', theme: '#1c1c1b', page: '#0c0c0b', card: '#1a1a18', words: '#f5f2f0', turq: '#7fd6c8' },
 ].map((s) => Object.freeze(s)));
 // Recent tiles (stage 6c, Q106 to Q110): appmosphe.re's list of every tile it has seen, newest first by each
 // tile's createdAt, 30 a page (?page=N), shown in appmosphe.re's own order. Cards only; pictures are

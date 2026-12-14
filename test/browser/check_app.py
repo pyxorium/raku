@@ -191,7 +191,7 @@ with sync_playwright() as p:
     page.wait_for_selector('.about h1', timeout=10000)
     check('...and it looks after the page once reloaded', page.evaluate('!!navigator.serviceWorker.controller'))
     kept = page.evaluate("caches.keys().then(async (ks) => Promise.all(ks.map(async (k) => [k, (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname)])))")
-    check('...it keeps only the offline page', kept == [['raku-offline-v2', ['/offline.html']]], str(kept))
+    check('...it keeps only the offline page', kept == [['raku-offline-v3', ['/offline.html']]], str(kept))
 
     # the ground rule: only the navigation goes through the worker
     with page.expect_response(lambda r: r.url.endswith('/version.json')) as vr:
@@ -206,7 +206,7 @@ with sync_playwright() as p:
     check("...version.json doesn't", not vr.value.from_service_worker)
     check("...nor another server (plc.directory here)", not pr.value.from_service_worker)
     kept2 = page.evaluate("caches.keys().then(async (ks) => Promise.all(ks.map(async (k) => [k, (await (await caches.open(k)).keys()).length])))")
-    check('...and still nothing else kept after using Raku', kept2 == [['raku-offline-v2', 1]], str(kept2))
+    check('...and still nothing else kept after using Raku', kept2 == [['raku-offline-v3', 1]], str(kept2))
 
     # no install offer when installed
     page.evaluate(FAKE_OFFER)

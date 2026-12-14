@@ -4,11 +4,11 @@
 // switches, no window: Q38), Add another account, the "Saves without asking" choices with Turn off (Q37),
 // Raku's sign-in promise (Q43), and Sign out; then the Autoplay switch (claude/raku-expand-plan.md, AU5), "Install
 // Raku" when the browser offers it (stage 9, S3); last, a link to the About page (going public, Q134). Above Autoplay,
-// the Look row and the Light style row (claude/raku-light-mode-plan.md, LM7, LM14, LM18). Sprite games
+// the Look row and the Light and Dark style rows (claude/raku-light-mode-plan.md, LM7, LM14, LM18; claude/raku-dark-mode-plan.md, DM5). Sprite games
 // (claude/raku-sprite-games-plan.md, SG2 to SG4): the current account's "Character in tiles" (rpg.actor, Atmochi or Off,
 // with a line saying what it gives: claude/raku-atmochi-sprites-plan.md, AS1, AS3, AS8; it was the "Show my character in
 // games" switch), and openFor(reason), the menu opened by a game's "Load my sprite" button with a line saying why.
-import { SIGNIN_PROMISE, LIGHT_STYLES, savesName } from './config.js';
+import { SIGNIN_PROMISE, LIGHT_STYLES, DARK_STYLES, savesName } from './config.js';
 import { CHARACTER_SOURCES, choiceLine } from './sprite-games.js';
 import { h } from './cards.js';
 import { icon } from './icons.js';
@@ -77,20 +77,22 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
       h('span', { class: 'small' }, 'A post\u2019s tile starts once it\u2019s been on screen a moment; silent and without the keys until you click it.')),
     switchButton(autoplay, 'Autoplay tile posts')) : null);
   // LM7: Match device · Light · Dark, the current one filled. LM14: the six light styles as round swatches (each its
-  // style's strip with a dot of its turquoise), shown only when light can appear; with Match device on a device that's
-  // dark now, a note says when it's used. A tap changes Raku at once. LM18: two lines that never move ("Light style:",
-  // a palette bar, the name; the swatches always on the line below); pointing at a swatch with the mouse, or tabbing to it,
-  // shows its name (lighter) and its bar until you move away. The bar sits before the name, so it stays put too.
+  // style's strip with a dot of its turquoise). LM18: two lines that never move ("Light style:", a palette bar, the name;
+  // the swatches always on the line below); pointing at a swatch with the mouse, or tabbing to it, shows its name
+  // (lighter) and its bar until you move away. The bar sits before the name, so it stays put too. DM5: the Dark style
+  // row is the same shape, for the six night styles. The Look choice decides the rows: Light shows the light row, Dark
+  // the dark row, Match device both, each with a note saying when it's used. A tap changes Raku at once.
   const LOOKS = [['device', 'Match device'], ['light', 'Light'], ['dark', 'Dark']];
   const BANDS = ['strip', 'page', 'card', 'words', 'turq'];   // the palette bar: strip, page, card, words, turquoise words
-  const lookRows = () => {
-    if (!look) return null;
-    const lookRow = h('div', { class: 'acct-look' }, h('span', { class: 'acct-look-label', id: 'acct-look-label' }, 'Look'),
-      h('div', { class: 'rk-seg', role: 'group', 'aria-labelledby': 'acct-look-label' }, ...LOOKS.map(([v, words]) =>
-        h('button', { type: 'button', class: 'rk-seg-btn', 'aria-pressed': look.look === v ? 'true' : 'false', 'data-focus-key': `look-${v}`,
-          onclick: () => look.setLook(v) }, words))));
-    if (look.look === 'dark') return h('div', { class: 'acct-looks' }, lookRow);
-    const chosen = LIGHT_STYLES.find((st) => st.id === look.style) || LIGHT_STYLES[LIGHT_STYLES.length - 1];
+  const ROWS = {
+    light: { styles: LIGHT_STYLES, label: 'Light style', current: () => look.style, choose: (id) => look.setStyle(id), key: 'style',
+      note: 'Used when your device is light.', fallback: 'clear' },
+    dark: { styles: DARK_STYLES, label: 'Dark style', current: () => look.dark, choose: (id) => look.setDark(id), key: 'dark',
+      note: 'Used when your device is dark.', fallback: 'bisque' },
+  };
+  const styleRow = (kind) => {
+    const row = ROWS[kind];
+    const chosen = row.styles.find((st) => st.id === row.current()) || row.styles.find((st) => st.id === row.fallback);
     const bands = BANDS.map(() => h('span', { class: 'rk-bar-band' }));
     const bar = h('span', { class: 'rk-bar', 'aria-hidden': 'true' }, ...bands);
     const name = h('b', { class: 'acct-style-name' });
@@ -101,9 +103,9 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
       name.classList.toggle('preview', !!preview);
     };
     show(chosen, false);
-    const swatches = LIGHT_STYLES.map((st) => {
-      const b = h('button', { type: 'button', class: 'rk-swatch', 'aria-pressed': st.id === look.style ? 'true' : 'false', 'aria-label': st.name,
-        'data-focus-key': `style-${st.id}`, onclick: () => look.setStyle(st.id),
+    const swatches = row.styles.map((st) => {
+      const b = h('button', { type: 'button', class: 'rk-swatch', 'aria-pressed': st.id === chosen.id ? 'true' : 'false', 'aria-label': st.name,
+        'data-focus-key': `${row.key}-${st.id}`, onclick: () => row.choose(st.id),
         onpointerenter: (e) => { if (e.pointerType === 'mouse') show(st, st.id !== chosen.id); },
         onpointerleave: (e) => { if (e.pointerType === 'mouse') show(chosen, false); },
         onfocus: () => show(st, st.id !== chosen.id), onblur: () => show(chosen, false) });
@@ -111,11 +113,19 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
       b.style.setProperty('--sw-dot', st.dot);
       return b;
     });
-    const styleRow = h('div', { class: 'acct-style' },
-      h('span', { class: 'acct-style-words' }, 'Light style:', bar, name),
-      h('div', { class: 'rk-swatches', role: 'group', 'aria-label': 'Light style' }, ...swatches),
-      look.look === 'device' && !look.deviceLight ? h('span', { class: 'small acct-style-note' }, 'Used when your device is light.') : null);
-    return h('div', { class: 'acct-looks' }, lookRow, styleRow);
+    return h('div', { class: 'acct-style', 'data-style-row': kind },
+      h('span', { class: 'acct-style-words' }, `${row.label}:`, bar, name),
+      h('div', { class: 'rk-swatches', role: 'group', 'aria-label': row.label }, ...swatches),
+      look.look === 'device' ? h('span', { class: 'small acct-style-note' }, row.note) : null);
+  };
+  const lookRows = () => {
+    if (!look) return null;
+    const lookRow = h('div', { class: 'acct-look' }, h('span', { class: 'acct-look-label', id: 'acct-look-label' }, 'Look'),
+      h('div', { class: 'rk-seg', role: 'group', 'aria-labelledby': 'acct-look-label' }, ...LOOKS.map(([v, words]) =>
+        h('button', { type: 'button', class: 'rk-seg-btn', 'aria-pressed': look.look === v ? 'true' : 'false', 'data-focus-key': `look-${v}`,
+          onclick: () => look.setLook(v) }, words))));
+    const kinds = look.look === 'light' ? ['light'] : look.look === 'dark' ? ['dark'] : ['light', 'dark'];
+    return h('div', { class: 'acct-looks' }, lookRow, ...kinds.map(styleRow));
   };
   // AS1: the current account's "Character in tiles": rpg.actor · Atmochi · Off, the chosen one filled (the Look row's
   // buttons); AS3: a line saying what it gives (a pet's name, or that there's none yet), asked for when not known yet.

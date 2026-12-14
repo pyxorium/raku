@@ -869,6 +869,25 @@ swatches always on the line below; pointing at a swatch, or tabbing to it, shows
 - `public/offline.html`: its seven names in each style, its own look script in `<head>` (both scripts allowed by hash).
 - Browser check: `test/browser/check_look.py` (with the other browser checks, below).
 
+## Dark styles (Dec 2026)
+
+Stage 2 of `claude/raku-dark-mode-plan.md` (DM1 to DM12): the dark look comes in six night twins of the light six, with
+the same names. Bisque at night is today's dark (`:root`, the default, DM2), with its small print (`--faint`) lifted to
+#968a7b so it passes AA on cards and in menus (DM3); the other five are `:root[data-look="dark"][data-dark="…"]` blocks,
+each naming all 54 colours, with the values generated in `claude/raku-dark-palette-tools/presets_dark.py` (DM10).
+Smoke and clay at night is one ordinary block whose strip, address bar, address box and bowl are today's dark, so its
+bar is the same in both looks (DM4). The account menu has a **Dark style** row of the same shape as the Light style row
+(DM5): Light shows the light row, Dark the dark row, Match device both, each with its note. The two choices are separate
+(`raku-light-style`, and `raku-dark-style` starting at `bisque`). The ✓ by the account in use is drawn in `--glaze-light`
+(DM11), so it passes 4.5 in every style.
+
+- `src/look.js` and `public/look.js`: `data-dark` on `<html>`, and the dark `theme-color` line is the night style's
+  strip. The offline page reads the same key, has its seven names in each night style, and `public/sw.js`'s cache is
+  `raku-offline-v3` so installed apps pick the new page up.
+- `src/config.js`: `DARK_STYLES` (as `LIGHT_STYLES`), `LOOK.darkKey`, `LOOK.defaultDark`.
+- **A new colour name needs a value in `:root`, in every light style and in every dark style**; `test/colours.test.mjs`
+  holds all twelve to the same word pairs (37 rows for the 38 pairs; the ✓ is now the same pair as links in menus).
+
 ## Preparing a tile while its card shows (Nov 2026)
 
 Decided in `claude/raku-prepare-tiles-plan.md` (PT1 to PT5): since the loading server's WebRTC guard (about 0.8 s on
@@ -1780,7 +1799,7 @@ swapped in (one picture); an unchanged pick asking appmosphe.re for nothing; an 
 card; a pick with no bake loading as before; a baked card opening its tile. 8 of its checks fail on the code before
 the bake.
 
-`check_look.py` (86 checks, Nov 2026: light mode) needs only `servers.mjs` (tiles needn't run: a small stand-in for
+`check_look.py` (149 checks; Nov 2026: light mode; Dec 2026: the dark styles) needs only `servers.mjs` (tiles needn't run: a small stand-in for
 `@dasl/tile-loader` is enough). Usage: `python3 test/browser/check_look.py <work folder>`. A dark device dark as
 before; the device turning light and back while Raku is open; the Look row and the Light style row (signed out and signed in, above
 Autoplay, the note on a dark device, six named buttons); each style chosen at once, by tap and by keyboard, the focus
@@ -1791,6 +1810,12 @@ refused by the page policy; the Light style row (LM18): tapping all six styles a
 and the palette bar never move, each bar in its style's colours, pointing and tabbing previewing a style and moving away
 putting the chosen one back, the bar hidden from screen readers. The first-paint checks fail without `public/look.js`, the bowl's after a reload without
 `refreshBrandPots` once the chrome is in place.
+Since the dark styles (sections 10 to 16): the Dark style row (Dark shows it alone, Match device both rows, each with its
+note), each night style at once (stage, strip, address box, theme-color, label), the two choices kept apart and mixed
+(Smoke and clay by day, Celadon at night: Celadon's own bar at night, Smoke and clay's dark bar by day), Smoke and clay's
+bar the same in both looks, the first paint at night, the Dark style row never moving and previewing, the offline page at
+night, and the ✓ in `--glaze-light`. They fail without `data-dark` in `public/look.js`, with the old one-row menu, with
+Smoke and clay's bar block not tied to the light look, and with the ✓ in `--glaze`.
 
 `check_renderer.py` (119 checks, renderer tiles; since Nov 21, song posts in Tile posts: the song's card and picture, "Shared by", a gone song, Play here running Tracks compact in the post's slot, ▶ fetching the song, Expand to Tracks' full page and back; since Nov 20, Tracks' Aurora drawing with WebGL through the real loader and Tracks opened on its own saying what it is; since Nov 15, Tracks playing a song of ours and a plyr.fm one, the song fetched only on Play and only the record's own file, refused when it isn't audio, has changed or is too big, and a probe renderer refused what it mayn't have; since Nov 11, the Places card's tile page fetched early and not again on Step into; since ways, a signpost's "Go to" taking that way to the maze's tile; since Nov 9, a test renderer adding handlers after `listen()` gets the record from the loading server's `data.js`: fails with the stock one) sets everything up itself, like `check_daisy.py`: a copy of this folder
 with a test pin in `RENDERERS`, bundled, Raku's page and the loader replica, and the real renderers from a

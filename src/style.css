@@ -1,8 +1,9 @@
 /* Raku's look: option A2 (claude/raku-plan.md decision 13). Raku pottery: a charcoal bar with faint
-   crackle lines, and one accent colour, turquoise (the oxidized copper of raku glazes). :root is the dark look;
-   the light look's six styles follow it (claude/raku-light-mode-plan.md), chosen in the account menu.
+   crackle lines, and one accent colour, turquoise (the oxidized copper of raku glazes). :root is the dark look
+   (Bisque at night); the light look's six styles (claude/raku-light-mode-plan.md) and the dark look's other five
+   (claude/raku-dark-mode-plan.md) follow it, chosen in the account menu.
    Every colour of Raku's own is named on :root (the light-mode groundwork): use a name, not a written-out
-   colour; a new name needs a value in :root and in each light style. Written out on purpose, the same in any look, because they belong
+   colour; a new name needs a value in :root and in each light and dark style. Written out on purpose, the same in any look, because they belong
    to the tiles' side: a tile frame's white, the tables' cream (.seat-*), Make a tile's type marks (.mk-cream,
    .mk-turquoise, .mk-copper, .mk-smoke, .mk-pink) and the screen between places (.way-*). */
 
@@ -29,7 +30,7 @@
   /* ----- words ----- */
   --text: #efe6d8;
   --muted: #b9ad9c;
-  --faint: #8d8172;         /* small print, times, placeholders */
+  --faint: #968a7b;         /* small print, times, placeholders */
   --ink-soft: #d8ccbb;      /* Back/Forward, addresses written out */
   --ink-tool: #e8dcc9;      /* the phone's toolbar */
   --ink-tab-on: #fff4e6;    /* the tab in front */
@@ -454,7 +455,7 @@
   --edge-faint: #2d2722;
   --text: #efe6d8;
   --muted: #b9ad9c;
-  --faint: #8d8172;
+  --faint: #968a7b;
   --ink-soft: #d8ccbb;
   --ink-tool: #e8dcc9;
   --ink-tab-on: #fff4e6;
@@ -492,6 +493,298 @@
   --cinema-rgb: 12, 10, 8;
 }
 /* ----- end of the light look ----- */
+/* ----- the dark look's styles (claude/raku-dark-mode-plan.md, DM1 to DM11) -----
+   Six night twins of the light six, used when the look is dark: src/look.js and public/look.js set data-dark="<style>"
+   on <html>. Bisque at night is today's dark, :root above (the default, DM2, with DM3's small print), so an unknown
+   style shows it; the other five override it. Every style names every colour of :root (test/colours.test.mjs), with
+   the values as generated in claude/raku-dark-palette-tools/presets_dark.py (DM10). Smoke and clay at night is one
+   ordinary block (DM4): its strip, address bar, address box and bowl are today's dark, so its bar is the same in both looks. */
+:root[data-look="dark"][data-dark="porcelain"] {   /* Porcelain at night */
+  color-scheme: dark;
+  --kiln: #1b1d1f;
+  --clay: #2b2d32;
+  --well: #181a1d;
+  --stage: #0d0e0f;
+  --card: #191b1d;
+  --sunk: #131517;
+  --raised: #222427;
+  --shelf: #202226;
+  --pic: #212326;
+  --avatar: #2b2e32;
+  --placeholder: #24262a;
+  --line: #3f434a;
+  --edge: #2b2e32;
+  --edge-soft: #2e3136;
+  --edge-strong: #33373d;
+  --edge-faint: #212327;
+  --text: #d8e2ef;
+  --muted: #97a4b6;
+  --faint: #818c9a;
+  --ink-soft: #b4c2d5;
+  --ink-tool: #c3d2e6;
+  --ink-tab-on: #e7f1ff;
+  --ink-mono: #b2bfd1;
+  --ink-count: #d1f5ee;
+  --ink-quiet: #8392a5;
+  --ink-table: #778598;
+  --glaze: #39b6a3;
+  --glaze-btn: #29a391;
+  --glaze-ink: #041a16;
+  --glaze-light: #76d7c6;
+  --update-bg: #1b2724;
+  --update-edge: #2b463f;
+  --warn: #e6b36a;
+  --warn-edge: #6b5631;
+  --leave-edge: #6a5236;
+  --dot: #565b64;
+  --dot-busy: #6e757f;
+  --dot-bad: #7a3b2e;
+  --switch: #232528;
+  --switch-knob: #6f757e;
+  --switch-knob-on: #ffffff;
+  --pot-edge: #1d1f21;
+  --pot-body: #29a391;
+  --pot-crackle: #202226;
+  --pot-rim: #76d7c6;
+  --tint-rgb: 255, 255, 255;
+  --shadow-rgb: 0, 0, 0;
+  --glaze-rgb: 57, 182, 163;
+  --glaze-light-rgb: 118, 215, 198;
+  --warn-rgb: 230, 179, 106;
+  --stage-rgb: 13, 14, 15;
+  --kiln-rgb: 27, 29, 31;
+  --scrim-rgb: 12, 13, 15;
+  --cinema-rgb: 10, 11, 12;
+}
+:root[data-look="dark"][data-dark="celadon"] {   /* Celadon at night */
+  color-scheme: dark;
+  --kiln: #1d211f;
+  --clay: #2d3330;
+  --well: #181d1b;
+  --stage: #0f1110;
+  --card: #1a1f1d;
+  --sunk: #151816;
+  --raised: #222725;
+  --shelf: #222724;
+  --pic: #212624;
+  --avatar: #2b312f;
+  --placeholder: #242a28;
+  --line: #3f4945;
+  --edge: #2b312f;
+  --edge-soft: #2f3633;
+  --edge-strong: #343c38;
+  --edge-faint: #222624;
+  --text: #d6f0e9;
+  --muted: #99bbb2;
+  --faint: #76938c;
+  --ink-soft: #b2d7cd;
+  --ink-tool: #c1e8de;
+  --ink-tab-on: #e7fff9;
+  --ink-mono: #b1d3ca;
+  --ink-count: #e2f6f2;
+  --ink-quiet: #81a79d;
+  --ink-table: #80a199;
+  --glaze: #47baa8;
+  --glaze-btn: #36a897;
+  --glaze-ink: #092722;
+  --glaze-light: #8ad5c7;
+  --update-bg: #24302d;
+  --update-edge: #344f48;
+  --warn: #e6b36a;
+  --warn-edge: #6b5631;
+  --leave-edge: #6a5236;
+  --dot: #56635d;
+  --dot-busy: #6f7e77;
+  --dot-bad: #7a3b2e;
+  --switch: #232826;
+  --switch-knob: #707d77;
+  --switch-knob-on: #ffffff;
+  --pot-edge: #1d211f;
+  --pot-body: #36a897;
+  --pot-crackle: #202624;
+  --pot-rim: #8ad5c7;
+  --tint-rgb: 255, 255, 255;
+  --shadow-rgb: 0, 0, 0;
+  --glaze-rgb: 71, 186, 168;
+  --glaze-light-rgb: 138, 213, 199;
+  --warn-rgb: 230, 179, 106;
+  --stage-rgb: 15, 17, 16;
+  --kiln-rgb: 29, 33, 31;
+  --scrim-rgb: 12, 15, 14;
+  --cinema-rgb: 10, 12, 11;
+}
+:root[data-look="dark"][data-dark="washi"] {   /* Washi at night */
+  color-scheme: dark;
+  --kiln: #252018;
+  --clay: #3b3124;
+  --well: #221c13;
+  --stage: #13100c;
+  --card: #241e16;
+  --sunk: #1c1812;
+  --raised: #2d261c;
+  --shelf: #2c261c;
+  --pic: #2c251c;
+  --avatar: #393023;
+  --placeholder: #31291d;
+  --line: #554632;
+  --edge: #393023;
+  --edge-soft: #3f3426;
+  --edge-strong: #463a29;
+  --edge-faint: #2c251c;
+  --text: #ead4c3;
+  --muted: #b6a293;
+  --faint: #9b8a7e;
+  --ink-soft: #d7c2b2;
+  --ink-tool: #e8d2c1;
+  --ink-tab-on: #fff1e7;
+  --ink-mono: #d3c0b1;
+  --ink-count: #e3f6f2;
+  --ink-quiet: #a79181;
+  --ink-table: #9a8575;
+  --glaze: #4cb6a5;
+  --glaze-btn: #3aa594;
+  --glaze-ink: #0a2722;
+  --glaze-light: #8dd3c6;
+  --update-bg: #25302d;
+  --update-edge: #354f48;
+  --warn: #e6b36a;
+  --warn-edge: #6b5631;
+  --leave-edge: #6a5236;
+  --dot: #726047;
+  --dot-busy: #917b5c;
+  --dot-bad: #7a3b2e;
+  --switch: #2d271e;
+  --switch-knob: #8d7a5f;
+  --switch-knob-on: #ffffff;
+  --pot-edge: #262019;
+  --pot-body: #3aa594;
+  --pot-crackle: #292117;
+  --pot-rim: #8dd3c6;
+  --tint-rgb: 255, 255, 255;
+  --shadow-rgb: 0, 0, 0;
+  --glaze-rgb: 76, 182, 165;
+  --glaze-light-rgb: 141, 211, 198;
+  --warn-rgb: 230, 179, 106;
+  --stage-rgb: 19, 16, 12;
+  --kiln-rgb: 37, 32, 24;
+  --scrim-rgb: 18, 14, 9;
+  --cinema-rgb: 15, 12, 7;
+}
+:root[data-look="dark"][data-dark="smoke"] {   /* Smoke and clay at night */
+  color-scheme: dark;
+  --kiln: #26211d;
+  --clay: #3a322b;
+  --well: #1f1a16;
+  --stage: #11100e;
+  --card: #201d19;
+  --sunk: #181614;
+  --raised: #282521;
+  --shelf: #282421;
+  --pic: #272420;
+  --avatar: #332f2a;
+  --placeholder: #2b2723;
+  --line: #4c453c;
+  --edge: #332f2a;
+  --edge-soft: #38332d;
+  --edge-strong: #3e3831;
+  --edge-faint: #282420;
+  --text: #f1e3d6;
+  --muted: #b8a696;
+  --faint: #99897b;
+  --ink-soft: #d7c4b3;
+  --ink-tool: #e8d3c1;
+  --ink-tab-on: #fff2e7;
+  --ink-mono: #d3c1b1;
+  --ink-count: #d9f5f0;
+  --ink-quiet: #a79381;
+  --ink-table: #9a8675;
+  --glaze: #3fb8a8;
+  --glaze-btn: #2fa596;
+  --glaze-ink: #06201c;
+  --glaze-light: #7fd6c8;
+  --update-bg: #1f2b28;
+  --update-edge: #2f4a44;
+  --warn: #e6b36a;
+  --warn-edge: #6b5631;
+  --leave-edge: #6a5236;
+  --dot: #665d53;
+  --dot-busy: #83776a;
+  --dot-bad: #7a3b2e;
+  --switch: #292622;
+  --switch-knob: #81776c;
+  --switch-knob-on: #ffffff;
+  --pot-edge: #26211d;
+  --pot-body: #2fa596;
+  --pot-crackle: #1f1a16;
+  --pot-rim: #7fd6c8;
+  --tint-rgb: 255, 255, 255;
+  --shadow-rgb: 0, 0, 0;
+  --glaze-rgb: 63, 184, 168;
+  --glaze-light-rgb: 127, 214, 200;
+  --warn-rgb: 230, 179, 106;
+  --stage-rgb: 17, 16, 14;
+  --kiln-rgb: 38, 33, 29;
+  --scrim-rgb: 15, 14, 12;
+  --cinema-rgb: 13, 11, 10;
+}
+:root[data-look="dark"][data-dark="clear"] {   /* Clear at night */
+  color-scheme: dark;
+  --kiln: #1c1c1b;
+  --clay: #2e2e2b;
+  --well: #1b1b1a;
+  --stage: #0c0c0b;
+  --card: #1a1a18;
+  --sunk: #151514;
+  --raised: #262523;
+  --shelf: #232321;
+  --pic: #252423;
+  --avatar: #302f2d;
+  --placeholder: #282826;
+  --line: #4d4c48;
+  --edge: #31312e;
+  --edge-soft: #373633;
+  --edge-strong: #40403c;
+  --edge-faint: #252523;
+  --text: #f5f2f0;
+  --muted: #beb7b3;
+  --faint: #918a85;
+  --ink-soft: #cdc3bd;
+  --ink-tool: #ddd3cc;
+  --ink-tab-on: #f9f2ed;
+  --ink-mono: #c9c0ba;
+  --ink-count: #d9f5f0;
+  --ink-quiet: #ada59f;
+  --ink-table: #a09892;
+  --glaze: #3fb8a8;
+  --glaze-btn: #2fa596;
+  --glaze-ink: #06201c;
+  --glaze-light: #7fd6c8;
+  --update-bg: #1f2b28;
+  --update-edge: #2f4a44;
+  --warn: #e6b36a;
+  --warn-edge: #6b5631;
+  --leave-edge: #6a5236;
+  --dot: #5f5f5a;
+  --dot-busy: #7a7973;
+  --dot-bad: #7a3b2e;
+  --switch: #262625;
+  --switch-knob: #797873;
+  --switch-knob-on: #ffffff;
+  --pot-edge: #20201e;
+  --pot-body: #2fa596;
+  --pot-crackle: #282826;
+  --pot-rim: #7fd6c8;
+  --tint-rgb: 255, 255, 255;
+  --shadow-rgb: 0, 0, 0;
+  --glaze-rgb: 63, 184, 168;
+  --glaze-light-rgb: 127, 214, 200;
+  --warn-rgb: 230, 179, 106;
+  --stage-rgb: 12, 12, 11;
+  --kiln-rgb: 28, 28, 27;
+  --scrim-rgb: 14, 14, 13;
+  --cinema-rgb: 11, 11, 11;
+}
+/* ----- end of the dark look's styles ----- */
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--stage); color: var(--text); }
@@ -879,7 +1172,7 @@ a { color: var(--glaze-light); }
 .acct-row:hover { border-color: var(--line); }
 .acct-row.on { border-color: var(--glaze); }
 .acct-handle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tick { color: var(--glaze); font-weight: 700; }
+.tick { color: var(--glaze-light); font-weight: 700; }   /* DM11: the ✓ by the account in use, 4.5 like words */
 .acct-add, .acct-out {
   display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; margin-top: 4px;
   border: 1px solid var(--line); border-radius: 8px; background: rgba(var(--tint-rgb),.05); color: var(--text); cursor: pointer;
