@@ -15,7 +15,7 @@
 //   - "Always" choices per account and game, in this browser (Q37).
 // Uses @atproto/oauth-client-browser 0.5.8 (as the site and the Foundry). createAuth takes the library's
 // exports (loaded when needed), so the browser checks can hand in a stand-in (test/browser/oauth-standin.js).
-import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, coversFriendSpace, coversTilePlacing, coversPrivateTiles, coversTileSharing, TABLES, GAME_SAVES, ROOMS } from './config.js';
+import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, coversFriendSpace, coversTilePlacing, coversPrivateTiles, coversTileSharing, coversTileCopy, TILE_COPY_SCOPE, TABLES, GAME_SAVES, ROOMS } from './config.js';
 import { coversUploads, coversAnyUploads } from './worlds.js';
 
 export class SignInNeeded extends Error {}
@@ -252,6 +252,8 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
     coversTileSharing(did) { return coversTileSharing(scopes.get(did), did); },
     /** Does this account's sign-in cover everything Raku does (the whole "Raku" set)? */
     coversAll(did) { return coversRaku(scopes.get(did)); },
+    // Copying a tile here (claude/raku-copy-tile-plan.md): writing the tile record and uploading its files, both.
+    coversTileCopy(did) { const sc = scopes.get(did); return coversTileCopy(sc) && coversAnyUploads(sc); },
 
     // Call straight from a click, before anything that waits: browsers only allow a new window then.
     // Returns the window, or null when it was blocked.
@@ -372,6 +374,33 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
       if (res.status === 403 || body.error === 'ScopeMissingError' || /scope/i.test(String(body.error || ''))) {
         scopes.set(did, '');                    // the server says this sign-in doesn't cover it: ask again
         throw Object.assign(new Error('This sign-in no longer allows this. Sign in again to approve “Raku”.'), { code: 'scope' });
+      }
+      if (!res.ok) throw new Error(body.message || body.error || `The server answered ${res.status}`);
+      return { uri: body.uri, cid: body.cid };
+    },
+
+    // Writes a new record with a key the server makes (com.atproto.repo.createRecord): copying a tile to this account
+    // (claude/raku-copy-tile-plan.md). → { uri, cid }. A refusal for the permission comes back as code 'copy-scope' and the
+    // account no longer counts as able to copy tiles (its other permissions are kept).
+    async createRecord(did, { collection, record, validate }) {
+      if (!sessions.has(did) && !(await restore(did))) throw new SignInNeeded('signed out');
+      let res;
+      try {
+        res = await sessions.get(did).fetchHandler('/xrpc/com.atproto.repo.createRecord', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ repo: did, collection, record, ...(validate === false ? { validate: false } : {}) }),
+        });
+      } catch (err) {
+        if (/token|session|refresh|revoked|auth/i.test(String(err && (err.name + ' ' + err.message)))) { forget(did, 'ran-out'); throw new SignInNeeded(String(err.message)); }
+        throw err;
+      }
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401) { forget(did, 'ran-out'); throw new SignInNeeded(body.message || 'unauthorized'); }
+      if (res.status === 403 || body.error === 'ScopeMissingError' || /scope/i.test(String(body.error || ''))) {
+        const kept = String(scopes.get(did) || '').split(/\s+/).filter((t) => t && t !== TILE_COPY_SCOPE && !t.startsWith(`repo:${collection}`)).join(' ');
+        scopes.set(did, kept);
+        throw Object.assign(new Error('This sign-in doesn’t allow copying tiles yet. Sign in again to allow it.'), { code: 'copy-scope' });
       }
       if (!res.ok) throw new Error(body.message || body.error || `The server answered ${res.status}`);
       return { uri: body.uri, cid: body.cid };

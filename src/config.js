@@ -415,6 +415,14 @@ export function coversPrivateTiles(scope, did = null) {
 export function coversTileSharing(scope, did = null) {
   return spaceAllows(readGrant(scope), { spaceType: PRIVATE_TILES.space, manage: 'update' }, did);
 }
+// Copying your own tiles to another of your accounts (claude/raku-copy-tile-plan.md, Dec 15 2026; the Wheel). The tile's
+// record is another app's type, so it can't go in the "Raku" set (a set carries only its own namespace): it's asked beside
+// the set, create only (Raku never changes or deletes a tile), by the copy sheet's "Sign in again to allow copying tiles"
+// on the account copied to. The files go up with the any-type upload permission (UPLOADS_ANY). Not declared yet
+// (declaredScope() is unchanged until the Wheel's stage, with deploy.yml's line in the same push).
+export const TILE_COPY_SCOPE = `repo:${COLLECTION}?action=create`;
+/** May this sign-in write a tile record (ing.dasl.masl) to its own public repo? (Its files: the upload permission.) */
+export function coversTileCopy(scope) { return has(readGrant(scope), 'repo', COLLECTION); }
 /** Does a sign-in's permissions cover everything in "Raku"? (A sign-in from before WP5 doesn't, nor a refused one.) */
 export function coversRaku(scope) {
   const g = readGrant(scope);
