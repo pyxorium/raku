@@ -1539,6 +1539,37 @@ session's live messages still reach every copy in the room; the gate is the hone
 - Unit tests: `test/room-private.test.mjs`. Against Bluesky's own server code: the chat's
   `claude/blocks-private-worlds-tools/check-s3-pds.mjs`.
 
+## The Wheel (Dec 2026): copying a tile to another of your accounts
+
+The Wheel (`claude/raku-copy-tile-plan.md`, the owner's idea, Dec 15 2026) is Raku's workshop: a place in Discover, right
+under Make a tile (`raku:discover/wheel`, a wheel icon), for tools that work on your own tiles and accounts. Its first
+tool copies one of your tiles to another of your accounts: the same tile, every file the same, at a new address (begun
+as a workaround when Colibri stopped showing tiles kept on Bluesky's servers, whose `getBlob` now redirects to Cloudflare
+R2; useful for backups, moving server, publishing under a project account).
+- **Where you start** (`src/wheel-page.js`): a gallery of your tiles, one section per account signed in here (the account
+  in use open, the others folded until you tap their heading, each with its tile count), or a box to paste a tile's
+  address (at:// or a Raku link). Only your own accounts' tiles: someone else's tile is refused plainly, as is a private
+  tile. Copying lives only here, not on a tile's bar (owner: it's rare, and the bar is full).
+- **The sheet:** the tile's name, which account it's in, how many files and how big; which of your other accounts it
+  goes to (or Add another account, which asks for copying at once); "already has this tile" with its address, Open it,
+  and Make another copy anyway; then the one extra permission, "Sign in again to allow copying tiles" (`copyScope()`:
+  the set, uploads of any type, and `repo:ing.dasl.masl?action=create`, the tile record being another app's type, so it
+  can't go in the set), after which the account in use stays the one you chose; then Copy: a row per file
+  ("[12/21] /game.wasm 529 KB ✓"), a bar and "4.6 of 8.1 MB", Stop; the new address with Copy and Open in Raku, and a line
+  that posts keep showing the old tile until edited. A failed file shows in red with plain words, the note that files
+  copied so far are harmless, and Try this file again, which carries on. No CIDs anywhere (owner). Raku's sign-in
+  promise is unchanged: copying is explained in the Wheel.
+- **The work** (`src/copy-tile.js`, no DOM, stage 1): every file once, from Raku's kept files or the source's server
+  (`sync.getBlob`, its redirect followed), checked against its CID; uploaded to the other account with its type, the
+  server's reference kept only at the same CID; the same record with those references, a fresh `createdAt`, nothing
+  pointing back, the manifest `cid` worked out again only if a server recorded a type differently (then said); read back
+  and compared.
+- `src/auth.js`: `createRecord`, `coversTileCopy`, and `keepUploads` keeping copying when an account that may copy signs
+  in again for anything else. `src/config.js`: `TILE_COPY_SCOPE`, `copyScope()`, `declaredScope()` (and deploy.yml's
+  line with it).
+- Unit tests: `test/copy-tile.test.mjs`. Browser check: `test/browser/check_wheel.py` (26 checks; file reads answered
+  with a 307 to another host, as Bluesky's servers do).
+
 ## Try it
 
 ```
@@ -1572,6 +1603,8 @@ and open http://127.0.0.1:5181/.
 | `src/tabs.js` | the tabs as data (history with a state beside each place, the cap, the page address) |
 | `src/app.js` | the page: tab strip, address bar, panes, the first screen |
 | `src/picks.js`, `src/picks.baked.js` | the first screen's picks as baked by `npm run bake-picks` (`scripts/bake-picks.mjs`; banners in `public/picks/`) |
+| `src/wheel-page.js` | the Wheel in Discover: the copy tool's gallery, paste box and sheet |
+| `src/copy-tile.js` | copying a tile to another of your accounts: reading, checking and uploading its files, writing its record (no DOM) |
 | `src/frame-guard.js` | refusing to run inside another site's frame |
 | `src/icons.js` | Raku's own icons, drawn (back, forward, reload, new tab, close, shelf, star, person; stage 6: compass, search, news, people; stage 6c: clock, brush) |
 | `src/shelf-store.js` | your shelf as data (this browser's storage, Export and Import) |

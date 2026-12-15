@@ -97,7 +97,7 @@ test("reading a grant: every form a server writes, the probe's grouped form too"
 test('on this computer a loopback sign-in back to 127.0.0.1; elsewhere the description file', () => {
   const local = clientIdFor({ hostname: '127.0.0.1', port: '5180' });
   assert.match(local, /^http:\/\/localhost\?redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A5180%2F&scope=/);
-  assert.ok(decodeURIComponent(local).endsWith(`scope=${fullScope()} blob:*/*`), "since worlds (W10): everything Raku may ask for (uploads of any type since E-10)");
+  assert.ok(decodeURIComponent(local).endsWith(`scope=${fullScope()} blob:*/* repo:ing.dasl.masl?action=create`), "since worlds (W10): everything Raku may ask for (uploads of any type since E-10; the tile record since the Wheel)");
   assert.equal(clientIdFor({ hostname: 'raku.lexicographer.space', port: '' }), SIGNIN.clientId);
 });
 

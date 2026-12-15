@@ -2183,3 +2183,65 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
 .private-tile-hint > svg { flex: none; color: var(--glaze); }
 .world-test-tile code { word-break: break-all; font-size: 0.85em; }
 .world-tools button.lab-tile { border-style: dashed; }
+
+/* ---------- the Wheel (claude/raku-copy-tile-plan.md, Dec 15 2026): Raku's workshop in Discover, its copy tool ---------- */
+.wh-tool h2 { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; font-size: 17px; font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--text); }
+.wh-tool h2 .icon, .wh-tool h2 svg { color: var(--glaze); flex: none; }
+.wh-line { margin: 0 0 10px; color: var(--muted); font-size: 14px; line-height: 1.5; max-width: 68ch; }
+.wh-line.small { font-size: 13px; color: var(--faint); }
+.wh-paste { display: grid; gap: 6px; margin: 14px 0 18px; }
+.wh-paste-label { font-size: 12.5px; color: var(--muted); }
+.wh-paste-row { display: flex; gap: 8px; }
+.wh-paste-input, .wh-address {
+  flex: 1; min-width: 0; height: 38px; padding: 0 12px; border-radius: 8px; background: var(--well); color: var(--text);
+  border: 1px solid var(--line); font: inherit; font-size: 13.5px;
+}
+.wh-paste-input:focus, .wh-address:focus { outline: none; border-color: var(--glaze); box-shadow: 0 0 0 2px rgba(var(--glaze-rgb),.25); }
+.wh-paste-row button, .wh-address-row button {
+  min-height: 38px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: rgba(var(--tint-rgb),.06); color: var(--text); cursor: pointer;
+}
+.wh-paste-row button.primary { background: var(--glaze-btn); border-color: var(--glaze-btn); color: var(--glaze-ink); font-weight: 600; }
+.wh-paste-row button:disabled { opacity: .5; cursor: default; }
+.wh-account { margin: 0 0 10px; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); }
+.wh-account > summary {
+  display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; cursor: pointer; list-style: none; color: var(--text);
+}
+.wh-account > summary::-webkit-details-marker { display: none; }
+.wh-account > summary svg { flex: none; color: var(--muted); transition: transform .15s ease; }
+.wh-account[open] > summary svg { transform: rotate(90deg); }
+.wh-account > summary:hover { background: rgba(var(--tint-rgb),.04); }
+.wh-account[open] > summary { border-bottom: 1px solid var(--edge); }
+.wh-av { display: inline-flex; flex: none; }
+.wh-handle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.wh-inuse { color: var(--glaze-light); font-size: 12.5px; }
+.wh-count { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.wh-account > .dv-status { margin: 12px 14px 0; }
+.wh-account > .dv-status:empty { display: none; }
+.wh-cards { padding: 14px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.wh-account > .more { margin: 0 auto 14px; }
+
+/* the copy sheet */
+.wh-facts { color: var(--muted); font-size: 13.5px; }
+.wh-sub { margin: 12px 0 6px !important; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.wh-wait { color: var(--muted); }
+.wh-rows { list-style: none; margin: 10px 0 8px; padding: 6px 0; max-height: 220px; overflow: auto; border-radius: 9px; background: var(--well); border: 1px solid var(--edge); font-size: 13px; }
+.wh-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 5.5em; align-items: baseline; gap: 10px; padding: 3px 12px; }
+.wh-n { color: var(--faint); font-variant-numeric: tabular-nums; }
+.wh-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.wh-size { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.wh-mark { color: var(--muted); text-align: right; }
+.wh-row[data-state="done"] .wh-mark { color: var(--glaze-light); font-weight: 700; }
+.wh-row[data-state="failed"] .wh-mark, .wh-row[data-state="failed"] .wh-name { color: var(--warn); }
+.wh-bar { height: 8px; border-radius: 99px; background: var(--well); border: 1px solid var(--edge); overflow: hidden; }
+.wh-bar-fill { height: 100%; width: 0; background: var(--glaze); transition: width .2s ease; }
+.wh-total { margin: 6px 0 0 !important; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.wh-after:empty { display: none; }
+.wh-after { margin-top: 8px; }
+.wh-address-row { display: flex; gap: 8px; margin: 0 0 6px; }
+.wh-address { font-size: 12.5px; color: var(--ink-soft); }
+@media (max-width: 640px) {
+  .wh-row { grid-template-columns: minmax(0, 1fr) auto 4.5em; }
+  .wh-n { display: none; }
+  .wh-paste-row { flex-wrap: wrap; }
+  .wh-paste-row button { flex: 1; }
+}

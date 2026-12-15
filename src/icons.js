@@ -33,6 +33,10 @@ const PATHS = {
   info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 11v5.5', 'M12 7.6v.1'],
   // stage 9: Install Raku in the account menu
   install: ['M12 4v10.5', 'M7.5 10l4.5 4.5 4.5-4.5', 'M5 19.5h14'],
+  // the Wheel (claude/raku-copy-tile-plan.md, Dec 15 2026): a wheel with six spokes; its copy tool (two pages); a fold
+  wheel: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M12 3v7', 'M12 14v7', 'M4.2 7.5l6.1 3.5', 'M13.7 13l6.1 3.5', 'M4.2 16.5l6.1-3.5', 'M13.7 11l6.1-3.5'],
+  copy: ['M9 9h10.5v11.5H9z', 'M5 15.5H4.5V4h11v.5'],
+  chevron: ['M9 6l6 6-6 6'],
   brush: ['M10.2 12.4l8.3-8.3a1.8 1.8 0 0 1 2.5 2.5l-8.3 8.3', 'M8.6 13.4a3.1 3.1 0 0 1 3.1 3.1c0 2.6-2.6 4.1-6.7 4.1 1-1 1.3-2.2 1.3-3.5a3.1 3.1 0 0 1 2.3-3.7z'],
   // a tile post's Share button (claude/raku-post-links-plan.md, SL2): a curved arrow, as Bluesky's; Copy link: two links of a chain
   share: ['M14 5l6 6-6 6', 'M20 11h-9a6 6 0 0 0-6 6v2'],

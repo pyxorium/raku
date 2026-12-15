@@ -20,7 +20,10 @@ createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   if (path === '/' || path === '/index.html') { res.writeHead(200, { 'content-type': TYPES['.html'] }); return res.end(html); }
   for (const f of [join(W, 'site', path), join(W, 'override', path), join(RAKU, 'public', path)]) {
-    try { const b = await readFile(f); res.writeHead(200, { 'content-type': TYPES[extname(f)] || 'application/octet-stream' }); return res.end(b); } catch {}
+    // (check_wheel.py: files under /r2/ stand in for the storage host a server's getBlob redirects to; like Cloudflare R2's
+    // answers they carry CORS, which a redirected cross-origin fetch needs)
+    const cors = path.startsWith('/r2/') ? { 'access-control-allow-origin': '*' } : {};
+    try { const b = await readFile(f); res.writeHead(200, { 'content-type': TYPES[extname(f)] || 'application/octet-stream', ...cors }); return res.end(b); } catch {}
   }
   // Stage 9: like the real built site, there's always a version.json (the bundle's id: --define:__RAKU_BUILD__='"test-1"').
   if (path === '/version.json') { res.writeHead(200, { 'content-type': TYPES['.json'] }); return res.end(JSON.stringify({ build: 'test-1' })); }

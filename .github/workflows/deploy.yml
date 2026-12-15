@@ -25,8 +25,8 @@ jobs:
       - run: npm run build
       - name: Check the built page carries its security policy
         run: grep -q 'http-equiv="Content-Security-Policy"' dist/index.html
-      - name: Check the sign-in description file names Raku's own address and asks for "Raku" (and, since private tiles, uploads of any type)
-        run: node -e "const m=JSON.parse(require('fs').readFileSync('dist/client-metadata.json','utf8')); const c=require('fs').readFileSync('public/CNAME','utf8').trim(); if (m.client_id !== 'https://'+c+'/client-metadata.json' || m.redirect_uris[0] !== 'https://'+c+'/' || m.scope !== 'atproto include:cafe.thunderbird.authRaku blob:*/*') process.exit(1)"
+      - name: Check the sign-in description file names Raku's own address and asks for "Raku" (and, since private tiles, uploads of any type; since the Wheel, writing a tile record)
+        run: node -e "const m=JSON.parse(require('fs').readFileSync('dist/client-metadata.json','utf8')); const c=require('fs').readFileSync('public/CNAME','utf8').trim(); if (m.client_id !== 'https://'+c+'/client-metadata.json' || m.redirect_uris[0] !== 'https://'+c+'/' || m.scope !== 'atproto include:cafe.thunderbird.authRaku blob:*/* repo:ing.dasl.masl?action=create') process.exit(1)"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

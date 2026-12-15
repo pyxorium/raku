@@ -34,7 +34,7 @@ test('the permissions: sharing (manage=update), reading friends’ worlds (autho
   assert.ok(!coversSharing(`space:${W}?manage=create`, ME), 'making a space is not changing its members');
   // and nothing new to declare: the set already holds all three (stage 1); since E1 the tiles' three too, and uploads of
   // any type beside the set (E-10)
-  assert.equal(declaredScope(), 'atproto include:cafe.thunderbird.authRaku blob:*/*');
+  assert.equal(declaredScope(), 'atproto include:cafe.thunderbird.authRaku blob:*/* repo:ing.dasl.masl?action=create');   // (since the Wheel, Dec 15 2026: the tile record too)
   assert.equal(rakuSet().space.length, 6);
 });
 

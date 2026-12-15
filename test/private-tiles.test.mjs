@@ -45,7 +45,7 @@ test('the address box (E-1, E-6): a tile in a private world\'s space or a privat
 });
 
 test('the permissions (E-10, E-11): uploads of any type beside the set; the tiles\' spaces in it; older sign-ins keep the rest', () => {
-  assert.equal(declaredScope(), `${RAKU_SCOPE} blob:*/*`);
+  assert.equal(declaredScope(), `${RAKU_SCOPE} blob:*/* repo:ing.dasl.masl?action=create`, 'since the Wheel: the tile record too');
   assert.equal(WORLD_SCOPE, `${RAKU_SCOPE} blob:*/*`, 'saving a world asks the same now');
   assert.ok(coversAnyUploads(WORLD_SCOPE) && coversUploads(WORLD_SCOPE), 'any type covers the worlds\' two');
   const OLDER = `${RAKU_SCOPE} blob:application/gzip blob:image/jpeg`;

@@ -15,7 +15,7 @@
 //   - "Always" choices per account and game, in this browser (Q37).
 // Uses @atproto/oauth-client-browser 0.5.8 (as the site and the Foundry). createAuth takes the library's
 // exports (loaded when needed), so the browser checks can hand in a stand-in (test/browser/oauth-standin.js).
-import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, coversFriendSpace, coversTilePlacing, coversPrivateTiles, coversTileSharing, coversTileCopy, TILE_COPY_SCOPE, TABLES, GAME_SAVES, ROOMS } from './config.js';
+import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, copyScope, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, coversFriendSpace, coversTilePlacing, coversPrivateTiles, coversTileSharing, coversTileCopy, TILE_COPY_SCOPE, TABLES, GAME_SAVES, ROOMS } from './config.js';
 import { coversUploads, coversAnyUploads } from './worlds.js';
 
 export class SignInNeeded extends Error {}
@@ -129,9 +129,13 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
   // An account that may already upload worlds' files (W10) keeps that when it signs in again for anything else (hearts,
   // a game, a post): asking only "Raku" would replace its sign-in with one that can't (as the Foundry's Post step keeps
   // the importer's permission).
+  // Since the Wheel (Dec 15 2026): an account that may copy tiles here keeps that too, whatever it signs in again for.
   function keepUploads(input, scope) {
     const did = accounts.list().find((a) => a.did === input || a.handle === input)?.did;
-    return did && scope === RAKU_SCOPE && coversUploads(scopes.get(did)) ? WORLD_SCOPE : scope;
+    if (!did) return scope;
+    const had = scopes.get(did);
+    if ((scope === RAKU_SCOPE || scope === WORLD_SCOPE) && coversTileCopy(had) && coversAnyUploads(had)) return copyScope();
+    return scope === RAKU_SCOPE && coversUploads(had) ? WORLD_SCOPE : scope;
   }
   function forget(did, why = 'signed-out') {
     sessions.delete(did);

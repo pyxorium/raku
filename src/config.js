@@ -242,8 +242,10 @@ export const recordLink = (uri) => `https://pdsls.dev/${uri}`;
 export const fullScope = () => RAKU_SCOPE;
 /** Everything Raku may ask for (client-metadata.json's scope, and the loopback sign-in's on this computer): the set, and
  *  since worlds (W10) an upload permission, asked only by "Sign in again to allow saving worlds" (or, since part E1,
- *  placing a tile privately): uploads of any file type since E-10 (Dec 13 2026), in place of the two worlds' types. */
-export const declaredScope = () => WORLD_SCOPE;
+ *  placing a tile privately): uploads of any file type since E-10 (Dec 13 2026), in place of the two worlds' types; and
+ *  since the Wheel (Dec 15 2026, claude/raku-copy-tile-plan.md) writing a tile record, asked only by "Sign in again to
+ *  allow copying tiles" (COPY_SCOPE). deploy.yml checks this word for word: change both in the same push. */
+export const declaredScope = () => copyScope();
 /** What the "Raku" set holds: the same lists as lexicons/cafe.thunderbird.authRaku.json (test/publish-lexicons.test.mjs
  *  checks they agree). The records Raku writes, and the methods it asks passes for. */
 export function rakuSet() {
@@ -418,9 +420,12 @@ export function coversTileSharing(scope, did = null) {
 // Copying your own tiles to another of your accounts (claude/raku-copy-tile-plan.md, Dec 15 2026; the Wheel). The tile's
 // record is another app's type, so it can't go in the "Raku" set (a set carries only its own namespace): it's asked beside
 // the set, create only (Raku never changes or deletes a tile), by the copy sheet's "Sign in again to allow copying tiles"
-// on the account copied to. The files go up with the any-type upload permission (UPLOADS_ANY). Not declared yet
-// (declaredScope() is unchanged until the Wheel's stage, with deploy.yml's line in the same push).
+// on the account copied to. The files go up with the any-type upload permission (UPLOADS_ANY). Declared since the Wheel's
+// stage (declaredScope(), deploy.yml's line).
 export const TILE_COPY_SCOPE = `repo:${COLLECTION}?action=create`;
+/** What "Sign in again to allow copying tiles" asks: everything "Sign in again to allow saving worlds" asks, and the tile
+ *  record. (A function of WORLD_SCOPE, defined further down: read when called.) */
+export const copyScope = () => `${WORLD_SCOPE} ${TILE_COPY_SCOPE}`;
 /** May this sign-in write a tile record (ing.dasl.masl) to its own public repo? (Its files: the upload permission.) */
 export function coversTileCopy(scope) { return has(readGrant(scope), 'repo', COLLECTION); }
 /** Does a sign-in's permissions cover everything in "Raku"? (A sign-in from before WP5 doesn't, nor a refused one.) */

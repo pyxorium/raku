@@ -170,7 +170,7 @@ function way(s) {
 //                              Make a tile), posts (tile posts, Nov 2026)
 //   raku:search/<words>        search results (the words percent-encoded)
 export const DISCOVER_URI = 'raku:discover';
-export const DISCOVER_SOURCES = Object.freeze(['following', 'news', 'posts', 'recent', 'make']);
+export const DISCOVER_SOURCES = Object.freeze(['following', 'news', 'posts', 'recent', 'make', 'wheel']);   // wheel: the Wheel (Dec 15 2026)
 export const discoverUri = (source = null) => (source ? `${DISCOVER_URI}/${source}` : DISCOVER_URI);
 export const searchUri = (query) => `raku:search/${encodeURIComponent(String(query || '').trim())}`;
 export const SEARCH_MAX_CHARS = 200;

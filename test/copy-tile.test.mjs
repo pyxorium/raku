@@ -5,7 +5,9 @@ import { copyTile, copyPlan, findCopy, blobRefs, blobReaderFor, CopyTileError, C
 import { manifestCid } from '../src/private-tiles.js';
 import { rawCid } from '../src/tile-save.js';
 import { createAuth, SignInNeeded } from '../src/auth.js';
-import { TILE_COPY_SCOPE, coversTileCopy, declaredScope, RAKU_SCOPE, WORLD_SCOPE, COLLECTION } from '../src/config.js';
+import { TILE_COPY_SCOPE, coversTileCopy, declaredScope, copyScope, RAKU_SCOPE, WORLD_SCOPE, COLLECTION } from '../src/config.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const TB = 'did:plc:6vxjigxrqizmbo56gojxico3';      // thunderbird.cafe: the tile's own account
 const PX = 'did:plc:pyxariumpyxariumpyxarium';       // a stand-in for pyxarium.com (Eurosky)
@@ -213,13 +215,16 @@ test('reading files: Raku\'s kept files first, through the tile\'s own allowance
   assert.deepEqual(asked[0], ['https://fibercap.us-west.host.bsky.network', TB, s.cids.cPage]);
 });
 
-test('the permission: the tile record beside the set, create only; read in every form; not declared yet', () => {
+test('the permission: the tile record beside the set, create only; read in every form; declared since the Wheel', () => {
   assert.equal(TILE_COPY_SCOPE, 'repo:ing.dasl.masl?action=create');
   assert.ok(coversTileCopy(`${WORLD_SCOPE} ${TILE_COPY_SCOPE}`));
   assert.ok(coversTileCopy('atproto repo?collection=ing.dasl.masl&action=create'), 'the grouped form');
   assert.ok(coversTileCopy('transition:generic'));
   assert.ok(!coversTileCopy(WORLD_SCOPE) && !coversTileCopy(RAKU_SCOPE), 'today\'s sign-ins don\'t cover it');
-  assert.equal(declaredScope(), WORLD_SCOPE, 'unchanged until the Wheel\'s stage (deploy.yml in the same push)');
+  assert.equal(declaredScope(), `${WORLD_SCOPE} ${TILE_COPY_SCOPE}`, 'declared (deploy.yml checks it word for word)');
+  assert.equal(copyScope(), declaredScope());
+  const yml = readFileSync(fileURLToPath(new URL('../.github/workflows/deploy.yml', import.meta.url)), 'utf8');
+  assert.ok(yml.includes(`m.scope !== '${declaredScope()}'`), 'deploy.yml expects the same scope');
 });
 
 // auth.createRecord against a stand-in library (as worlds.test.mjs does for uploads)
@@ -263,4 +268,49 @@ test('auth.createRecord: a new record, the server choosing its key; a refusal ta
   await a3.start();
   await a3.signIn('pyxarium.com', WORLD_SCOPE);
   assert.ok(!a3.coversTileCopy(PX), 'uploads alone aren\'t enough');
+});
+
+// ---------- stage 2: the Wheel ----------
+import { parseTarget, discoverUri, DISCOVER_SOURCES } from '../src/address.js';
+import { SOURCES } from '../src/discover.js';
+import { sizeText, WHEEL_WORDS } from '../src/wheel-page.js';
+
+test('the Wheel: a place in Discover (raku:discover/wheel), under Make a tile, with its wheel icon', () => {
+  assert.deepEqual(parseTarget('raku:discover/wheel'), { ok: true, kind: 'discover', source: 'wheel', uri: discoverUri('wheel') });
+  assert.deepEqual(DISCOVER_SOURCES.slice(-2), ['make', 'wheel']);
+  assert.equal(SOURCES.wheel.label, 'The Wheel');
+  assert.equal(SOURCES.wheel.icon, 'wheel');
+  assert.match(readFileSync(fileURLToPath(new URL('../src/discover.js', import.meta.url)), 'utf8'), /srcButton\('make', ' dv-make'\), srcButton\('wheel', ' dv-wheel'\)/, 'right under Make a tile');
+  assert.match(readFileSync(fileURLToPath(new URL('../src/icons.js', import.meta.url)), 'utf8'), /\n  wheel: \[/);
+});
+
+test('the Wheel\'s words: plain, no addresses; copying explained here, the sign-in promise unchanged', async () => {
+  for (const w of Object.values(WHEEL_WORDS)) {
+    const text = typeof w === 'function' ? w('x') : w;
+    assert.doesNotMatch(text, /bafk|bafy|CID|did:/);
+  }
+  assert.match(WHEEL_WORDS.copyIntro, /original stays where it is/);
+  const { SIGNIN_PROMISE } = await import('../src/config.js');
+  assert.doesNotMatch(SIGNIN_PROMISE, /cop(y|ies)/i, 'owner, Dec 15: explained only in the Wheel');
+  assert.deepEqual([sizeText(0), sizeText(900), sizeText(541696), sizeText(8.1 * 1024 * 1024)], ['0 bytes', '900 bytes', '529 KB', '8.1 MB']);
+});
+
+test('signing in again for anything else keeps copying, when the account may copy (as it keeps uploads)', async () => {
+  const asked = [];
+  const session = (did, scope) => ({ did, getTokenInfo: async () => ({ scope }), fetchHandler: async () => new Response('{}') });
+  const client = { async init() {}, async restore() { throw new Error('none'); }, async revoke() {},
+    async signInPopup(input, opts) { asked.push(opts.scope); return session(PX, opts.scope); }, async signInRedirect(input, opts) { asked.push(opts.scope); } };
+  const lib = { BrowserOAuthClient: { load: async () => client }, LoginContinuedInParentWindowError: class extends Error {} };
+  const auth = createAuth(async () => lib, { storage: memStore(), loc: { hostname: 'raku.lexicographer.space', port: '' }, handleFor: async () => 'pyxarium.com' });
+  await auth.start();
+  await auth.signIn('pyxarium.com', RAKU_SCOPE);
+  assert.equal(asked.at(-1), RAKU_SCOPE, 'an ordinary sign-in asks only "Raku"');
+  await auth.signIn('pyxarium.com', copyScope());
+  assert.ok(auth.coversTileCopy(PX));
+  await auth.signIn('pyxarium.com', RAKU_SCOPE);           // e.g. "Sign in again to heart"
+  assert.equal(asked.at(-1), copyScope(), 'kept');
+  await auth.signIn('pyxarium.com', WORLD_SCOPE);          // "Sign in again to allow saving worlds"
+  assert.equal(asked.at(-1), copyScope(), 'kept there too');
+  await auth.signInHere('pyxarium.com', RAKU_SCOPE, 'signin');
+  assert.equal(asked.at(-1), copyScope(), 'and in this tab');
 });

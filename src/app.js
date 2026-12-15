@@ -593,6 +593,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     return {
       p, tab, kit, shelf, tabs, resolver, moderation, openNew, say, drawChrome, discover, linkMessage, player, autoplay, postBox, ways,
       auth, hearts, heartSignIn, comments, commentSignIn, labTiles,
+      // the Wheel (Dec 15 2026): Raku's kept files (a tile open in a tab is copied from memory), where its sheet goes,
+      // and keeping the open tabs over a sign-in in this tab
+      files, host: () => stage, keepForReturn: (info) => keep(info),
       alive: () => mine === p.attempt,
       status: (kind, text, ...actions) => status(p, kind, text, ...actions),
       hideStatus: () => hideStatus(p),

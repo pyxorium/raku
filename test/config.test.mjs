@@ -59,7 +59,8 @@ test("the sign-in description file names Raku's own address (a new file since WP
   assert.equal(fullScope(), 'atproto include:cafe.thunderbird.authRaku', 'WP3: one permission set for everything, never a plain wide scope');
   assert.equal(RAKU_SCOPE, fullScope());
   // since worlds (W10): the file also declares the two upload permissions, asked only by "Sign in again to allow saving worlds"
-  assert.equal(m.scope, 'atproto include:cafe.thunderbird.authRaku blob:*/*');
+  // since the Wheel (Dec 15 2026): and writing a tile record, asked only by "Sign in again to allow copying tiles"
+  assert.equal(m.scope, 'atproto include:cafe.thunderbird.authRaku blob:*/* repo:ing.dasl.masl?action=create');
   // the games', the lounge's and Rooms' own sets keep their names (the Daisy and Seven-Up pages, rooms-lab, older grants)
   assert.equal(ROOMS.scope, 'include:cafe.thunderbird.rooms.authJoin?aud=did:web:relay.rooms.thunderbird.cafe%23rooms_relay');
   for (const t of Object.values(TABLES)) if (t.lounge) assert.match(t.lounge.scope, /^include:cafe\.thunderbird\.[a-z]+\.authLounge\?aud=did:web:[a-z.]+%23[a-z_]+$/);

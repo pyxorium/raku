@@ -61,7 +61,7 @@ test('a sign-in from before the set grew still covers everything else, but not p
 });
 
 test('the declared scope: the space permissions travel inside the set; since E1 (E-10) uploads of any type beside it, as deploy.yml checks', () => {
-  assert.equal(declaredScope(), 'atproto include:cafe.thunderbird.authRaku blob:*/*');
+  assert.equal(declaredScope(), 'atproto include:cafe.thunderbird.authRaku blob:*/* repo:ing.dasl.masl?action=create');   // (since the Wheel, Dec 15 2026: the tile record too)
 });
 
 test('the new wording (stage 1): public or private, and worlds friends share with you', () => {

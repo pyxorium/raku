@@ -10,7 +10,7 @@
 // tab when its card is clicked, and a tile post's tile can play inside its post (Play here, claude/raku-play-here-plan.md).
 //
 // Addresses (address.js): raku:discover, raku:discover/news, raku:discover/posts, raku:discover/recent,
-// raku:discover/following, raku:discover/make, raku:search/<words>.
+// raku:discover/following, raku:discover/make, raku:discover/wheel (the Wheel, Dec 15 2026), raku:search/<words>.
 
 import { PICKS, SEARCH, RECENT, MAKE, FEED, NEWS_PINS, TILE_POSTS, PLAY_HERE, TAKEDOWNS_PAGE, WORLDS, siteLabel, feedUri, postApp, appmosphereCopy, rendererFor } from './config.js';
 import { atUri, discoverUri, searchUri, accountPageUri, parseAddress, parsePost, SHELF_URI, DISCOVER_URI, ABOUT_URI, tilePostUri, TILE_POST_COLLECTION } from './address.js';
@@ -28,6 +28,7 @@ import { createPublicReads } from './bluesky.js';
 import { readPost, threadContext, whenText, groupThreads, ago } from './posts.js';
 import { postCard, threadCard } from './post-card.js';
 import { searchAppmosphere, localMatches } from './search.js';
+import { drawWheel } from './wheel-page.js';
 import { createTilePosts, tileState, readTilePost, songOf, VIDEO_KINDS, tileOf } from './tile-posts.js';
 import { readWorldRecord, sizeLine, licenceName, recipeLine } from './worlds.js';
 import { expandMotion, createAutoplayWatch, autoplaySize, autoplayMayStart } from './play-here.js';
@@ -171,6 +172,8 @@ export const SOURCES = {
   following: { label: 'Following', icon: 'people', blurb: 'New tiles from the accounts on your shelf, newest first.' },
   search: { label: 'Search results', icon: 'search', blurb: '' },
   make: { label: 'Make a tile', icon: 'brush', blurb: '' },
+  // the Wheel (claude/raku-copy-tile-plan.md, Dec 15 2026): Raku's workshop, under Make a tile
+  wheel: { label: 'The Wheel', icon: 'wheel', blurb: '' },
 };
 
 /** Draws Discover in a tab. ctx: the page context (app.js pageContext) with discover and linkMessage. */
@@ -182,7 +185,7 @@ export function drawDiscover(ctx, { source = null, query = '' } = {}) {
   const current = source || sources[0];
   const uriFor = (s) => (s === 'search' ? searchUri(discover.lastQuery) : discoverUri(s));
 
-  p.title = current === 'search' ? `Search: ${query}` : current === 'make' ? 'Make a tile' : 'Discover';
+  p.title = current === 'search' ? `Search: ${query}` : current === 'make' ? 'Make a tile' : current === 'wheel' ? 'The Wheel' : 'Discover';
   p.shownAddress = current === 'search' ? query : '';
   p.keep = null;
   p.state = 'ready';
@@ -208,9 +211,9 @@ export function drawDiscover(ctx, { source = null, query = '' } = {}) {
     type: 'button', class: `dv-src${extra}${s === current ? ' on' : ''}`, 'data-source': s, title: SOURCES[s].label,
     'aria-current': s === current ? 'page' : null, onclick: () => tabs.go(tab.id, uriFor(s)),
   }, icon(SOURCES[s].icon, 20), h('span', { class: 'dv-src-label' }, SOURCES[s].label));
-  // Make a tile sits apart at the bottom of the column (an icon when narrow, the last chip on a phone).
+  // Make a tile sits apart at the bottom of the column (an icon when narrow, the last chip on a phone); the Wheel under it.
   const nav = h('nav', { class: 'dv-sources', 'aria-label': 'Discover' },
-    sources.map((s) => srcButton(s)), h('span', { class: 'dv-src-gap', 'aria-hidden': 'true' }), srcButton('make', ' dv-make'));
+    sources.map((s) => srcButton(s)), h('span', { class: 'dv-src-gap', 'aria-hidden': 'true' }), srcButton('make', ' dv-make'), srcButton('wheel', ' dv-wheel'));
   const left = h('aside', { class: 'dv-left' }, nav);
 
   // ---- centre and right ----
@@ -226,6 +229,7 @@ export function drawDiscover(ctx, { source = null, query = '' } = {}) {
   else if (current === 'posts') drawTilePosts(ctx, centre);
   else if (current === 'recent') drawRecent(ctx, centre);
   else if (current === 'make') drawMake(ctx, centre);
+  else if (current === 'wheel') drawWheel(ctx, centre);
   else drawSearch(ctx, centre, query);
 
   const others = sources.filter((s) => s !== current);
