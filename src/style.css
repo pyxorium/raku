@@ -1993,6 +1993,38 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
 .way-door-label { font-size: 12px; color: var(--glaze-light); text-transform: none; }
 .way-door-name { font-size: 17px; font-weight: 600; }
 .way-door-by { font-size: 13px; color: #cfc6b8; }
+/* A trip into a block world (claude/blocks-pack-animations-plan.md, stage 6; src/world-screen.js): the portal pane's
+   specks in the destination pack's colours (TR1, TR2: written out, as the rest of this screen, and dark in every style,
+   TR6); the pane in front swells past and thins out while the calm field comes up and keeps shimmering (TR4, 1.13 s);
+   the poster fades in at 20% and away just before the screen goes (TR3, TR10); reduce-motion: the pane's still picture,
+   no pass (TR5). The beats as the game's frames: still specks full at the start, the others none; 3 s and 1.5 s. */
+.way-pack-storybook { --way-speck: #fff2b0; --way-glow: #6f8cc8; }
+.way-pack-winter { --way-speck: #ffffff; --way-glow: #93c2e8; }
+.way-pack-mandala { --way-speck: #fff6dc; --way-glow: #e0dce8; }
+.way-specks { position: absolute; inset: 0; pointer-events: none; }
+.way-glow { position: absolute; inset: -10%; opacity: .18; background: radial-gradient(ellipse 55% 50% at 50% 50%, var(--way-glow), transparent 70%);
+  animation: way-glow 3s linear infinite; }
+.way-patch { position: absolute; }
+.way-speck { position: absolute; background: var(--way-speck); opacity: 0; animation: way-still 3s linear infinite; }
+.way-still15 { animation-duration: 1.5s; }
+.way-extra3 { animation-name: way-extra; }
+.way-extra15 { animation-name: way-extra; animation-duration: 1.5s; }
+.way-front { animation: way-pass-front 1.13s cubic-bezier(.45,0,.85,.6) forwards; }
+.way-back { animation: way-pass-back 1.13s cubic-bezier(.2,.6,.4,1) forwards; }
+@keyframes way-still { 0% { opacity: .55; } 25% { opacity: .275; } 50% { opacity: 0; } 75% { opacity: .275; } 100% { opacity: .55; } }
+@keyframes way-extra { 0% { opacity: 0; } 25% { opacity: .275; } 50% { opacity: .55; } 75% { opacity: .275; } 100% { opacity: 0; } }
+@keyframes way-glow { 0% { opacity: .18; } 25% { opacity: .212; } 50% { opacity: .18; } 75% { opacity: .148; } 100% { opacity: .18; } }
+@keyframes way-pass-front { from { transform: scale(1); opacity: 1; filter: blur(0); } to { transform: scale(1.93); opacity: 0; filter: blur(.75px); } }
+@keyframes way-pass-back { from { transform: scale(.75); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.way-world .way-pic { opacity: .2; transition: opacity .4s ease; }
+.way-world .way-pic.way-pic-wait { opacity: 0; }
+.way-world .way-pic.way-pic-out { opacity: 0; transition: opacity .35s ease-in; }
+@media (prefers-reduced-motion: reduce) {
+  .way-speck, .way-glow, .way-back { animation: none; }
+  .way-still3, .way-still15 { opacity: .55; }
+  .way-front { display: none; }
+  .way-world .way-pic { transition: none; }
+}
 .testmark { flex: none; align-self: center; padding: 2px 8px; border-radius: 999px; border: 1px dashed var(--warn); color: var(--warn);
   font-size: 11px; white-space: nowrap; }
 .testmark[hidden] { display: none; }

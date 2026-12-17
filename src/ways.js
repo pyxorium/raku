@@ -118,8 +118,9 @@ export function overrideFor(did, rkey, overrides) {
  *                          DID), titleOf(uri) → a private world's title or null }; a privateWorld door is
  *                          { privateWorld, did, rkey, space, tile, entrance, label, name, by: null }. Without inSpace a
  *                          privateWorld door is broken (a public signpost never leads into a private world).
- *                          (a block world's door: { world, did, rkey, tile, entrance, label, name, by, poster }: tile is the
- *                          tile the world names, at its current version, W11; poster the world picture's CID)
+ *                          (a block world's door: { world, did, rkey, tile, entrance, label, name, by, poster, pack }: tile is
+ *                          the tile the world names, at its current version, W11; poster the world picture's CID; pack the
+ *                          pack it names, or null: the screen's colours, claude/blocks-pack-animations-plan.md TR2)
  *   lookUp(did, rkey)    → signpost(), with its doors when open
  * A door is broken when it isn't a place or a tile, can't be read, its account or tile is hidden in Raku (RW3), or its
  * tile has changed since its place was pointed at it.
@@ -168,7 +169,7 @@ export function createWayReader({ resolver, moderation = null, overrides = null,
       if (!r.world) return { label, broken: r.tooBig ? 'This world is too big to open here.' : "This world can't be opened here." };
       const by = await resolver.checkedHandle(at.did).catch(() => null);
       return { world: `at://${at.did}/${WORLD}/${at.rkey}`, did: at.did, rkey: at.rkey, tile: r.world.tile || defaultTile, pinned: null, place: null,
-        entrance, label, name: r.world.title, by: by || null, poster: r.world.poster || null };
+        entrance, label, name: r.world.title, by: by || null, poster: r.world.poster || null, pack: r.world.pack || null };
     }
     if (typeof dest.place === 'string') {
       const at = parseAtUri(dest.place);
@@ -222,7 +223,7 @@ export function chosenDoor(view, pick) {
 /** What a history entry keeps of a door (tabs.js state), so Back and Forward return without reading again. */
 export const keepDoor = (d) => ({ tile: d.tile, did: d.did, rkey: d.rkey, pinned: d.pinned || null, place: d.place || null,
   entrance: d.entrance || null, label: d.label || '', name: d.name, by: d.by || null,
-  ...(d.world ? { world: d.world, poster: d.poster || null } : {}), ...(d.privateWorld ? { privateWorld: d.privateWorld } : {}) });
+  ...(d.world ? { world: d.world, poster: d.poster || null, pack: d.pack || null } : {}), ...(d.privateWorld ? { privateWorld: d.privateWorld } : {}) });
 
 /** Whether a signpost renderer's "Go to" names one of the signpost's destinations → { pick, entrance } or null (RW5). */
 export function signpostGoTo(given, address) {

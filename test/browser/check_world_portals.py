@@ -25,6 +25,10 @@
 #     small window writes the signpost (<world key>.<gateway>) in your account: one of your worlds and its gateway, a pasted
 #     tile link, or "Lead nowhere"
 #   - no errors on the page
+# Stage 6 of the pack animations round (claude/blocks-pack-animations-plan.md, TR1 to TR5): on trips into block worlds the
+# screen shows the pane's specks in the destination pack's colours (B names Winter, C Mandala, A none: Storybook's), the
+# pane in front passing, the poster asked for before the world's file and fading away before the screen goes; under
+# reduce-motion no pass and the still specks. Once a world's gateways are known, their signposts are read ahead.
 #
 # Usage: python3 test/browser/check_world_portals.py <work folder> <tiles-loading-server folder> <Thunderbird Blocks tile folder> <portal worlds folder>
 #   (the tile folder: version 7's candidate, tile-next; the portal worlds: build\portal_worlds.py's output)
@@ -92,7 +96,7 @@ import io
 def poster(did, colour):
     im = Image.new('RGB', (160, 90), colour); b = io.BytesIO(); im.save(b, 'JPEG'); pj = b.getvalue()
     return {'image': blob(did, pj, 'image/jpeg'), 'aspectRatio': {'width': 160, 'height': 90}}
-def world(did, rkey, title, src, tile=TB_RKEY, gateways=None, last=None, with_poster=False):
+def world(did, rkey, title, src, tile=TB_RKEY, gateways=None, last=None, with_poster=False, pack=None):
     data = (PW_DIR / f'{src}.cw').read_bytes()
     v = {'$type': WORLD, 'title': title, 'world': blob(did, data, 'application/gzip'), 'size': {'x': 64, 'y': 32, 'z': 64},
          'contentRights': {'license': LIC + 'cc-by_4__0'}, 'createdAt': '2026-12-08T09:00:00.000Z',
@@ -100,17 +104,18 @@ def world(did, rkey, title, src, tile=TB_RKEY, gateways=None, last=None, with_po
     if gateways is not None: v['gateways'] = gateways
     if last is not None: v['lastGateway'] = last
     if with_poster: v['poster'] = poster(did, (200, 160, 40))
+    if pack: v['pack'] = {'$type': f'{WORLD}#builtInPack', 'name': pack}
     records[(did, WORLD, rkey)] = ('bafyrei' + rkey.replace('3', 'w') + 'aaaaaaaaaaaaaaaaaaaa', v)
     return f'at://{did}/{WORLD}/{rkey}'
 G = lambda name, i: EXPECTED[name]['gateways'][i]
 # A: thunderbird.cafe's, saved before round 9 (no gateways field): its one doorway is gate-1 by the shared order
 A = world(T, '3n4portalaaa2', 'Portal test A', 'one-door')
 # B: pyxorium.com's, saved with names (round 9): the west-east doorway is gate-2, the north-south one gate-5
-B = world(P, '3n4portalbbb2', 'Portal test B', 'two-gates', with_poster=True,
+B = world(P, '3n4portalbbb2', 'Portal test B', 'two-gates', with_poster=True, pack='winter',
           gateways=[{'id': 'gate-2', 'box': G('two-gates', 0)['box'], 'axis': 'we', 'label': 'Front door'},
                     {'id': 'gate-5', 'box': G('two-gates', 1)['box'], 'axis': 'ns'}], last=5)
 # C: in "another tile" (the same game under another record): a trip there reloads
-C = world(P, '3n4portalccc2', 'Portal test C', 'wide-arch', tile=TB2_RKEY)
+C = world(P, '3n4portalccc2', 'Portal test C', 'wide-arch', tile=TB2_RKEY, pack='mandala')
 def signpost(did, key, to): records[(did, SIGNPOST, key)] = ('bafyreisign' + key.replace('.', '').replace('-', '')[:10] + 'aaaaaaaaaaaa', {'$type': SIGNPOST, 'to': to, 'updatedAt': '2026-12-08T09:00:00.000Z'})
 signpost(T, '3n4portalaaa2.gate-1', [{'world': B, 'entrance': 'gate-5'}])                      # A's doorway → B's north-south gateway
 signpost(P, '3n4portalbbb2.gate-5', [{'world': A, 'entrance': 'gate-1'}])                      # and back
@@ -137,6 +142,8 @@ time.sleep(1.5)
 # step 4: a second world of thunderbird.cafe's (for "Leads to…")
 D = world(T, '3n4portalddd2', 'Portal test D', 'one-side')
 stored = {}; uploads, puts = [], []
+blob_log = []   # every getBlob asked for, in order (stage 6: the poster before the world's file)
+rec_log = []    # every getRecord asked for, in order (stage 6: gateways read ahead)
 def sniff(b):
     if b[:2] == b'\x1f\x8b': return 'application/gzip'
     if b[:3] == b'\xff\xd8\xff': return 'image/jpeg'
@@ -181,12 +188,14 @@ def route(r):
             records[(body['repo'], body['collection'], body['rkey'])] = (cid, body['record'])
             return js({'uri': f"at://{body['repo']}/{body['collection']}/{body['rkey']}", 'cid': cid})
         if u.path.endswith('getRecord'):
+            rec_log.append((q.get('collection'), q.get('rkey')))
             key = (q.get('repo'), q.get('collection'), q.get('rkey'))
             if key[0] in HANDLES.values(): key = ({v: k for k, v in HANDLES.items()}[key[0]], key[1], key[2])
             got = records.get(key)
             if not got: return js({'error': 'RecordNotFound'}, 400)
             return js({'uri': f"at://{key[0]}/{key[1]}/{key[2]}", 'cid': got[0], 'value': got[1]})
         if u.path.endswith('getBlob'):
+            blob_log.append(q.get('cid'))
             bb = blobs.get((q.get('did'), q.get('cid')))
             if bb is None: return r.fulfill(status=404, headers=cors, body='')
             return r.fulfill(status=200, headers={**cors, 'content-type': 'application/octet-stream'}, body=bb)
@@ -278,10 +287,32 @@ try:
         check('...its box is "Post this world", with the world\'s line', wait_for(lambda: page.is_visible('.rk-dialog h2:text-is("Post this world")') and 'Portal test A' in page.inner_text('.rk-dialog'), 10))
         page.click('.rk-dialog .actions button:text-is("Cancel")'); time.sleep(0.3)
         m1 = mark()
+        check('(stage 6) A\'s gateway signpost read ahead, before stepping in (so the screen comes up at the pane)',
+              wait_for(lambda: (SIGNPOST, '3n4portalaaa2.gate-1') in rec_log and (WORLD, '3n4portalbbb2') in rec_log, 10), str(rec_log[-6:]))
+        blob_log.clear()
         walk_in(G('one-door', 0)['box'], 'we', side=+1)
         check('walking into A\'s doorway (gate-1, by the shared order): the screen with B\'s title and builder', wait_for(lambda: page.is_visible(screen)
               and 'Portal test B' in page.inner_text(screen) and 'by @pyxorium.com' in page.inner_text(screen), 15), page.inner_text('.pane.front')[:200])
         check('...and B\'s poster on it', wait_for(lambda: page.evaluate(f"() => {{ const i = document.querySelector('{screen} .way-pic'); return !!i && !i.hidden && i.src.startsWith('blob:'); }}"), 10))
+        # ---- stage 6 (claude/blocks-pack-animations-plan.md, TR1 to TR5): the pane's specks in the destination pack's colours ----
+        def look_of():
+            return page.evaluate(f"""() => {{ const s = document.querySelector('{screen}'); if (!s) return null;
+              const f = s.querySelector('.way-front'), st = s.querySelector('.way-back .way-still3'), pic = s.querySelector('.way-pic');
+              return {{ cls: s.className, front: s.querySelectorAll('.way-front .way-speck').length, back: s.querySelectorAll('.way-back .way-speck').length,
+                frontAnim: f ? getComputedStyle(f).animationName : null, frontShown: f ? getComputedStyle(f).display !== 'none' : null,
+                stillAnim: st ? getComputedStyle(st).animationName : null, stillOpacity: st ? getComputedStyle(st).opacity : null,
+                out: !!pic && pic.classList.contains('way-pic-out'), speck: getComputedStyle(s).getPropertyValue('--way-speck').trim() }}; }}""")
+        def look_has(pack):
+            lk = look_of(); return lk if lk and 'way-world' in lk['cls'] and f'way-pack-{pack}' in lk['cls'] and lk['front'] > 0 and lk['back'] > 0 else None
+        lk = wait_for(lambda: look_has('winter'), 5)
+        check('(stage 6) the screen is a block world\'s in B\'s pack, Winter: the pane in front and the calm field of specks', lk, str(look_of()))
+        check('...in Winter\'s speck colour (#ffffff), the pane in front passing (way-pass-front), the specks on the pane\'s beats',
+              lk and lk['speck'] == '#ffffff' and lk['frontAnim'] == 'way-pass-front' and lk['stillAnim'] == 'way-still', str(lk))
+        b_rec = records[(P, WORLD, '3n4portalbbb2')][1]
+        b_poster, b_file = b_rec['poster']['image']['ref']['$link'], b_rec['world']['ref']['$link']
+        check('...B\'s poster asked for before B\'s world file (from the signpost read, TR3)', b_poster in blob_log and b_file in blob_log
+              and blob_log.index(b_poster) < blob_log.index(b_file), str([('poster' if c == b_poster else 'file' if c == b_file else c[:10]) for c in blob_log]))
+        check('...the poster fades away before the screen goes (TR10: the world comes up out of the specks)', wait_for(lambda: page.is_visible(screen) and (look_of() or {}).get('out'), 10))
         check('...the address is the way taken: raku:way/thunderbird.cafe/3n4portalaaa2.gate-1', wait_for(lambda: addr() == 'raku:way/thunderbird.cafe/3n4portalaaa2.gate-1', 10), addr())
         check('...B handed over in place (the same tile page, not reloaded)', running('B', 40, 13, 20, 67) and tf_eval('window.__mark') == m1)
         want = G('two-gates', 1)['arrive']
@@ -299,6 +330,7 @@ try:
               and abs(player()[3] - want['yaw']) < 1, 10) and addr() == 'raku:way/thunderbird.cafe/3n4portalaaa2.gate-1', f'{player()} {want} {addr()}')
         # ---- Back and Forward, in place ----
         page.click('.nav button[aria-label="Back"]') if page.query_selector('.nav button[aria-label="Back"]') else page.keyboard.press('Alt+ArrowLeft')
+        check('(stage 6) Back to A, which names no pack: the screen in Storybook\'s colours once A\'s record is read', wait_for(lambda: look_has('storybook'), 10), str(look_of()))
         want = G('one-door', 0)['arrive']
         check('Back: A again, in place, one step out from the doorway left by', running('A', 20, 13, 30, 68) and wait_for(lambda: close(player()[:3], want['pos']), 15)
               and tf_eval('window.__mark') == m1, f'{player()} {want}')
@@ -311,6 +343,7 @@ try:
         walk_in(G('two-gates', 0)['box'], 'we', side=-1)
         wait_for(lambda: page.is_visible('.pane.front .way-doors'), 15)
         page.click('.pane.front .way-door:has-text("The arch")')
+        check('(stage 6) the door picked into C, in another tile: the screen in C\'s pack, Mandala', wait_for(lambda: look_has('mandala'), 10), str(look_of()))
         check('a door into a world in another tile: the tile starts afresh (its page reloaded)', running('C', 10, 13, 30, 68) and tf_eval('window.__mark') is None, str(tf_eval('window.__mark')))
         want = G('wide-arch', 0)['arrive']
         check('...arriving at C\'s arch (gate-1 by the shared order, from its file), facing away', wait_for(lambda: close(player()[:3], want['pos']) and abs(player()[3] - want['yaw']) < 1, 20), f'{player()} {want}')
@@ -346,11 +379,16 @@ try:
                 except Exception: pass
             return None
         check('a stand-in tile with ways opens, its exit open (its signpost names a world)', wait_for(lambda: doors_frame() and '"door":"open"' in doors_frame().inner_text('#st'), 20))
+        page.emulate_media(reduced_motion='reduce')
         doors_frame().evaluate("leave('door')")
+        lk = wait_for(lambda: look_has('winter'), 10)
+        check('(stage 6) reduce-motion (TR5): no pass (the pane in front not shown), the pane\'s still specks shown still',
+              lk and lk['frontShown'] is False and lk['stillAnim'] == 'none' and lk['stillOpacity'] == '0.55', str(lk or look_of()))
         check('tile → world: stepping through takes you into B (Thunderbird Blocks started with it)', running('B', 40, 13, 20, 67))
         want = G('two-gates', 0)['arrive']
         check('...one step out from B\'s front door (gate-2, as the signpost names it)', wait_for(lambda: close(player()[:3], want['pos']), 20), f'{player()} {want}')
         check('...the address is the way: raku:way/thunderbird.cafe/doors.door', addr() == 'raku:way/thunderbird.cafe/doors.door', addr())
+        page.emulate_media(reduced_motion='no-preference')
 
         # ================= step 4: writing =================
         def press(i):

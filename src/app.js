@@ -80,7 +80,8 @@ import { readPrivateTile, spaceTileLoader, privateTileIcon, PrivateTileError, PR
   savePrivateTile, publicOverlap, fileUploads, cleanSavedFrom } from './private-tiles.js';
 import { newTid as newWorldKey } from './tables/daisy-shared/tid.js';
 import { SignInNeeded } from './auth.js';
-import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP, WORLD_SCOPE } from './config.js';
+import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP, WORLD_SCOPE, WORLD_SCREEN } from './config.js';
+import { buildSpecks, screenPack } from './world-screen.js';
 import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, createBuilderMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
 import { drawWorlds, listWorlds } from './world-pages.js';
 import { createRoomBlocks } from './room-blocks.js';
@@ -501,7 +502,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (p.gameSave) { p.gameSave.saver.dispose(); p.gameSave = null; }
     if (p.worldSave) { p.worldSave.saver.dispose(); p.worldSave = null; }
     p.worldOpen = null;
-    p.gateList = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null; p.saveAndGo = null;
+    p.gateList = null; p.gatesAhead = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null; p.saveAndGo = null;
     p.onlyReady = null;
     p.saveSource = null;
     p.saveBox = null;                  // (part E2: a file tab's "Save privately" box)
@@ -1055,6 +1056,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.shownAddress = target.uri;
     drawChrome();
     showScreen(p);
+    // (a block world's door kept in the tab's history: its specks and poster at once, stage 6)
+    if (!fresh && st.door) worldDoorLook(p, st.door);
     let did;
     try {
       did = await resolver.didFor(target.actor);
@@ -1111,7 +1114,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.title = door.name;
     drawChrome();
     showScreen(p, { name: door.name, by: door.by });
-    if (door.world) { enterWorldDoor(p, tab, door, arrival); return; }
+    if (door.world) { worldDoorLook(p, door); enterWorldDoor(p, tab, door, arrival); return; }
     openTile(p, tab, door.tile, { way: { door, entrance: (arrival && arrival.entrance) || door.entrance } });
   }
 
@@ -1613,6 +1616,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const sc = p.screen;
     if (!sc) return;
     const wait = Math.max(after, WAYS.minScreenMs - (Date.now() - sc.since));
+    sc.goesAt = Date.now() + wait;
+    posterOut(sc);
     setTimeout(() => {
       if (p.screen !== sc) return;
       sc.el.classList.add('going');
@@ -1636,7 +1641,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       if (!type || p.screen !== sc) return;
       sc.url = URL.createObjectURL(new Blob([buf], { type }));
       sc.pic.src = sc.url;
-      sc.pic.hidden = false;
+      showPicture(sc);
     } catch { /* the calm colour stays */ }
   }
   // ---------- portals between block worlds (Thunderbird Blocks round 9, claude/classicube-round9-notes.md) ----------
@@ -1667,7 +1672,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const mine = pane.attempt;
     const key = gateSignpostKey(w.rkey, g.id);
     // (a private world's signpost from its own space, D2-2: the builder's sign-in, or the friend's space credential)
-    const view = await (w.private ? privateLookUp(w, key) : ways.lookUp(w.did, key)).catch(() => ({ state: 'error', doors: [] }));
+    const view = await gateView(pane, w, key).catch(() => ({ state: 'error', doors: [] }));
     if (mine !== pane.attempt || pane.worldOpen !== w) { pane.gateBusy = false; return; }
     if (view.state === 'dormant') { pane.gateBusy = false; sendGame(pane, noteMessage(NOTES.nowhere)); return; }
     const usable = view.state === 'open' ? view.doors.filter((d) => !d.broken) : [];
@@ -1690,6 +1695,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     // (the next place's screen counts its minimum time from this moment, RW9)
     const go = (door) => {
       pane.gateBusy = false; pane.tripStarted = sc.since;
+      // (stage 6: the destination's specks and poster from the signpost read, before anything else is fetched)
+      worldDoorLook(pane, door);
       if (!w.private) { tabs.go(tab.id, wayUri(w.did, key), { door: keepDoor(door), from }); return; }
       // D2-6: no public way address for a private signpost: the tab shows where it leads, the arrival kept beside it
       const t = tripTo(door.world ? keepDoor(door) : door, from);
@@ -1698,6 +1705,44 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     };
     if (view.doors.length === 1) { go(usable[0]); return; }
     pickDoors(pane, view, { onGo: go, onStay: stay });
+  }
+  // A gateway's signpost and where it leads (the world's author's account, or a private world's own space).
+  async function readGate(w, key) {
+    const view = await (w.private ? privateLookUp(w, key) : ways.lookUp(w.did, key));
+    return view;
+  }
+  // Gateways read ahead (stage 6, the owner's local walk: at an ordinary pace the player was a block past the pane before
+  // the screen came up, while Raku read the signpost): once a world's gateways are known, each one's signpost and where it
+  // leads are read quietly, a few at a time (WORLD_SCREEN), so stepping in finds them waiting. A read ahead is used while
+  // fresh (aheadMs), then read again in the background for the next step in; otherwise read as before.
+  function readAhead(pane) {
+    const w = pane.worldOpen;
+    const ahead = new Map();
+    pane.gatesAhead = ahead;
+    if (!w || !w.uri || pane.post || !pane.gateList || !pane.gateList.length) return;
+    const keys = nameGateways(pane.gateList, w.gates).gateways.slice(0, WORLD_SCREEN.aheadMax).map((g) => gateSignpostKey(w.rkey, g.id));
+    let next = 0;
+    const run = async () => {
+      while (next < keys.length && pane.gatesAhead === ahead && pane.worldOpen === w) {
+        const key = keys[next++];
+        const view = readGate(w, key).catch(() => null);
+        ahead.set(key, { at: Date.now(), view });
+        await view;
+      }
+    };
+    for (let i = 0; i < WORLD_SCREEN.aheadAtOnce; i++) run();
+  }
+  async function gateView(pane, w, key) {
+    const ahead = pane.gatesAhead;
+    const kept = ahead && ahead.get(key);
+    if (kept && Date.now() - kept.at < WORLD_SCREEN.aheadMs) {
+      const view = await kept.view;
+      if (view) {
+        if (pane.gatesAhead === ahead && pane.worldOpen === w) ahead.set(key, { at: Date.now(), view: readGate(w, key).catch(() => null) });
+        return view;
+      }
+    }
+    return readGate(w, key);
   }
   // A private world's gateway signpost, read from the world's own space (part D2): as its builder, with their own
   // sign-in; as a friend (w.sharedWith), with the space credential the world was opened with. → as ways.lookUp.
@@ -1757,7 +1802,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const alive = () => mine === p.attempt;
     if (p.screen) p.screen.forWorld = true;
     try {
-      const loaded = await loadWorld(door.did, door.rkey);
+      const loaded = await loadWorld(door.did, door.rkey, { onRecord: (w) => { if (alive()) recordLook(p, door.did, w); } });
       if (!alive()) return;
       worldPoster(p, door.did, loaded.pds, loaded.info.poster);
       const a = await arrivalIn(loaded.info, (arrival && arrival.entrance) || door.entrance);
@@ -1801,6 +1846,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     drawChrome();
     const sc = showScreen(p, door ? { name: door.name, by: door.by } : {});
     sc.forWorld = true;
+    if (door) worldDoorLook(p, door);
     try {
       let did = door && door.did, rkey = door && door.rkey;
       if (!door) {
@@ -1808,7 +1854,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         if (await moderation.isAccountHidden(did)) throw new Error('hidden');
         rkey = plan.target.rkey;
       }
-      const loaded = await loadWorld(did, rkey);
+      // (Back and Forward: the specks and poster once the record is read, before the world's file, stage 6 TR3)
+      const loaded = await loadWorld(did, rkey, { onRecord: (w) => { if (live()) recordLook(p, did, w); } });
       if (!live()) return;
       const run = runningTile(p), t = parseAtUri(loaded.tileUri);
       if (!run || !t || t.did !== run.did || t.rkey !== run.rkey) throw new Error('another tile');
@@ -1844,19 +1891,63 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       show(tab);
     }
   }
-  // A world's poster on the screen between places (as a tile's banner, RW4).
+  // A world's poster on the screen between places (as a tile's banner, RW4). Asked for as soon as the door is known
+  // (stage 6, TR3; pds looked up when not given); once per screen (the file store shares a fetch already under way).
   async function worldPoster(p, did, pds, cid) {
     const sc = p.screen;
-    if (!sc || !cid || !pds) return;
+    if (!sc || !cid || !did || sc.posterCid === cid) return;
+    sc.posterCid = cid;
     try {
-      const buf = await files.get(pds, did, cid, { left: WAYS.bannerBytes });
+      if (!pds) pds = (await resolver.account(did)).pds;
+      const buf = pds ? await files.get(pds, did, cid, { left: WAYS.bannerBytes }) : null;
       const type = buf && sniffPicture(new Uint8Array(buf));
-      if (!type || p.screen !== sc) return;
+      if (p.screen !== sc || sc.posterCid !== cid) return;
+      if (!type) { sc.posterCid = null; return; }
       if (sc.url) URL.revokeObjectURL(sc.url);
       sc.url = URL.createObjectURL(new Blob([buf], { type }));
       sc.pic.src = sc.url;
-      sc.pic.hidden = false;
-    } catch { /* the calm colour stays */ }
+      showPicture(sc);
+    } catch { if (p.screen === sc && sc.posterCid === cid) sc.posterCid = null; /* the calm colour stays */ }
+  }
+  // The picture shown on the screen: a tile's banner at once, as before; on a trip into a block world it fades in at 20%
+  // and fades away just before the screen goes, so the world comes up out of the specks, not out of a picture taken
+  // somewhere else in it (TR3, changed in the owner's local walk: TR10).
+  function showPicture(sc) {
+    const world = sc.el.classList.contains('way-world');
+    if (world) sc.pic.classList.add('way-pic-wait');
+    sc.pic.hidden = false;
+    if (world) requestAnimationFrame(() => requestAnimationFrame(() => { sc.pic.classList.remove('way-pic-wait'); posterOut(sc); }));
+  }
+  function posterOut(sc) {
+    if (!sc.goesAt || sc.posterOut || sc.pic.hidden || sc.pic.classList.contains('way-pic-wait') || !sc.el.classList.contains('way-world')) return;
+    sc.posterOut = setTimeout(() => sc.pic.classList.add('way-pic-out'), Math.max(0, sc.goesAt - Date.now() - WORLD_SCREEN.posterOutMs));
+  }
+  // A trip into a block world (claude/blocks-pack-animations-plan.md, stage 6): the portal pane's specks on the screen, in
+  // the destination pack's colours (a pack Raku doesn't know, or none: Storybook's), the pass starting at once (TR1, TR2,
+  // TR4); built once a screen, the pack kept up to date.
+  function worldLook(p, pack) {
+    const sc = p.screen;
+    if (!sc) return;
+    const name = screenPack(pack);
+    if (sc.pack !== name) {
+      if (sc.pack) sc.el.classList.remove(`way-pack-${sc.pack}`);
+      sc.el.classList.add(`way-pack-${name}`);
+      sc.pack = name;
+    }
+    if (sc.specks) return;
+    sc.el.classList.add('way-world');
+    sc.specks = buildSpecks(h, sc.el, name);
+  }
+  // A door that is a block world (a signpost's, or kept in the tab's history): its look and its poster.
+  function worldDoorLook(p, door) {
+    if (!door || !door.world) return;
+    worldLook(p, door.pack);
+    worldPoster(p, door.did, null, door.poster);
+  }
+  // A world's record just read (loadWorld's onRecord): its look and its poster, before its file comes.
+  function recordLook(p, did, w) {
+    worldLook(p, w.pack);
+    worldPoster(p, did, w.pds, w.poster);
   }
 
   // "Pick a door": the places a way leads to, on the screen; "Stay here" on the way out of a place, Back on a way
@@ -2470,6 +2561,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // is running a world, so a later trip can swap worlds in place.
       pane.gateList = readGatewayList(msg.list);
       pane.blocksRunning = true;
+      readAhead(pane);
       if (pane.pendingNote) { sendGame(pane, noteMessage(pane.pendingNote)); pane.pendingNote = null; }
       if (pane.screen && pane.screen.forWorld) revealScreen(pane, 0);
       return;
@@ -2513,12 +2605,13 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // a tile: → { info: { uri, cid, did, rkey, name, title, license, handle, createdAt, basedOn, pack, bytes, recipe }, tileUri, title }.
   // (recipe, Mandala Blocks stage 4: the record's own, kept when the world is saved again or copied, S4-3)
   // NetError otherwise ('too-big' and 'unreadable' are not worth trying again).
-  async function loadWorld(did, rkey, { onTitle = () => {} } = {}) {
+  async function loadWorld(did, rkey, { onTitle = () => {}, onRecord = () => {} } = {}) {
     const [rec, { pds }] = await Promise.all([resolver.record(did, WORLDS.collection, rkey), resolver.account(did)]);
     const r = readWorldRecord(rec.value);
     if (r.tooBig) throw new NetError('too-big', `This world is too big to open here. ${tooBigWords(r)}`);
     if (!r.world) throw new NetError('unreadable', "Raku can't open this world: its record isn't one it can read.");
     onTitle(r.world.title);
+    onRecord({ pack: r.world.pack, poster: r.world.poster, pds });
     const got = await fetchLimited(`${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(r.world.file.cid)}`,
       { timeoutMs: WORLDS.fetchMs, maxBytes: WORLDS.maxBytes, fetchImpl: globalThis.fetch });
     if (!got.ok) throw new NetError('upstream', "The world's file couldn't be downloaded.");
@@ -2632,6 +2725,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         const a = await arrivalIn(loaded.info, arrival && arrival.entrance);
         if (!alive()) return;
         if (p.screen) p.screen.nameEl.textContent = loaded.title;
+        if (p.screen && p.screen.forWorld) worldLook(p, loaded.info.pack);
         openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, ...a } });
         return;
       }
@@ -2666,6 +2760,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       const a = await arrivalIn(loaded.info, arrival && arrival.entrance);
       if (!alive()) return;
       if (p.screen) { p.screen.nameEl.textContent = loaded.title; p.screen.byEl.textContent = builderHandle ? `by @${builderHandle}` : ''; }
+      if (p.screen && p.screen.forWorld) worldLook(p, loaded.info.pack);
       openTile(p, tab, loaded.tileUri, { world: { ...loaded.info, ...a } });
       // "Shared with me" (PW9, PW12): found again rather than written twice; never holds the world back
       rememberSharedWorld({ auth, did: reader.did, target, title: loaded.title, newKey: newWorldKey, indexKnown: privateIndexKnown })

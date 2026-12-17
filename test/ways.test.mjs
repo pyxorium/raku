@@ -219,7 +219,19 @@ test('a world as a destination (round 9): its title, its author, the tile it nam
   const v = await w.lookUp(P, 'soria.gate-1');
   assert.equal(v.state, 'open');
   assert.deepEqual(keepDoor(v.doors[0]), { tile: DEFAULT_TILE, did: P, rkey: 'soria', pinned: null, place: null, entrance: 'gate-2', label: '',
-    name: 'Soria Moria in winter', by: 'pyxorium.com', world: `at://${P}/${WORLD}/soria`, poster: 'bafkreiposterposterposterposterposter' });
+    name: 'Soria Moria in winter', by: 'pyxorium.com', world: `at://${P}/${WORLD}/soria`, poster: 'bafkreiposterposterposterposterposter', pack: null });
+});
+
+test('a world door carries the pack its record names (stage 6: the screen\'s colours, read with the signpost)', async () => {
+  const recs = { ...WORLD_RECORDS };
+  const k = `${P}/${WORLD}/soria`;
+  recs[k] = { value: { ...recs[k].value, pack: { $type: `${WORLD}#builtInPack`, name: 'winter' } } };
+  const { resolver, moderation } = standIns(recs);
+  const w = createWayReader({ resolver, moderation, readWorld: readWorldRecord, defaultTile: DEFAULT_TILE });
+  const v = await w.lookUp(P, 'soria.gate-1');
+  assert.equal(v.doors[0].pack, 'winter');
+  assert.equal(keepDoor(v.doors[0]).pack, 'winter', 'kept in the tab\'s history, for Back and Forward');
+  assert.equal(keepDoor({ tile: 't', did: P, rkey: 'r', name: 'n' }).pack, undefined, 'only a world door has one');
 });
 
 test('a tile\'s signpost into worlds (G1, tile → world): a world, one too big, a hidden account\'s (never read), a wrong kind, and a place', async () => {

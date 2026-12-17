@@ -645,6 +645,15 @@ export const PRIVATE_TILES = Object.freeze({
 // Portals between block worlds (round 9): the screen between worlds goes once the world has opened (the tile's
 // gateways message), or after loadMs at the latest.
 export const WORLD_TRIP = Object.freeze({ loadMs: 20000, saveMs: 20000 });   // saveMs: Save and go's wait for the game's save
+// The screen between places on a trip into a block world (claude/blocks-pack-animations-plan.md, stage 6; src/world-screen.js):
+// the pane's specks in patches cellPx square, each speckPx (the pane in front frontScale times both); the frames' step
+// (stepS, 0.25 s) for staggering patches; fallbackSize when the screen has no size yet. The pass (TR4: 1.13 s, the front
+// to 1.93 times, the field from 0.75 times) and the poster's 20% are in src/style.css; the poster fades away over
+// posterOutMs just before the screen goes (TR10).
+// Gateways read ahead (the owner's local walk, Dec 16): once a world's gateways are known, the first aheadMax signposts
+// (and where they lead) are read aheadAtOnce at a time; a read is used while younger than aheadMs, then read again.
+export const WORLD_SCREEN = Object.freeze({ cellPx: 180, speckPx: 3, frontScale: 1.8, stepS: 0.25, fallbackSize: Object.freeze([1280, 800]), posterOutMs: 350,
+  aheadMax: 16, aheadAtOnce: 3, aheadMs: 60000 });
 // "Sign in again to allow saving worlds" (W10): the "Raku" set and the upload permission together. Since part E1 (E-10,
 // Dec 13 2026) uploads of any file type (a tile's files: HTML, scripts, pictures, sounds…), in place of the worlds' two
 // types (WORLDS.uploads, which an older sign-in's grant still covers for worlds). An upload permission can't go in a set.
