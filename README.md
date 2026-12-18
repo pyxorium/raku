@@ -1570,6 +1570,31 @@ R2; useful for backups, moving server, publishing under a project account).
 - Unit tests: `test/copy-tile.test.mjs`. Browser check: `test/browser/check_wheel.py` (26 checks; file reads answered
   with a 307 to another host, as Bluesky's servers do).
 
+## Saving a tile's state (Dec 2026): a tile post's new-tab arrows carry it
+
+Rung 1 of a ladder for saved state (`claude/tile-save-state-notes.md`, SS1 to SS15; asked for by Colibri's popouts):
+a playing tile that can save its state takes it along when you open its post in a new tab. Its own small protocol,
+version 1, in the loaders' envelope (`tiles-protocol-up-state-payload` / `-down-`): the tile says
+`{ type: "hello", version: 1 }`; Raku answers every hello with `{ type: "start", data }` (`null` to start fresh); Raku
+asks `{ type: "save", id }` and the tile answers `{ type: "state", id, data }` with plain JSON.
+- **Both arrows** on a playing tile post (the card's corner and the expanded view's New tab, SS14): Raku asks the
+  post's tile, waits about a second, and takes up to 1 MB of plain JSON. Then the post's copy stops (a move, not a copy;
+  Autoplay won't start it again by itself), the new tab opens, and its tile's hello is answered with the state:
+  "Your progress isn’t saved when you close this." Nothing flows back to the post.
+- **When the move fails** (no answer in time, too big, not plain JSON, `null`): the new tab opens fresh, its tile gets
+  `start` with `null` and the tab says "This tile started over."; the post plays on. **A tile that never says hello** is
+  untouched: the arrow works as it always has, with no question, no line. After a trip through a way, the arrow opens the
+  way taken, as before, with nothing carried.
+- **Kept nowhere:** the state stays in Raku's memory until the new tab's tile says hello, and is handed over once (not
+  in the tab's history: Back, Forward or a reload start fresh; closing the tab drops it). Only the tile asked can answer.
+  None of these messages shows on the Messages panel. Rooms don't answer the hello yet (a tile there plays without it).
+- `src/save-state.js` (no DOM): the messages, `jsonBytes`, `checkState`, `createStateHost` (the questions, the one-second
+  wait, what each new tab is handed). `src/app.js`: `fromState`, `stateNote`, `player.canSave` / `saveState` / `carry`.
+  `src/discover.js`: `openTab` behind both arrows.
+- The test tile: State Counter (`at://did:plc:fu65uxhacwbm75zdaop467wu/ing.dasl.masl/3n4xmhhqp2cnx`, from
+  pyxarium.com; its files in `test/fixtures/state-counter/`). Unit tests: `test/save-state.test.mjs`. Browser check:
+  `test/browser/check_save_state.py` (35 checks).
+
 ## Try it
 
 ```
@@ -1604,6 +1629,7 @@ and open http://127.0.0.1:5181/.
 | `src/app.js` | the page: tab strip, address bar, panes, the first screen |
 | `src/picks.js`, `src/picks.baked.js` | the first screen's picks as baked by `npm run bake-picks` (`scripts/bake-picks.mjs`; banners in `public/picks/`) |
 | `src/wheel-page.js` | the Wheel in Discover: the copy tool's gallery, paste box and sheet |
+| `src/save-state.js` | saving a tile's state: the messages, what's worth carrying, the one-second question, a new tab handed its state once (no DOM) |
 | `src/copy-tile.js` | copying a tile to another of your accounts: reading, checking and uploading its files, writing its record (no DOM) |
 | `src/frame-guard.js` | refusing to run inside another site's frame |
 | `src/icons.js` | Raku's own icons, drawn (back, forward, reload, new tab, close, shelf, star, person; stage 6: compass, search, news, people; stage 6c: clock, brush) |

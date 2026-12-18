@@ -834,7 +834,7 @@ function playCard(ctx, t, { song = null, world = null } = {}) {
   h('span', { class: 'card-text' }, title, desc, recipeWords, byLine, noteLine));
   // The new-tab buttons open the place now: the post's own tile, or after a trip the way taken (EX7).
   const tabNow = () => (player.current === slot && player.place(slot)) ? player.place(slot).tab : { uri: t.uri, state: null };
-  const openTabNow = () => { const x = tabNow(); openNew(x.uri, x.state); };
+  const openTabNow = () => openTab({ fromView: false });
   const corner = h('div', { class: 'card-corner' },
     h('button', { type: 'button', class: 'card-btn', title: 'Open in a new tab', 'aria-label': 'Open this tile in a new tab', onclick: () => openTabNow() }, icon('newtab', 16)));
   // EX7: after a trip, where the post's tile is now, and the way back.
@@ -933,10 +933,33 @@ function playCard(ctx, t, { song = null, world = null } = {}) {
     // (the keys back to the tile after ×, Escape or Back; not when another tab came to the front, or a new one opens)
     if (!instant && player.current === slot) player.focus(slot);
   }
-  async function newTabFromView() {
+  async function newTabFromView() { await openTab({ fromView: true }); }
+  // Both new-tab arrows (claude/tile-save-state-notes.md, SS1, SS14): a playing tile that said it can save its state is
+  // asked for it (about a second, SS9); a good answer moves it: the new tab's tile starts with it and this one stops (SS2;
+  // Autoplay won't start it again by itself). No answer, too big or not JSON: the new tab starts over, saying so, and
+  // this one plays on (SS7, SS15). Any other tile, or after a trip (the way taken opens), as before. A full tab row
+  // leaves the post playing (openNew says why).
+  let moving = false;
+  async function openTab({ fromView }) {
+    if (moving) return;
     const x = tabNow();
-    await collapse({ instant: true });
-    openNew(x.uri, x.state);
+    if (player.current !== slot || place || !player.canSave?.(slot)) {
+      if (fromView) await collapse({ instant: true });
+      openNew(x.uri, x.state);
+      return;
+    }
+    moving = true;
+    try {
+      const r = await player.saveState(slot);
+      if (fromView) await collapse({ instant: true });
+      const nt = openNew(x.uri, x.state);
+      if (!nt) return;
+      if (r.ok) {
+        player.carry(nt.id, { uri: x.uri, data: r.data });
+        ctx.auto?.decline(slot);
+        if (player.current === slot) player.stop(slot);
+      } else player.carry(nt.id, { uri: x.uri, over: true });
+    } finally { moving = false; }
   }
 
   function onState(kind, detail) {

@@ -68,6 +68,7 @@ import { setLeaveWarning, openDialog } from './signin-ui.js';
 import { isInstalled } from './app-shell.js';
 import { playVerdict, createOneAtATime, wayPlan, createTrail, tabFor, createAutoplaySetting } from './play-here.js';
 import { createPrefetcher } from './prefetch.js';
+import { readStateMessage, startMessage, createStateHost, SAVE_STATE_WORDS } from './save-state.js';
 import { readSaveMessage, gamesForTile, runningTile, runningSource, canSaveMessage, statusMessage as saveStatusMessage, resultMessage, decideWrite, decideOpen, createSaveBudget, savedBefore } from './game-saves.js';
 import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
@@ -504,6 +505,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.worldOpen = null;
     p.gateList = null; p.gatesAhead = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null; p.saveAndGo = null;
     p.onlyReady = null;
+    p.stateHello = false;
     p.saveSource = null;
     p.saveBox = null;                  // (part E2: a file tab's "Save privately" box)
     p.spaceTile = null;                // a private tile's (part E1): where its files come from, and its note
@@ -1175,6 +1177,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // and a tile with ways travels inside the post (D, EX6, EX7): the screen between places and "Pick a door" on the
   // slot, the next place started in the same slot, a trail of the places passed through for "Back to …".
   const postSlots = createOneAtATime({ awayMs: PLAY_HERE.awayMs });
+  // Saving a tile's state, rung 1 (save-state.js, claude/tile-save-state-notes.md): who said hello, the questions
+  // waiting, and what each new tab's tile is handed on its first hello.
+  const stateHost = createStateHost();
   let playing = null;          // the tile playing: { el (its slot), slot, frame, ways, attempt, arrival, timers, observer, trail, … }
   // onState(kind, detail): 'starting' | 'slow' | 'playing' | 'keys' (detail: true/false) | 'stopped' | 'error' (detail: words)
   //   | 'place' (detail: { name, by, travelled, backTo, tab }: the place now, after a trip or Back) | 'note' (detail: words)
@@ -1275,6 +1280,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     for (const n of pane.slot.querySelectorAll(':scope > .record-hint')) n.remove();   // (PT5's note belongs to the tile left)
     endGame(pane);                      // (a way, Try again, Reload: the tile left takes its game states and prompt with it)
     pane.ways = null;
+    pane.stateHello = false;            // (each frame says its own hello: a place reached by a way starts unknown)
     pane.arrival = arrival;
     pane.state = 'loading';
     if (first) pane.timers.push(setTimeout(() => { if (alive() && pane.state === 'loading') pane.onState('slow'); }, TIMES.retry));
@@ -1522,6 +1528,16 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     back(slot) { const pane = playingIn(slot); if (pane) backInPost(pane); },
     place(slot) { const pane = playingIn(slot); return pane ? placeInfo(pane) : null; },
     pushStep, dropStep,
+    // Saving a tile's state (save-state.js): whether the post's own tile said it can (not a place reached by a way:
+    // its new tab opens the way taken); asking it (about a second); and what the new tab's tile is to be handed.
+    canSave(slot) { const pane = playingIn(slot); return !!(pane && pane.frame && pane.stateHello && !pane.trail.travelled); },
+    saveState(slot) {
+      const pane = playingIn(slot);
+      if (!pane || !pane.frame) return Promise.resolve({ ok: false, why: 'gone' });
+      const frame = pane.frame;
+      return stateHost.ask((m) => frame.contentWindow.postMessage(m, '*'), pane);
+    },
+    carry(tabId, entry) { stateHost.carry(tabId, entry); },
   };
 
   // A tile's way messages: hello (answered with its exits' status, and the arrival when it was reached by a way or
@@ -2896,6 +2912,31 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     return false;
   }
 
+  // Saving a tile's state (save-state.js): every hello is answered with a start, carrying the state only to the first
+  // hello in a tab that was opened with some (for that same address), null otherwise; a tile whose move failed gets null
+  // and the tab says "This tile started over." The answer to Raku's question settles it (only from the tile asked).
+  function fromState(pane, st, tabId = null) {
+    if (!pane.frame) return;
+    if (st.type === 'hello') {
+      pane.stateHello = true;
+      const tab = tabId ? tabs.list.find((t) => t.id === tabId) : null;
+      let entry = tab ? stateHost.take(tabId) : null;
+      if (entry && entry.uri !== current(tab)) entry = null;
+      pane.frame.contentWindow.postMessage(startMessage(entry && entry.data !== undefined ? entry.data : null), '*');
+      if (entry) stateNote(pane, entry.over ? 'over' : 'moved');
+      return;
+    }
+    if (st.type === 'state') stateHost.answer(st, pane);
+  }
+  // The tab's line about it (SS4, SS7): a note at the bottom of the tile, as Raku's other notes, with ×.
+  function stateNote(p, kind) {
+    for (const old of p.el.querySelectorAll(':scope > .save-state-hint')) old.remove();
+    const hint = h('div', { class: 'table-hint save-state-hint', role: 'status', 'data-kind': kind },
+      icon('info', 16), h('span', {}, SAVE_STATE_WORDS[kind]),
+      h('button', { type: 'button', class: 'table-hint-x', 'aria-label': 'Hide this note', title: 'Hide this note', onclick: () => hint.remove() }, icon('close', 14)));
+    p.el.append(hint);
+  }
+
   // Messages from ordinary tiles (tiles-protocol-up-…): logged on their tab's panel. Raku doesn't answer
   // other protocols yet; the panel just shows what was asked. (A renderer's are answered: fromRenderer; a tile with
   // ways has its way messages answered: fromWayTile; a block-building tile's: blocks.js.)
@@ -2906,6 +2947,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     // for a game at its own address, saving); nothing logged (a post has no Messages panel).
     if (playing && playing.frame && playing.frame.contentWindow === e.source) {
       const pane = playing;
+      const st = readStateMessage(d);
+      if (st) { fromState(pane, st); return; }
       if (pane.renderer) { fromRenderer(pane, d); return; }     // a song post's Tracks (PB1)
       if (pane.ways && d.action === WAY_UP) { fromWayPost(pane, d); return; }
       // A block-building tile (Thunderbird Blocks, R1 and R2): its hello answered with who Raku is; none of its
@@ -2921,6 +2964,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     for (const [id, pane] of panes) {
       if (!pane.frame || pane.frame.contentWindow !== e.source) continue;
       if (pane.spaceTile && fromPrivateTile(pane, d)) return;
+      // Saving a tile's state: answered, never logged on the Messages panel.
+      const st = readStateMessage(d);
+      if (st) { fromState(pane, st, id); return; }
       if (pane.renderer) { fromRenderer(pane, d); return; }
       if (pane.ways && d.action === WAY_UP) { fromWayTile(pane, id, d); return; }
       // A block-building tile (Thunderbird Blocks, R1 and R2): its hello answered with who Raku is; none of its
@@ -3207,7 +3253,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
 
   function sync() {
     for (const id of [...panes.keys()]) {
-      if (!tabs.list.some((t) => t.id === id)) { const p = panes.get(id); clearPane(p); p.el.remove(); panes.delete(id); }
+      if (!tabs.list.some((t) => t.id === id)) { const p = panes.get(id); clearPane(p); p.el.remove(); panes.delete(id); stateHost.drop(id); }
     }
     for (const tab of tabs.list) show(tab);
     drawChrome();
