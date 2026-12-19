@@ -1,0 +1,73 @@
+{
+ "uri": "at://did:plc:joer5rzmwgec3dkr4srfmq45/site.standard.document/3n4ybqahqmb52",
+ "cid": "bafyreidlyopizsky7olwnyuzkdjzzhhdtkpxhrayiyh2noyk62deet4xme",
+ "value": {
+  "path": "/a-quilt-for-a-webquilt",
+  "site": "at://did:plc:joer5rzmwgec3dkr4srfmq45/site.standard.publication/3n4yaltf4ronl",
+  "$type": "site.standard.document",
+  "title": "A quilt for a webquilt",
+  "content": {
+   "css": "[the record's css, left out of this copy: Raku never reads it]",
+   "html": {
+    "$type": "blob",
+    "ref": {
+     "$link": "bafkreibywxzhw2jdr5wygxkct3xt4oxde72tttxyjjttnxynmoy46bpzlq"
+    },
+    "mimeType": "text/html",
+    "size": 1150
+   },
+   "$type": "ing.webquilt.content",
+   "blocks": [
+    {
+     "attrs": {
+      "alt": "",
+      "image": {
+       "$type": "blob",
+       "ref": {
+        "$link": "bafkreiaxp5ezzf5fxyyumyzdtk3iyt4lrnfgl4xgxtngfdksi4meb7dmjm"
+       },
+       "mimeType": "image/jpeg",
+       "size": 1910037
+      },
+      "width": 2400,
+      "height": 1800
+     },
+     "patch": {
+      "cid": "bafyreienhpwkbjiydshupr5fz4ebhka27lwdeqajxru66srgsop7mbgzde",
+      "uri": "at://did:plc:emc3juzrwh6xg2jqaezyostj/ing.dasl.masl/3n4xyhaecoxwe"
+     },
+     "slots": [
+      {
+       "name": "caption",
+       "blocks": [
+        {
+         "text": "A swatch from a quilt at the Kalamazoo Institute of Arts",
+         "type": "paragraph"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "attrs": {
+      "url": "https://thunderbird.cafe/webtiles/station/",
+      "title": "Thunderbird Café Station",
+      "height": 420,
+      "caption": ""
+     },
+     "patch": {
+      "cid": "bafyreiadjkjvcyzi3ebnduzgrfisltddw5k53swt6yxkafraw4u5aqhonm",
+      "uri": "at://did:plc:emc3juzrwh6xg2jqaezyostj/ing.dasl.masl/3n4xygzva2l6s"
+     }
+    },
+    {
+     "text": "",
+     "type": "paragraph"
+    }
+   ],
+   "version": 1
+  },
+  "publishedAt": "2026-12-19T00:44:13.316Z",
+  "textContent": "A swatch from a quilt at the Kalamazoo Institute of Arts"
+ }
+}

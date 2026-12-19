@@ -55,6 +55,7 @@ import { createAnswers } from 'renderer-host/answers.js';
 import { createAccountMenu } from './account-menu.js';
 import { createLinkMessage } from './link-message.js';
 import { createDiscover, drawDiscover, drawTilePostPage } from './discover.js';
+import { drawQuiltPage } from './quilt-page.js';
 import { createPostBox } from './post-box.js';
 import { createHearts } from './hearts.js';
 import { createHeartSignIn, createCommentSignIn } from './heart-signin.js';
@@ -291,7 +292,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // Rooms (rooms step 1): at most one room in this window (RR6). A raku:page tab (not a room) or a first screen can
   // become the room tab; otherwise a new tab.
   // Raku's own pages: the first screen, raku:… (not the room), and a tile post's page (SL1, at its AT URI).
-  const ownPage = (uri) => !uri || (uri.startsWith('raku:') && uri !== ROOM_URI && !uri.startsWith(FILE_PREFIX)) || parseTarget(uri).kind === 'tile-post';
+  const ownPage = (uri) => !uri || (uri.startsWith('raku:') && uri !== ROOM_URI && !uri.startsWith(FILE_PREFIX)) || ['tile-post', 'quilt-post', 'quilt-link'].includes(parseTarget(uri).kind);
   function openRoomTab() {
     if (ownPage(current(tabs.active))) rawGo(tabs.active.id, ROOM_URI);
     else openNew(ROOM_URI);
@@ -551,6 +552,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (target.ok && target.kind === 'search') { drawDiscover(pageContext(p, tab), { source: 'search', query: target.query }); return; }
     // A tile post's own page (claude/raku-post-links-plan.md, SL1): drawn by Raku, like Discover.
     if (target.ok && target.kind === 'tile-post') { drawTilePostPage(pageContext(p, tab), target); return; }
+    // A webquilt post, note or reply (claude/raku-webquilt-reader-plan.md): drawn by Raku from its blocks, its own page.
+    if (target.ok && (target.kind === 'quilt-post' || target.kind === 'quilt-link')) { drawQuiltPage(pageContext(p, tab), target); return; }
     if (target.ok && target.kind === 'record' && rendererFor(target.collection)) { openRecord(p, tab, target); return; }
     if (target.ok && target.kind === 'way') { openWay(p, tab, target, arrival); return; }
     if (target.ok && target.kind === 'file') { openFileTile(p, tab, target); return; }

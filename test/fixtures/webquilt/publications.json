@@ -1,0 +1,29 @@
+{
+ "mine": {
+  "uri": "at://did:plc:joer5rzmwgec3dkr4srfmq45/site.standard.publication/3n4yaltf4ronl",
+  "cid": "bafyreicsu4oli2yp2dnyhngtavretqrnb2alldxrolchgx6ry3wdbnzwti",
+  "value": {
+   "url": "https://sites.webquilting.net/@thunderbirdwine.bsky.social",
+   "icon": {
+    "$type": "blob",
+    "ref": {
+     "$link": "bafkreibr6ttb53dqsm7vya6sirjponnazntpkp44xcgdb3o5mzanex2754"
+    },
+    "mimeType": "image/jpeg",
+    "size": 156323
+   },
+   "name": "thunderbirdwine.bsky.social",
+   "$type": "site.standard.publication",
+   "description": "testing webquilting"
+  }
+ },
+ "chuck": {
+  "uri": "at://did:plc:nryyzbff6hqgwnlfjycj4vk3/site.standard.publication/3n4vx6jsvsp43",
+  "cid": "bafyreiawzudu5qrwj5nmwb4ffcxdsfhq3yhh5vdwwpyohllnabifzp6num",
+  "value": {
+   "url": "https://sites.webquilting.net/@chuckdries.com",
+   "name": "Chuck Dries",
+   "$type": "site.standard.publication"
+  }
+ }
+}

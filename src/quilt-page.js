@@ -1,0 +1,344 @@
+// A webquilt post's own page (claude/raku-webquilt-reader-plan.md, WQ1 to WQ9): a standard.site document, a note or a
+// reply made with webquilting.net, drawn by Raku its own way from the record's blocks (webquilt.js), as text nodes and
+// pictures. The record's own html and css are never read; no patch tile runs (the easy level). The look is Raku's own
+// (WQ8): the title, the author (avatar from Bluesky's picture server, as tile posts), the date in the reader's own time
+// zone, and "See it on its site ↗" through the link message.
+//
+//   - paragraphs, headings, quotes, lists, code, rules; bold, italic, code, strikethrough; links through the link message
+//     (an address Raku opens, such as a tile or another webquilt post, opens here); mentions open the account's tiles.
+//   - Image (WQ5): the photo downloaded from the author's server, its CID and its kind checked from the bytes, shown as
+//     a blob: picture; over 5 MB, or with the browser's data saver on, behind "Show photo (… MB)".
+//   - Embed (WQ7): a card, "Open ↗" through the link message; a page on thunderbird.cafe (WQ12, WEBQUILT.playHosts) also
+//     "Play here", in a walled-off frame. Any other patch: the same card with the patch tile's name, "Raku can't draw
+//     this block yet" and "See it on the post's site ↗".
+//   - Moderation (WQ9): a hidden author hides the post; an account's adult labels (or the post's own) blur its
+//     pictures; a patch tile on the hide list turns only its block into "This block isn't shown."; a content warning
+//     veils the post until "Show post".
+//   - A document that isn't made with webquilting (WQ1): a small card, "Raku reads posts made of tiles", and
+//     "Open on its site ↗".
+
+import { h } from './cards.js';
+import { icon } from './icons.js';
+import { fetchJson, formatBytes } from './net.js';
+import { sniffPicture } from './moderation.js';
+import { rawCid } from './tables/pinned.js';
+import { WEBQUILT, TAKEDOWNS_PAGE } from './config.js';
+import { accountPageUri, parseTarget, opensHere, opensOutside } from './address.js';
+import { readQuilt, quiltBlocks, quiltPatch, photoChoice, findByPath, siteAddress, quiltDate, quiltTabTitle, splitAtUri } from './webquilt.js';
+
+const KIND_WORD = { document: 'Webquilt post', note: 'Webquilt note', reply: 'Webquilt reply' };
+
+/** Find a document by its path in an account's records (WQ3): listRecords, a page at a time. → { uri, rkey } or null */
+export async function findDocument({ resolver, did, path, fetchImpl = globalThis.fetch, limits = WEBQUILT }) {
+  const { pds } = await resolver.account(did);
+  let cursor = null;
+  for (let i = 0; i < limits.listPages; i++) {
+    let url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${limits.document}&limit=${limits.pageSize}`;
+    if (cursor) url += `&cursor=${encodeURIComponent(cursor)}`;
+    const r = await fetchJson(url, { timeoutMs: 10000, maxBytes: 16 * 1024 * 1024, fetchImpl });
+    if (!r.ok || !Array.isArray(r.json?.records)) throw Object.assign(new Error("The account's server didn't list its posts."), { code: 'upstream' });
+    const hit = findByPath(r.json.records, path);
+    if (hit) { const s = splitAtUri(hit.uri); return s ? { uri: hit.uri, rkey: s.rkey } : null; }
+    cursor = r.json.records.length === limits.pageSize && typeof r.json.cursor === 'string' ? r.json.cursor : null;
+    if (!cursor) break;
+  }
+  return null;
+}
+
+export function drawQuiltPage(ctx, target) {
+  const { p, tab, tabs, resolver, moderation, drawChrome, alive, linkMessage, files } = ctx;
+  p.title = 'Webquilt post';
+  p.shownAddress = target.uri;
+  p.keep = null;
+  p.state = 'loading';
+  drawChrome();
+  const urls = [];
+  const before = p.dispose;
+  p.dispose = () => { for (const u of urls.splice(0)) URL.revokeObjectURL(u); if (before) before(); };
+  const status = h('p', { class: 'dv-status', role: 'status' }, 'Finding this post…');
+  const page = h('div', { class: 'tp-page wq-page' }, status);
+  p.el.append(page);
+
+  const note = (title, state, ...words) => {
+    page.replaceChildren(h('p', { class: 'post-note tpp-note' }, ...words));
+    p.title = title;
+    p.state = state;
+    drawChrome();
+  };
+  const gone = (words = "There's no post at that address (it may have been deleted).") => note('No such post', 'error', words);
+  const hidden = () => note('Not shown', 'hidden', "This post isn't shown in Raku. ",
+    h('a', { href: TAKEDOWNS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Reporting and takedowns ↗'));
+
+  (async () => {
+    const did = await resolver.didFor(target.actor);
+    if (!alive()) return;
+    if (await moderation.isAccountHidden(did)) { if (alive()) hidden(); return; }
+    let collection = target.collection;
+    let rkey = target.rkey;
+    if (target.kind === 'quilt-link') {
+      status.textContent = 'Finding this post on its site…';
+      const found = await findDocument({ resolver, did, path: target.path });
+      if (!alive()) return;
+      if (!found) { gone(`There's no post at ${target.path} on @${target.actor}'s site that Raku can find.`); return; }
+      collection = WEBQUILT.document;
+      rkey = found.rkey;
+    }
+    const rec = await resolver.record(did, collection, rkey);
+    if (!alive()) return;
+    const q = readQuilt(rec, { did, collection, rkey });
+    if (!q) { gone(); return; }
+    if (target.kind === 'quilt-link') { p.shownAddress = q.uri; drawChrome(); }
+    const [prof, site] = await Promise.all([
+      moderation.profile(did).catch(() => ({})),
+      publicationOf(resolver, q).catch(() => ''),
+    ]);
+    if (!alive()) return;
+    if (prof.hidden) { hidden(); return; }
+    const handle = prof.handle || (await resolver.checkedHandle(did).catch(() => null)) || '';
+    if (!alive()) return;
+    const who = { did, handle, displayName: prof.displayName || '', avatar: prof.avatar || null };
+    const view = { ctx, q, who, site, urls, blur: !!prof.blur || q.adult, patchReads: new Map() };
+    page.replaceChildren(q.webquilt ? drawPost(view) : drawOther(view));
+    p.title = q.webquilt ? quiltTabTitle(q, handle) : (q.title || 'Not a webquilt post');
+    p.state = 'ready';
+    drawChrome();
+  })().catch((err) => {
+    if (!alive()) return;
+    if (err && (err.code === 'not-found' || err.code === 'no-handle')) { gone(); return; }
+    note('Webquilt post', 'error', "Couldn't reach the post's server just now. ",
+      h('button', { type: 'button', class: 'linkish', onclick: () => tabs.go(tab.id, target.uri) }, 'Try again'));
+  });
+
+  return page;
+}
+
+// The post's web address: its publication's url plus the document's path (WQ8). '' when unknown.
+async function publicationOf(resolver, q) {
+  if (q.kind !== 'document') return '';
+  if (/^https:\/\//.test(q.site)) return siteAddress(q.site, q.path);
+  const s = splitAtUri(q.site);
+  if (!s || s.collection !== WEBQUILT.publication) return '';
+  const pub = await resolver.record(s.did, s.collection, s.rkey);
+  return siteAddress(pub?.value?.url, q.path);
+}
+
+// ---------- the post ----------
+
+function header(view, { kindWord }) {
+  const { ctx, q, who, site } = view;
+  const { tabs, tab, linkMessage } = ctx;
+  const date = quiltDate(q.time);
+  const av = h('span', { class: 'post-av' }, who.avatar ? h('img', { src: who.avatar, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy' }) : null);
+  const by = h('button', { type: 'button', class: 'post-who', title: 'Their tiles in Raku', onclick: () => tabs.go(tab.id, accountPageUri(who.did)) },
+    av, h('span', { class: 'post-names' },
+      who.displayName ? h('span', { class: 'post-name' }, who.displayName) : null,
+      h('span', { class: 'post-handle' }, who.handle ? `@${who.handle}` : who.did)));
+  const onSite = site ? h('button', { type: 'button', class: 'linkish wq-onsite', onclick: () => linkMessage.show({ url: site, from: `${fromWho(who)}: the post on its own site.` }) },
+    'See it on its site ', icon('newtab', 13)) : null;
+  return h('header', { class: 'wq-head' },
+    h('p', { class: 'wq-kind' }, kindWord),
+    q.kind === 'document' && q.title ? h('h1', { class: 'wq-title' }, q.title) : null,
+    h('div', { class: 'wq-byline' }, by,
+      date.text ? h('time', { class: 'wq-date', datetime: q.time, title: date.title }, date.text) : null,
+      onSite));
+}
+const fromWho = (who) => (who.handle ? `A webquilt post by @${who.handle}` : 'A webquilt post');
+
+function drawPost(view) {
+  const { ctx, q } = view;
+  const art = h('article', { class: 'wq-post', 'data-uri': q.uri }, header(view, { kindWord: KIND_WORD[q.kind] }));
+  if (q.kind === 'reply' && q.parent) art.append(replyLine(view));
+  const body = h('div', { class: 'wq-body' }, drawNodes(view, quiltBlocks(q.blocks)));
+  if (!body.childNodes.length) body.append(h('p', { class: 'post-note' }, 'This post has nothing Raku can draw.'));
+  if (q.contentWarning) {
+    const veil = h('div', { class: 'post-warn wq-warn' },
+      h('p', {}, 'Content warning: ', q.contentWarning),
+      h('button', { type: 'button', onclick: () => veil.replaceWith(body) }, 'Show post'));
+    art.append(veil);
+  } else art.append(body);
+  return art;
+}
+
+// A reply: what it answers, opened here when Raku can (WQ2).
+function replyLine(view) {
+  const { ctx, q } = view;
+  const t = parseTarget(q.parent);
+  const open = t.ok && opensHere(t) ? () => ctx.tabs.go(ctx.tab.id, t.uri) : () => ctx.linkMessage.show({ record: { uri: q.parent }, from: 'What a webquilt reply answers.' });
+  return h('p', { class: 'wq-reply-to' }, 'A reply. ', h('button', { type: 'button', class: 'linkish', onclick: open }, 'Open what it answers'));
+}
+
+// A standard.site document made with something else (WQ1).
+function drawOther(view) {
+  const { ctx, q, who, site } = view;
+  const date = quiltDate(q.time);
+  const open = site
+    ? h('button', { type: 'button', class: 'wq-open', onclick: () => ctx.linkMessage.show({ url: site, from: `${who.handle ? `A post by @${who.handle}` : 'A post'}, made with something other than webquilting.` }) },
+      'Open on its site ', icon('newtab', 14))
+    : h('button', { type: 'button', class: 'wq-open', onclick: () => ctx.linkMessage.show({ record: { uri: q.uri }, from: "Raku reads posts made of tiles; this one isn't." }) },
+      'Open in an explorer ', icon('newtab', 14));
+  return h('article', { class: 'wq-other', 'data-uri': q.uri },
+    h('p', { class: 'wq-kind' }, 'A post'),
+    h('h1', { class: 'wq-title' }, q.title || 'Untitled'),
+    h('p', { class: 'wq-other-by' }, who.handle ? `@${who.handle}` : who.did, date.text ? ` · ${date.text}` : ''),
+    h('p', { class: 'post-note' }, "Raku reads posts made of tiles (webquilt posts). This one was made with something else."),
+    open);
+}
+
+// ---------- blocks, drawn as text nodes and pictures ----------
+
+function drawNodes(view, nodes) {
+  return nodes.map((n) => drawNode(view, n)).filter(Boolean);
+}
+
+function drawNode(view, n) {
+  switch (n.t) {
+    case 'p': return h('p', { class: 'wq-p' }, drawSegs(view, n.segs));
+    case 'h': return h(`h${Math.min(6, Math.max(2, n.level + 1))}`, { class: 'wq-h' }, drawSegs(view, n.segs));
+    case 'code': return h('pre', { class: 'wq-code' }, h('code', {}, n.text));
+    case 'hr': return h('hr', { class: 'wq-hr' });
+    case 'quote': return h(n.plain ? 'div' : 'blockquote', { class: n.plain ? 'wq-group' : 'wq-quote' }, drawNodes(view, n.kids));
+    case 'list': return h(n.ordered ? 'ol' : 'ul', { class: 'wq-list' }, n.items.map((kids) => h('li', {}, drawNodes(view, kids))));
+    case 'item': return h('div', { class: 'wq-group' }, drawNodes(view, n.kids));
+    case 'patch': return drawPatch(view, n);
+    default: return null;
+  }
+}
+
+function drawSegs(view, segs) {
+  const styled = (s) => {
+    let el = document.createTextNode(s.text);
+    if (s.code) el = h('code', {}, el);
+    if (s.bold) el = h('strong', {}, el);
+    if (s.italic) el = h('em', {}, el);
+    if (s.strike) el = h('s', {}, el);
+    return el;
+  };
+  // Pieces of one link (or mention) side by side, styled differently ("wq cli": bold, then plain), make one button, so
+  // the space between them stays.
+  const out = [];
+  for (let i = 0; i < segs.length;) {
+    const s = segs[i];
+    const key = s.link ? `l ${s.link}` : s.mention ? `m ${s.mention}` : null;
+    if (!key) { out.push(styled(s)); i++; continue; }
+    const run = [];
+    while (i < segs.length && (segs[i].link ? `l ${segs[i].link}` : segs[i].mention ? `m ${segs[i].mention}` : null) === key) run.push(segs[i++]);
+    out.push(s.link
+      ? h('button', { type: 'button', class: 'post-link', title: s.link, onclick: () => goLink(view, s.link) }, run.map(styled))
+      : h('button', { type: 'button', class: 'post-link', title: 'Their tiles in Raku', onclick: () => view.ctx.tabs.go(view.ctx.tab.id, accountPageUri(s.mention)) }, run.map(styled)));
+  }
+  return out;
+}
+
+// A link in a post (WQ6): an address Raku opens (a tile, a webquilt post, an account) opens in this tab; a record that
+// opens outside gets the record's message; any other link, the link message.
+function goLink(view, link) {
+  const { ctx, who } = view;
+  const t = parseTarget(link);
+  if (t.ok && opensHere(t) && t.kind !== 'search') { ctx.tabs.go(ctx.tab.id, t.uri); return; }
+  if (t.ok && opensOutside(t.kind) && /^at:\/\//i.test(link)) { ctx.linkMessage.show({ record: { uri: link }, from: `A link in ${fromWho(who).replace(/^A /, 'a ')}.` }); return; }
+  if (/^https?:\/\//i.test(link)) ctx.linkMessage.show({ url: link, from: `A link in ${fromWho(who).replace(/^A /, 'a ')}.` });
+}
+
+// ---------- patches ----------
+
+function drawPatch(view, n) {
+  const { ctx } = view;
+  const holder = h('div', { class: `wq-block${n.align ? ` wq-${n.align}` : ''}` }, h('p', { class: 'post-note' }, 'Loading this block…'));
+  (async () => {
+    if (await ctx.moderation.isHidden(n.patch.did, n.patch.rkey)) { holder.replaceChildren(h('p', { class: 'post-note wq-hidden' }, "This block isn't shown.")); return; }
+    let rec = null;
+    const key = `${n.patch.did} ${n.patch.rkey}`;
+    if (!view.patchReads.has(key)) view.patchReads.set(key, ctx.resolver.tileRecord(n.patch.did, n.patch.rkey).catch(() => null));
+    rec = await view.patchReads.get(key);
+    const what = quiltPatch(n, rec);
+    if (what.kind === 'image') holder.replaceChildren(drawImage(view, what));
+    else if (what.kind === 'embed') holder.replaceChildren(drawEmbed(view, what));
+    else holder.replaceChildren(drawUnknown(view, what));
+  })().catch(() => holder.replaceChildren(drawUnknown(view, { name: '' })));
+  return holder;
+}
+
+// One card for Embed and for patches Raku can't draw (WQ7).
+function card({ badge, title, words, button }) {
+  return h('div', { class: 'wq-card' },
+    h('p', { class: 'wq-card-badge' }, badge),
+    title ? h('p', { class: 'wq-card-title' }, title) : null,
+    words ? h('p', { class: 'wq-card-words' }, words) : null,
+    button);
+}
+
+// Embed (WQ7, WQ12): a card; a page on WEBQUILT.playHosts also gets "Play here", which puts the page in a walled-off
+// frame at the post's height (its own site's address, scripts and new windows; no camera, microphone or full screen;
+// it can't move Raku's page; no referrer). "Stop" puts the card back.
+function drawEmbed(view, e) {
+  const open = () => h('button', { type: 'button', class: 'wq-open', onclick: () => goLink(view, e.url) }, 'Open ', icon('newtab', 14));
+  const box = h('div', { class: 'wq-embed' });
+  const showCard = () => box.replaceChildren(card({
+    badge: `Embedded page · ${e.host}`,
+    title: e.title || e.host,
+    words: e.caption,
+    button: h('div', { class: 'wq-card-buttons' },
+      e.playable ? h('button', { type: 'button', class: 'wq-open wq-play', onclick: play }, icon('play', 14), 'Play here') : null,
+      open()),
+  }));
+  const play = () => {
+    const frame = h('iframe', { class: 'wq-frame', src: e.url, title: e.title || e.host, sandbox: WEBQUILT.embedSandbox, allow: WEBQUILT.embedAllow,
+      referrerpolicy: 'no-referrer', height: String(e.height) });
+    box.replaceChildren(
+      h('div', { class: 'wq-frame-bar' },
+        h('span', { class: 'wq-card-badge' }, `${e.title || e.host} · ${e.host}`),
+        h('button', { type: 'button', class: 'linkish wq-stop', onclick: showCard }, 'Stop')),
+      frame);
+  };
+  showCard();
+  return box;
+}
+
+function drawUnknown(view, u) {
+  const { ctx, site, who } = view;
+  return card({
+    badge: u.name ? `${u.name} · a patch tile` : 'A patch block',
+    title: null,
+    words: "Raku can't draw this block yet.",
+    button: site ? h('button', { type: 'button', class: 'wq-open', onclick: () => ctx.linkMessage.show({ url: site, from: `${fromWho(who)}: the post on its own site.` }) },
+      "See it on the post's site ", icon('newtab', 14)) : null,
+  });
+}
+
+// The Image patch (WQ5).
+function drawImage(view, im) {
+  const { ctx, q, urls } = view;
+  const fig = h('figure', { class: 'wq-image' });
+  const frame = h('div', { class: `wq-photo${view.blur ? ' blurred' : ''}` });
+  const say = (words) => frame.replaceChildren(h('p', { class: 'post-note wq-photo-note' }, words));
+  const load = async () => {
+    frame.replaceChildren(h('p', { class: 'post-note wq-photo-note' }, 'Loading the photo…'));
+    try {
+      const { pds } = await ctx.resolver.account(q.did);
+      const budget = { left: Math.min(WEBQUILT.photoMaxBytes, Math.max(WEBQUILT.photoBytes, im.blob.size + 1024)) };
+      const buf = await ctx.files.get(pds, q.did, im.blob.cid, budget);
+      if (!buf) { say("This photo couldn't be loaded."); return; }
+      const bytes = new Uint8Array(buf);
+      const type = sniffPicture(bytes);
+      if (!type || type === 'image/svg+xml') { say("This photo isn't a picture Raku shows."); return; }
+      if ((await rawCid(bytes)) !== im.blob.cid) { say("This photo didn't match its address, so it isn't shown."); return; }
+      const url = URL.createObjectURL(new Blob([buf], { type }));
+      urls.push(url);
+      const img = h('img', { src: url, alt: im.alt, width: im.width || null, height: im.height || null });
+      frame.replaceChildren(img);
+      if (view.blur) frame.append(h('button', { type: 'button', class: 'post-show', onclick: (ev) => { frame.classList.remove('blurred'); ev.currentTarget.remove(); } }, 'Show picture'));
+    } catch (err) {
+      say(err && err.code === 'too-large' ? 'This photo is too large to show here.' : "This photo couldn't be loaded.");
+    }
+  };
+  const saveData = !!globalThis.navigator?.connection?.saveData;
+  if (photoChoice(im.blob.size, { saveData }) === 'ask') {
+    frame.append(h('button', { type: 'button', class: 'wq-show-photo', onclick: load },
+      im.blob.size ? `Show photo (${formatBytes(im.blob.size)})` : 'Show photo'),
+      im.alt ? h('p', { class: 'post-note' }, im.alt) : null);
+  } else load();
+  fig.append(frame);
+  const cap = drawNodes(view, im.caption);
+  if (cap.length) fig.append(h('figcaption', { class: 'wq-caption' }, cap));
+  return fig;
+}

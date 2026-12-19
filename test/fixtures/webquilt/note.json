@@ -1,0 +1,57 @@
+{
+ "uri": "at://did:plc:26t64jcemgf2ti6hazvw3etm/ing.webquilt.note/3n4w6v3ql44ct",
+ "cid": "bafyreibzfp2xnxrxddo6dh563yxn3lz3ctuaxlr2ch4opqspkyjax53sse",
+ "value": {
+  "tags": [
+   "pizza"
+  ],
+  "$type": "ing.webquilt.note",
+  "content": {
+   "css": "[the record's css, left out of this copy: Raku never reads it]",
+   "html": {
+    "$type": "blob",
+    "ref": {
+     "$link": "bafkreicyvcvxvc3hvtrak7ezqssjw3avgrmvlcxdv2fa67eiiic42vbqxu"
+    },
+    "mimeType": "text/html",
+    "size": 538
+   },
+   "$type": "ing.webquilt.content",
+   "blocks": [
+    {
+     "attrs": {
+      "alt": "",
+      "image": {
+       "$type": "blob",
+       "ref": {
+        "$link": "bafkreial3jhht7u5vmwy6l6hb4vj27y6yrtsd73ul7mh7h5qvnz6rpgh5y"
+       },
+       "mimeType": "image/jpeg",
+       "size": 576664
+      },
+      "width": 2400,
+      "height": 1594
+     },
+     "patch": {
+      "cid": "bafyreiczb2n6r4yhaghprkm63hcsfg37mshy4hq5v7zaoas44t52xbznzq",
+      "uri": "at://did:plc:emc3juzrwh6xg2jqaezyostj/ing.dasl.masl/3n4vuyleoj5pq"
+     },
+     "slots": [
+      {
+       "name": "caption",
+       "blocks": [
+        {
+         "text": "The Ideal Pizza - Dec 2026",
+         "type": "paragraph"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "version": 1
+  },
+  "createdAt": "2026-12-18T04:47:55.184Z",
+  "textContent": "The Ideal Pizza - Dec 2026"
+ }
+}

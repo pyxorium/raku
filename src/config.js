@@ -561,6 +561,30 @@ export const TILE_POSTS = Object.freeze({
   maxAccounts: 500, perAccount: 10, max: 100, atOnce: 4, accountMs: 10000, keepMs: 5 * 60 * 1000,
   repo: 'https://github.com/pyxorium/tile-posts',
 });
+// Webquilt posts (claude/raku-webquilt-reader-plan.md, WQ1 to WQ11): standard.site documents, notes and replies whose
+// content is ing.webquilt.content (webquilt.ing's lexicon, Chuck Dries's webquilting.net), drawn by Raku its own way as
+// text and pictures, never their stored html or css. author: webquilt.ing's account, whose Image and Embed patch tiles
+// Raku draws (WQ5, WQ7; recognised by author, name and settings, since each has more than one version). sitesHost: the
+// web addresses Raku reads (WQ3), https://sites.webquilting.net/@<handle>/<slug>, matched by the document's path with
+// at most listPages pages of listRecords. photoBytes: a photo larger than this, or any with the browser's data saver on,
+// waits for "Show photo" (WQ5, LIMITS.cardImageBytes); photoMaxBytes: the most "Show photo" fetches. maxBlocks,
+// maxDepth, maxText: how much of a post Raku draws (blocks in all, slots inside slots, characters of one block's text).
+// playHosts (WQ12, Dec 18): the only sites whose pages an Embed block may play in Raku, after "Play here", walled off
+// (embedSandbox, embedAllow); the page policy's frame-src names them and nothing else. Every other Embed stays a card.
+// Tile embeds by address (webquilt's roadmap) will play through Raku's own loader instead, with no list.
+export const WEBQUILT = Object.freeze({
+  content: 'ing.webquilt.content',
+  document: 'site.standard.document', note: 'ing.webquilt.note', reply: 'ing.webquilt.reply',
+  publication: 'site.standard.publication',
+  author: 'did:plc:emc3juzrwh6xg2jqaezyostj',
+  sitesHost: 'sites.webquilting.net', listPages: 10, pageSize: 100,
+  photoBytes: LIMITS.cardImageBytes, photoMaxBytes: 25 * 1024 * 1024,
+  maxBlocks: 2000, maxDepth: 8, maxText: 20000,
+  playHosts: Object.freeze(['thunderbird.cafe']),
+  embedSandbox: 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox',
+  embedAllow: "camera 'none'; microphone 'none'; geolocation 'none'; fullscreen 'none'; display-capture 'none'; payment 'none'; usb 'none'; serial 'none'; bluetooth 'none'",
+  embedHeight: Object.freeze({ min: 160, max: 1200, fallback: 420 }),
+});
 // Hearts on tile posts (claude/raku-hearts-plan.md, HT1 to HT15): cafe.thunderbird.tile.like records (the lexicon in
 // pyxorium/tile-posts) in each hearting account's own repo. Counted Raku's own way (HT1): the relay says which accounts
 // hold hearts, each one's hearts are read from its own server (pageSize at a time, at most pages pages), a few accounts
@@ -988,7 +1012,7 @@ export function loadSourceOverride(loc = globalThis.location) {
 // - connections over https (lookups, the authors' account servers, Bluesky's public API), and the relays named
 //   one by one: the tables' (stage 5: wss://relay.daisy.thunderbird.cafe/) and the rooms relay (rooms step 1);
 //   a room's voice and screens go between the computers (WebRTC), which the policy doesn't cover;
-// - frames only from the tile loading server.
+// - frames only from the tile loading server, and (WQ12) the few sites whose pages a webquilt post's Embed may play.
 export const tableRelays = () => [...new Set(Object.values(TABLES).map((t) => t.relay).filter(Boolean).map((u) => new URL(u).origin))];
 /** Every relay Raku's page connects to: the tables' and the rooms relay. */
 export const pageRelays = () => [...new Set([...tableRelays(), new URL(ROOMS.relay).origin])];
@@ -1001,7 +1025,7 @@ export function pageCsp(loadDomain = TILE_LOAD_DOMAIN, scheme = 'https', relays 
     `img-src 'self' blob: data: https://cdn.bsky.app ${RECENT.imgOrigin}`,
     "font-src 'self'",
     ["connect-src 'self' https:", ...relays].join(' '),
-    `frame-src ${scheme}://${loadDomain} ${scheme}://*.${base}`,
+    [`frame-src ${scheme}://${loadDomain} ${scheme}://*.${base}`, ...WEBQUILT.playHosts.map((h) => `https://${h}`)].join(' '),   // (WQ12)
     "worker-src 'self'",                   // stage 9: Raku's own service worker (public/sw.js), nothing else
     "manifest-src 'self'",
     "object-src 'none'",

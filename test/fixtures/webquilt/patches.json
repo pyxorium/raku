@@ -1,0 +1,97 @@
+{
+ "image": {
+  "uri": "at://did:plc:emc3juzrwh6xg2jqaezyostj/ing.dasl.masl/3n4xyhaecoxwe",
+  "cid": "bafyreienhpwkbjiydshupr5fz4ebhka27lwdeqajxru66srgsop7mbgzde",
+  "value": {
+   "$type": "ing.dasl.masl",
+   "cid": "(left out of this copy)",
+   "tile": {
+    "name": "Image",
+    "description": "An image with alt text and an optional caption.",
+    "categories": [
+     "webquilt-patch"
+    ],
+    "ing.webquilt.patch": {
+     "tier": "static",
+     "slots": {
+      "caption": {
+       "kind": "inline"
+      }
+     },
+     "attributes": {
+      "type": "object",
+      "properties": {
+       "alt": {
+        "type": "string"
+       },
+       "image": {
+        "type": "blob"
+       },
+       "width": {
+        "type": "integer"
+       },
+       "height": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "imageOld": {
+  "uri": "at://did:plc:emc3juzrwh6xg2jqaezyostj/ing.dasl.masl/3n4vuyleoj5pq",
+  "cid": "bafyreiczb2n6r4yhaghprkm63hcsfg37mshy4hq5v7zaoas44t52xbznzq",
+  "value": {
+   "$type": "ing.dasl.masl",
+   "cid": "(left out of this copy)",
+   "tile": {
+    "name": "Image",
+    "description": "An image with alt text and an optional caption.",
+    "categories": [
+     "webquilt-patch"
+    ],
+    "ing.webquilt.patch": {
+     "tier": "static"
+    }
+   }
+  }
+ },
+ "embed": {
+  "uri": "at://did:plc:emc3juzrwh6xg2jqaezyostj/ing.dasl.masl/3n4xygzva2l6s",
+  "cid": "bafyreiadjkjvcyzi3ebnduzgrfisltddw5k53swt6yxkafraw4u5aqhonm",
+  "value": {
+   "$type": "ing.dasl.masl",
+   "cid": "(left out of this copy)",
+   "tile": {
+    "name": "Embed",
+    "description": "Embed any interactive HTTPS page (CodeSandbox, CodePen, StackBlitz, Observable, or your own demo) in a sandboxed frame.",
+    "categories": [
+     "webquilt-patch"
+    ],
+    "ing.webquilt.patch": {
+     "tier": "frame"
+    }
+   }
+  }
+ },
+ "photoWave": {
+  "uri": "at://did:plc:nryyzbff6hqgwnlfjycj4vk3/ing.dasl.masl/3n4xzy7y2eszf",
+  "cid": "bafyreieqbhc76ylnimsnbbqmkfapatiqisi7ne5zkwup6jfickvrnkel54",
+  "value": {
+   "$type": "ing.dasl.masl",
+   "cid": "(left out of this copy)",
+   "tile": {
+    "name": "Photo wave",
+    "description": "Infinite scrolling photo strip riding a smooth sine wave, fed by any media-feed data source.",
+    "categories": [
+     "webquilt-patch"
+    ],
+    "ing.webquilt.patch": {
+     "tier": "static",
+     "accepts": "media-feed"
+    }
+   }
+  }
+ }
+}

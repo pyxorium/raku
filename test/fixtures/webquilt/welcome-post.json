@@ -1,0 +1,325 @@
+{
+ "uri": "at://did:plc:nryyzbff6hqgwnlfjycj4vk3/site.standard.document/3n4wb3juz62nj",
+ "cid": "bafyreig3d45l6lx5xkig2a5zfjx44hghfu4vemmx5htnd7ahqbgww5uzle",
+ "value": {
+  "path": "/welcome-to-webquilting",
+  "site": "at://did:plc:nryyzbff6hqgwnlfjycj4vk3/site.standard.publication/3n4vx6jsvsp43",
+  "tags": [
+   "atproto"
+  ],
+  "$type": "site.standard.document",
+  "title": "Welcome to Webquilting!",
+  "content": {
+   "css": "[the record's css, left out of this copy: Raku never reads it]",
+   "html": {
+    "$type": "blob",
+    "ref": {
+     "$link": "bafkreicz55usvjs3zzs6o2shf33r62iyna6av4agv2ol644rhc622f7cja"
+    },
+    "mimeType": "text/html",
+    "size": 25676
+   },
+   "$type": "ing.webquilt.content",
+   "blocks": [
+    {
+     "text": "I have a lot of documentation to write in the next few days, but for now, here's a glimpse into what's possible: my most recent photos as a nice animated wave. Read on to learn the basics of how things work around here.",
+     "type": "paragraph",
+     "facets": [
+      {
+       "index": {
+        "byteEnd": 12,
+        "byteStart": 9
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#italic"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "align": "full",
+     "attrs": {
+      "size": "compact",
+      "wave": "gentle",
+      "speed": "slow",
+      "eyebrow": "",
+      "fadeEdges": true,
+      "maxImages": 24,
+      "showTitle": false
+     },
+     "patch": {
+      "cid": "bafyreieqbhc76ylnimsnbbqmkfapatiqisi7ne5zkwup6jfickvrnkel54",
+      "uri": "at://did:plc:nryyzbff6hqgwnlfjycj4vk3/ing.dasl.masl/3n4xzy7y2eszf"
+     },
+     "source": {
+      "tile": {
+       "cid": "bafyreidvqhq5z25ajxw36im6xiho4pjoqimv75ltigfpvkgdqhv6nnv3dm",
+       "uri": "at://did:plc:emc3juzrwh6xg2jqaezyostj/ing.dasl.masl/3n4vuzomkm65r"
+      },
+      "attrs": {
+       "mode": "all",
+       "limit": 120,
+       "galleryRkey": ""
+      }
+     }
+    },
+    {
+     "text": "Content types",
+     "type": "heading",
+     "attrs": {
+      "level": 2
+     }
+    },
+    {
+     "text": "There are 3 types of posts you can publish:",
+     "type": "paragraph"
+    },
+    {
+     "text": "Note - a note only exists on social surfaces: the feed and your profile",
+     "type": "paragraph",
+     "facets": [
+      {
+       "index": {
+        "byteStart": 0,
+        "byteEnd": 4
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "text": "Post - a post exists on social surfaces and your site (more on that later). Posts have a title and a slug, and also publish standard.site records if you know what that is and care about it.",
+     "type": "paragraph",
+     "facets": [
+      {
+       "index": {
+        "byteStart": 0,
+        "byteEnd": 4
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      },
+      {
+       "index": {
+        "byteStart": 49,
+        "byteEnd": 53
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "text": "Page - a page only exists on your site",
+     "type": "paragraph",
+     "facets": [
+      {
+       "index": {
+        "byteStart": 0,
+        "byteEnd": 4
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "text": "Secret sauce",
+     "type": "heading",
+     "attrs": {
+      "level": 2
+     }
+    },
+    {
+     "text": "Additionally, you can publish some other fun things that are unique to Webquilting:",
+     "type": "paragraph"
+    },
+    {
+     "text": "Patch - a patch is a template for part of a note, post, or page. They're building blocks. The animated wave of photos at the top of this post is a patch. If you come across a patch you like, just hover over it and press the save button. Likewise, people who come across your posts in their feed can save your patches to their library and use them in their own posts.",
+     "type": "paragraph",
+     "facets": [
+      {
+       "index": {
+        "byteStart": 0,
+        "byteEnd": 5
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      },
+      {
+       "index": {
+        "byteStart": 224,
+        "byteEnd": 228
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "text": "You can make your own patches! If you know a little HTML and CSS, you can use Handlebars templates. If you want more control, you can write a Javascript function that returns HTML. In both cases, the final HTML is sanitized to make sure the output is safe. You can build patches in the Patch Studio, or use the wq cli.",
+     "type": "paragraph",
+     "facets": [
+      {
+       "index": {
+        "byteStart": 286,
+        "byteEnd": 298
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      },
+      {
+       "index": {
+        "byteStart": 311,
+        "byteEnd": 314
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      },
+      {
+       "index": {
+        "byteEnd": 317,
+        "byteStart": 311
+       },
+       "features": [
+        {
+         "uri": "https://www.npmjs.com/package/@webquilting/cli",
+         "$type": "ing.webquilt.richtext.facet#link"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "text": "Emote - in addition to hearts and standard emojis, you can react to posts with custom emotes that you upload and publish. Anyone who follows you can use the emotes you published, and you can use all the emotes uploaded by people you follow.",
+     "type": "paragraph",
+     "facets": [
+      {
+       "index": {
+        "byteStart": 0,
+        "byteEnd": 5
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "text": "You can also publish data sources, which can retrieve data from your PDS to feed into a patch, and themes which declare CSS rules for your posts and site.",
+     "type": "paragraph",
+     "facets": [
+      {
+       "index": {
+        "byteStart": 21,
+        "byteEnd": 33
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      },
+      {
+       "index": {
+        "byteStart": 99,
+        "byteEnd": 105
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "text": "Sites",
+     "type": "heading",
+     "attrs": {
+      "level": 2
+     }
+    },
+    {
+     "text": "Sites are sort of half baked right now, but if you enable your site under Account settings, you'll get a whole little website on sites.webquilting.net/@<your.handle>! You can actually even link it to a custom domain (though I haven't actually tested that in production yet lol).",
+     "type": "paragraph",
+     "facets": [
+      {
+       "index": {
+        "byteStart": 74,
+        "byteEnd": 90
+       },
+       "features": [
+        {
+         "$type": "ing.webquilt.richtext.facet#bold"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "text": "My vision for Webquilting is to be a web of little personal sites that are interconnected and social. Craft your corner entirely as you like it, but still interact with your friends!",
+     "type": "paragraph"
+    },
+    {
+     "text": "So how do Patches work anyway?",
+     "type": "heading",
+     "attrs": {
+      "level": 2
+     }
+    },
+    {
+     "text": "Patches, themes, and data sources are actually all Webtiles under the hood. More details later",
+     "type": "paragraph",
+     "facets": [
+      {
+       "index": {
+        "byteEnd": 59,
+        "byteStart": 51
+       },
+       "features": [
+        {
+         "uri": "https://webtil.es/",
+         "$type": "ing.webquilt.richtext.facet#link"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "version": 1
+  },
+  "updatedAt": "2026-12-18T22:29:47.022Z",
+  "publishedAt": "2026-12-18T05:27:19.010Z",
+  "textContent": "(left out of this copy)"
+ }
+}

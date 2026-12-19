@@ -827,6 +827,37 @@ Decisions: `claude/raku-write-posts-plan.md` (WP1 to WP13; the mockup `claude/ra
   `src/app.js` (wiring; the return after signing in), `src/icons.js` (`comment`, `more`, `bin`). Unit tests:
   `test/comments.test.mjs`. Browser: `test/browser/check_comments.py` (below).
 
+## Webquilt posts (Dec 2026): posts made of tiles
+
+`claude/raku-webquilt-reader-plan.md` (WQ1 to WQ11). webquilting.net (Chuck Dries) writes posts whose content is
+`ing.webquilt.content`: a tree of blocks, where every block that isn't text names a "patch", a web tile pinned by
+`{uri, cid}`. Raku reads those posts as it reads tiles, and draws them its own way.
+- **What opens (WQ1 to WQ3):** `at://…/site.standard.document/…` when its content is webquilt's, and
+  `at://…/ing.webquilt.note/…` and `…/ing.webquilt.reply/…`, each in its own tab (kinds `quilt-post`); a post's web
+  address, `https://sites.webquilting.net/@<handle>/<slug>` (kind `quilt-link`), found by the document's `path` in the
+  handle's records, no page read, the box then showing its `at://` address. A standard.site document made with
+  something else (Leaflet, Offprint…) gets a small card: "Raku reads posts made of tiles", "Open on its site".
+- **Drawn as text nodes and pictures, never the record's `html` (a blob, never fetched) or `css`:** paragraphs,
+  headings, quotes, lists, code, rules; bold, italic, code, strikethrough; links through the link message (an address
+  Raku opens, such as a tile or another webquilt post, opens here); mentions open the account's tiles.
+- **Patches (WQ5, WQ7):** Image and Embed are webquilt.ing's own (each has more than one version, so they're told by
+  author, name and settings). Image: the photo downloaded from the author's server, its CID and kind checked from the
+  bytes, a `blob:` picture; over 5 MB, or with data saver on, behind "Show photo (… MB)". Embed: a card with "Open ↗"
+  through the link message; a page on thunderbird.cafe (WQ12, `WEBQUILT.playHosts`, also the page policy's only extra
+  `frame-src`) gets "Play here" too: the page in a walled-off frame at the post's height (scripts, its own site, new
+  windows; nothing that moves Raku's page; no camera, microphone or full screen; no referrer), "Stop" for the card. Any other patch: the same card with the patch tile's name, "Raku can't draw
+  this block yet", "See it on the post's site". No patch tile runs.
+- **Around it (WQ4, WQ8, WQ9):** Raku's own look; the title, author, the date in the reader's own time zone, "See it on
+  its site"; the tab named by the title, or "Note by @handle" / "Reply by @handle"; a reply's "Open what it answers". A
+  hidden author hides the post; adult labels (the account's or the post's own) blur its photos; a patch tile on the
+  hide list turns only its block into "This block isn't shown."; a content warning veils the post.
+- **Later:** reactions and replies under a post, read only (round 2, WQ10); the site's icon in the tab; patches drawing
+  themselves, once webquilt's patches have a viewing mode.
+- Code: `src/webquilt.js` (reading records, blocks, facets, patches, the address rule; no DOM), `src/quilt-page.js` (the
+  page), `src/address.js` (`quilt-post`, `quilt-link`), `src/config.js` (`WEBQUILT`), `src/app.js` (the tab), `src/style.css`
+  (`.wq-*`). Unit tests: `test/webquilt.test.mjs`, from the real records in `test/fixtures/webquilt/`. Browser:
+  `python3 test/browser/check_webquilt.py <work folder>` (bundles Raku itself; stand-in servers; screens only).
+
 ## Named colours (light-mode groundwork, Nov 2026)
 
 Step 1 of a light mode (`claude/raku-light-mode-plan.md`): nothing looks different. Every colour of Raku's own is

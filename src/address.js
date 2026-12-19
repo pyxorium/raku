@@ -11,6 +11,7 @@
 
 import { COLLECTION, SITE, RENDERERS, WORLDS, PRIVATE_WORLDS, PRIVATE_TILES, rendererFor } from './config.js';
 import { readSpaceUri, spaceRecordUri } from './spaces.js';
+import { QUILT_COLLECTIONS, sitesLink } from './webquilt.js';
 
 export const DID_PLC = /^did:plc:[a-z2-7]{24}$/;
 export const DID_WEB = /^did:web:[a-z0-9.-]+(%3[Aa][0-9]+)?$/i;
@@ -244,6 +245,30 @@ function tilePost(s) {
   return { ok: true, kind: 'tile-post', actor: a.actor, rkey, uri: tilePostUri(a.actor, rkey) };
 }
 
+// ---- a webquilt post's own page (claude/raku-webquilt-reader-plan.md, WQ1 to WQ4) ----
+// A standard.site document, a webquilt note or a reply opens in a tab of its own, at its own AT URI, drawn by Raku
+// (quilt-page.js; a document that isn't made with webquilting gets a small card there, WQ1):
+//   at://<did or handle>/site.standard.document/<rkey>     kind 'quilt-post'   (and ing.webquilt.note, ing.webquilt.reply)
+// A post's web address on sites.webquilting.net (WQ3) opens the same page, found by the document's path (no page read):
+//   https://sites.webquilting.net/@<handle>/<slug>         kind 'quilt-link'   { actor, path }
+function quiltPost(s) {
+  const m = s.match(/^at:\/\/([^/?#\s]+)\/([^/?#\s]+)\/([^/?#\s]+)\/?$/i);
+  if (!m || !QUILT_COLLECTIONS.includes(m[2])) return null;
+  let actor, rkey;
+  try { actor = decodeURIComponent(m[1]); rkey = decodeURIComponent(m[3]); } catch { return null; }
+  const a = account(actor);
+  if (!a.ok) return a;
+  if (!isRkey(rkey)) return fail("That post's key isn't valid.");
+  return { ok: true, kind: 'quilt-post', actor: a.actor, collection: m[2], rkey, uri: `at://${a.actor}/${m[2]}/${rkey}` };
+}
+function quiltLink(s) {
+  const l = sitesLink(s);
+  if (!l) return null;
+  const a = account(l.actor);
+  if (!a.ok) return a;
+  return { ok: true, kind: 'quilt-link', actor: a.actor, path: l.path, uri: `https://sites.webquilting.net/@${a.actor}${l.path}` };
+}
+
 // at:space/<authority>/<spaceType>/<skey>/<author>/<collection>/<rkey> → { kind: 'private-world', … } for a private
 // world's record (its builder's own, in its own space type); { kind: 'private-tile', … } for a tile (ing.dasl.masl, part
 // E1, E-1) its builder keeps in one of Raku's own private space types (a private world's, PW13, or a private tile's, E2).
@@ -335,7 +360,7 @@ function looksLikeWords(s) {
  * lexicographer.space / appmosphe.re link to an account), Discover, a post (stage 6), or words to search
  * for; since the open-links round, a record or collection that isn't tiles, and links from PDSls, Taproot and
  * profile pages; since ways, a way taken (raku:way/…). → { ok, kind: 'tile' | 'shelf' | 'account' | 'table' |
- * 'discover' | 'search' | 'post' | 'record' | 'collection' | 'way' | 'tile-post' | 'file', uri, … }. 'post', 'record' and 'collection' open
+ * 'discover' | 'search' | 'post' | 'record' | 'collection' | 'way' | 'tile-post' | 'quilt-post' | 'quilt-link' | 'file', uri, … }. 'post', 'record' and 'collection' open
  * outside Raku (opensOutside), never in a tab; a tile post (Nov 2026, SL1) opens in its own tab.
  */
 export function parseTarget(input, { inner = false } = {}) {
@@ -377,6 +402,9 @@ export function parseTarget(input, { inner = false } = {}) {
   // A link carrying an AT URI (PDSls, Taproot, webtil.es): as if that AT URI had been typed (OL3, OL4).
   const carried = linkAtUri(s);
   if (carried) return parseTarget(carried, { inner: true });
+  // A webquilt post's web address (WQ3).
+  const quilt = quiltLink(s);
+  if (quilt) return quilt;
   // A profile link on its own (OL2): the account's tiles. Posts were taken above.
   const profile = profileLink(s);
   if (profile) return profile;
@@ -385,6 +413,9 @@ export function parseTarget(input, { inner = false } = {}) {
     // A tile post (SL1): its own page, in a tab.
     const tp = tilePost(s.replace(/^at:\/\//i, 'at://'));
     if (tp) return tp;
+    // A webquilt post (WQ1, WQ2): its own page, in a tab.
+    const qp = quiltPost(s.replace(/^at:\/\//i, 'at://'));
+    if (qp) return qp;
     const other = otherRecord(s.replace(/^at:\/\//i, 'at://'));
     if (other) return other;
   }

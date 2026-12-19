@@ -1,0 +1,321 @@
+// Webquilt posts (claude/raku-webquilt-reader-plan.md, WQ1 to WQ11): the address rules, the records read into what
+// Raku draws (never the stored html or css), facets, patches, photos, and finding a post by its web address.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseTarget, opensHere } from '../src/address.js';
+import { createTabs } from '../src/tabs.js';
+import { WEBQUILT, pageCsp } from '../src/config.js';
+import { readQuilt, quiltBlocks, quiltSegments, quiltPatch, photoChoice, sitesLink, findByPath, siteAddress, quiltDate, quiltTabTitle, blobOf, canPlayHere, embedHeight } from '../src/webquilt.js';
+import { findDocument } from '../src/quilt-page.js';
+
+const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/webquilt/${name}`, import.meta.url), 'utf8'));
+const source = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const MINE = fixture('quilt-post.json');
+const WELCOME = fixture('welcome-post.json');
+const NOTE = fixture('note.json');
+const REPLY = fixture('reply.json');
+const PATCHES = fixture('patches.json');
+const PUBS = fixture('publications.json');
+const ME = 'did:plc:joer5rzmwgec3dkr4srfmq45';
+const CHUCK = 'did:plc:nryyzbff6hqgwnlfjycj4vk3';
+const split = (rec) => { const [, did, collection, rkey] = rec.uri.match(/^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/); return { did, collection, rkey }; };
+const read = (rec) => readQuilt(rec, split(rec));
+const MARK = 'MARKER-never-drawn-7f3a';
+
+// ---------- addresses (WQ3, WQ4) ----------
+
+test('a webquilt document, note or reply opens in its own tab (quilt-post)', () => {
+  const r = parseTarget(MINE.uri);
+  assert.deepEqual(r, { ok: true, kind: 'quilt-post', actor: ME, collection: 'site.standard.document', rkey: '3n4ybqahqmb52', uri: MINE.uri });
+  assert.equal(opensHere(r), true);
+  assert.equal(parseTarget('at://chuckdries.com/ing.webquilt.note/3n4w4r335cm3j').kind, 'quilt-post');
+  assert.equal(parseTarget(REPLY.uri).kind, 'quilt-post');
+  assert.equal(parseTarget(`https://pdsls.dev/${MINE.uri}`).kind, 'quilt-post', 'a PDSls link to the post');
+  // other records keep the record message
+  assert.equal(parseTarget(`at://${ME}/site.standard.publication/3n4yaltf4ronl`).kind, 'record');
+  assert.equal(parseTarget(`at://${ME}/site.standard.document`).kind, 'collection');
+  assert.equal(parseTarget(`at://${ME}/site.standard.document/bad key`).ok, false);
+});
+
+test('a sites.webquilting.net address opens the post, found by its path (quilt-link)', () => {
+  const r = parseTarget('https://sites.webquilting.net/@thunderbirdwine.bsky.social/a-quilt-for-a-webquilt');
+  assert.deepEqual(r, { ok: true, kind: 'quilt-link', actor: 'thunderbirdwine.bsky.social', path: '/a-quilt-for-a-webquilt',
+    uri: 'https://sites.webquilting.net/@thunderbirdwine.bsky.social/a-quilt-for-a-webquilt' });
+  assert.equal(opensHere(r), true);
+  assert.equal(parseTarget('https://sites.webquilting.net/@chuckdries.com/welcome-to-webquilting/').path, '/welcome-to-webquilting');
+  assert.deepEqual(sitesLink('https://SITES.webquilting.net/@a.b/x?y=1#z'), { actor: 'a.b', path: '/x' });
+  for (const s of ['https://sites.webquilting.net/@chuckdries.com', 'https://sites.webquilting.net/@chuckdries.com/a/b',
+    'http://sites.webquilting.net/@chuckdries.com/x', 'https://webquilting.net/@chuckdries.com/x', 'https://evil.example/@a.b/x']) {
+    assert.equal(sitesLink(s), null, s);
+  }
+  assert.notEqual(parseTarget('https://sites.webquilting.net/@chuckdries.com').kind, 'quilt-link');
+});
+
+test('a webquilt tab survives a #t= link (and so a reload)', () => {
+  const LINK = 'https://sites.webquilting.net/@chuckdries.com/welcome-to-webquilting';
+  const tabs = createTabs({ max: 10 });
+  tabs.fromHash(`#t=${encodeURIComponent(MINE.uri)},${encodeURIComponent(LINK)}&a=0`);
+  assert.deepEqual(tabs.list.map((t) => t.history?.[t.at] ?? null), [MINE.uri, LINK]);
+});
+
+test('the tab title (WQ4)', () => {
+  assert.equal(quiltTabTitle(read(MINE), 'thunderbirdwine.bsky.social'), 'A quilt for a webquilt');
+  assert.equal(quiltTabTitle(read(NOTE), 'someone.bsky.social'), 'Note by @someone.bsky.social');
+  assert.equal(quiltTabTitle(read(REPLY), ''), 'Reply by someone');
+  assert.equal(quiltTabTitle(null), 'Webquilt post');
+});
+
+// ---------- records (WQ1, WQ2) ----------
+
+test('reading the test post', () => {
+  const q = read(MINE);
+  assert.equal(q.kind, 'document');
+  assert.equal(q.webquilt, true);
+  assert.equal(q.title, 'A quilt for a webquilt');
+  assert.equal(q.path, '/a-quilt-for-a-webquilt');
+  assert.equal(q.site, PUBS.mine.uri);
+  assert.equal(q.time, '2026-12-19T00:44:13.316Z');
+  const nodes = quiltBlocks(q.blocks);
+  assert.equal(nodes.length, 2, 'the empty paragraph is left out');
+  assert.deepEqual(nodes.map((n) => n.t), ['patch', 'patch']);
+  assert.deepEqual(nodes[0].slots.caption, [{ t: 'p', segs: [{ text: 'A swatch from a quilt at the Kalamazoo Institute of Arts' }] }]);
+});
+
+test('a standard.site document made with something else is read as not webquilt (WQ1: its card)', () => {
+  const leaflet = { uri: `at://${ME}/site.standard.document/3abc`, cid: 'x', value: { $type: 'site.standard.document', title: 'A Leaflet post', path: '/l',
+    site: PUBS.mine.uri, publishedAt: '2026-01-02T00:00:00Z', content: { $type: 'pub.leaflet.content', pages: [] }, textContent: 'words' } };
+  const q = read(leaflet);
+  assert.equal(q.webquilt, false);
+  assert.equal(q.title, 'A Leaflet post');
+  assert.deepEqual(q.blocks, []);
+  assert.equal(read({ ...leaflet, value: { ...leaflet.value, content: undefined } }).webquilt, false);
+  // a note or reply without webquilt content isn't one
+  assert.equal(readQuilt({ value: { content: { $type: 'other' } } }, { did: ME, collection: 'ing.webquilt.note', rkey: 'x' }), null);
+  assert.equal(readQuilt({ value: {} }, { did: ME, collection: 'app.bsky.feed.post', rkey: 'x' }), null);
+});
+
+test("notes and replies (WQ2): a reply's root and parent, a quote's slot", () => {
+  const n = read(NOTE);
+  assert.equal(n.kind, 'note');
+  assert.equal(n.time, '2026-12-18T04:47:55.184Z');
+  const r = read(REPLY);
+  assert.equal(r.kind, 'reply');
+  assert.equal(r.parent, WELCOME.uri);
+  assert.equal(r.root, WELCOME.uri);
+  const nodes = quiltBlocks(r.blocks);
+  assert.equal(nodes[0].t, 'quote');
+  assert.deepEqual(nodes[0].kids, [{ t: 'p', segs: [{ text: "though I haven't actually tested that in production yet lol" }] }]);
+  assert.equal(nodes.length, 3, 'the empty paragraph is left out');
+  assert.match(nodes[1].segs[0].text, /<h1>HELLO WORLD<\/h1>/, 'markup in text stays text');
+});
+
+test("the welcome post: headings, bold and italic, overlapping bold + link, the Photo wave block", () => {
+  const nodes = quiltBlocks(read(WELCOME).blocks);
+  assert.equal(nodes.length, 18);
+  assert.deepEqual(nodes[0].segs.slice(0, 3), [{ text: 'I have a ' }, { text: 'lot', italic: true }, { text: ' of documentation to write in the next few days, but for now, here\'s a glimpse into what\'s possible: my most recent photos as a nice animated wave. Read on to learn the basics of how things work around here.' }]);
+  assert.equal(nodes[1].t, 'patch');
+  assert.equal(nodes[1].align, 'full');
+  assert.deepEqual(nodes[2], { t: 'h', level: 2, segs: [{ text: 'Content types' }] });
+  const cli = nodes[10].segs;
+  const wq = cli.findIndex((s) => s.text === 'wq ');
+  assert.deepEqual(cli[wq], { text: 'wq ', bold: true, link: 'https://www.npmjs.com/package/@webquilting/cli' });
+  assert.deepEqual(cli[wq + 1], { text: 'cli', link: 'https://www.npmjs.com/package/@webquilting/cli' });
+  assert.equal(cli.map((s) => s.text).join(''), WELCOME.value.content.blocks[10].text, 'no text is lost or doubled');
+});
+
+// ---------- facets ----------
+
+test('facets: UTF-8 byte ranges, every feature kind, bad ranges left out', () => {
+  const t = 'Café ☕ bold link @who';
+  const b = (s) => Buffer.byteLength(s);
+  const at = (from, len) => ({ byteStart: b(t.slice(0, from)), byteEnd: b(t.slice(0, from + len)) });
+  const f = (from, len, ...features) => ({ index: at(from, len), features: features.map(([k, x]) => ({ $type: `ing.webquilt.richtext.facet#${k}`, ...x })) });
+  const segs = quiltSegments(t, [
+    f(7, 4, ['bold'], ['italic']), f(12, 4, ['link', { uri: 'https://example.com/' }]), f(17, 4, ['mention', { did: ME }]),
+    f(0, 4, ['strikethrough'], ['code']),
+    { index: { byteStart: 4, byteEnd: 5 }, features: [{ $type: 'ing.webquilt.richtext.facet#bold' }] },   // inside "é"
+    { index: { byteStart: 0, byteEnd: 999 }, features: [{ $type: 'ing.webquilt.richtext.facet#bold' }] }, // past the end
+    f(0, 4, ['link', { uri: 'javascript:alert(1)' }]),                                                     // not a link Raku follows
+  ]);
+  assert.deepEqual(segs, [
+    { text: 'Café', strike: true, code: true }, { text: ' ☕ ' }, { text: 'bold', bold: true, italic: true }, { text: ' ' },
+    { text: 'link', link: 'https://example.com/' }, { text: ' ' }, { text: '@who', mention: ME },
+  ]);
+  assert.deepEqual(quiltSegments('plain', null), [{ text: 'plain' }]);
+  assert.deepEqual(quiltSegments('', []), []);
+});
+
+// ---------- blocks ----------
+
+test('every native block type in the lexicon (paragraph, heading, code, quote, list, list-item, horizontal-rule)', () => {
+  const P = (text) => ({ type: 'paragraph', text });
+  const nodes = quiltBlocks([
+    { type: 'heading', text: 'Top', attrs: { level: 1 } }, { type: 'heading', text: 'Odd', attrs: { level: 9 } },
+    { type: 'code', text: 'const a = 1;\n<b>x</b>' }, { type: 'horizontal-rule' },
+    { type: 'list', attrs: { ordered: true }, slots: [{ name: 'items', blocks: [{ type: 'list-item', text: 'one' }, { type: 'list-item', text: 'two', slots: [{ name: 'children', blocks: [{ type: 'list', slots: [{ name: 'items', blocks: [{ type: 'list-item', text: 'two a' }] }] }] }] }] }] },
+    { type: 'list', slots: [{ name: 'items', blocks: [P('loose')] }] },
+    { type: 'callout-ish', text: 'an unknown type with text' }, { type: 'mystery', slots: [{ name: 'x', blocks: [P('inside')] }] }, { type: 'mystery' },
+    P('   '), { text: 'no type' }, null, 'a string',
+  ]);
+  assert.deepEqual(nodes.map((n) => n.t), ['h', 'h', 'code', 'hr', 'list', 'list', 'p', 'quote', 'p']);
+  assert.equal(nodes[0].level, 1);
+  assert.equal(nodes[1].level, 2, 'a level out of range is 2');
+  assert.equal(nodes[2].text, 'const a = 1;\n<b>x</b>');
+  assert.equal(nodes[4].ordered, true);
+  assert.equal(nodes[4].items.length, 2);
+  assert.equal(nodes[4].items[1][1].t, 'list', 'a list inside a list item');
+  assert.equal(nodes[5].ordered, false);
+  assert.equal(nodes[7].plain, true);
+});
+
+test('limits: blocks in all, slots inside slots', () => {
+  const many = Array.from({ length: 50 }, (_, i) => ({ type: 'paragraph', text: `p${i}` }));
+  assert.equal(quiltBlocks(many, { ...WEBQUILT, maxBlocks: 10 }).length, 10);
+  let deep = { type: 'paragraph', text: 'bottom' };
+  for (let i = 0; i < 20; i++) deep = { type: 'quote', slots: [{ name: 'content', blocks: [deep] }] };
+  const depth = (n) => (n && n.kids ? 1 + depth(n.kids[0]) : 0);
+  assert.ok(depth(quiltBlocks([deep])[0]) <= WEBQUILT.maxDepth + 1);
+});
+
+// ---------- never the stored html or css (WQ11) ----------
+
+test('the stored html and css never reach what Raku draws', () => {
+  const rec = structuredClone(MINE);
+  rec.value.content.css = `.x::after{content:"${MARK}"}`;
+  rec.value.content.html = `<p>${MARK}</p>`;                    // (a string here, a blob in the real record: neither is read)
+  rec.value.content.blocks.push({ type: 'paragraph', text: 'kept' });
+  const q = read(rec);
+  const drawn = JSON.stringify([q.title, q.blocks.length, quiltBlocks(q.blocks)]);
+  assert.ok(!drawn.includes(MARK));
+  assert.ok(!JSON.stringify(Object.entries(q).filter(([k]) => k !== 'blocks')).includes(MARK));
+  // the page's code doesn't touch them or write markup
+  for (const f of ['src/webquilt.js', 'src/quilt-page.js']) {
+    const s = source(f).split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n');
+    assert.ok(!/content\.(html|css)\b|\.html\b\s*[,)]|innerHTML|outerHTML|insertAdjacentHTML|srcdoc|<iframe|createElement\(['"]iframe/.test(s), `${f} draws no stored markup`);
+  }
+});
+
+// ---------- patches (WQ5, WQ7) ----------
+
+test('Image and Embed are told by author, name and settings (both versions of each)', () => {
+  const [imgNode, embNode] = quiltBlocks(read(MINE).blocks);
+  const im = quiltPatch(imgNode, PATCHES.image);
+  assert.equal(im.kind, 'image');
+  assert.deepEqual(im.blob, { cid: 'bafkreiaxp5ezzf5fxyyumyzdtk3iyt4lrnfgl4xgxtngfdksi4meb7dmjm', mime: 'image/jpeg', size: 1910037 });
+  assert.equal(im.width, 2400);
+  assert.equal(im.caption.length, 1);
+  const em = quiltPatch(embNode, PATCHES.embed);
+  assert.deepEqual(em, { kind: 'embed', url: 'https://thunderbird.cafe/webtiles/station/', host: 'thunderbird.cafe', title: 'Thunderbird Café Station', caption: '',
+    height: 420, playable: true });
+  assert.equal(quiltPatch({ ...embNode, attrs: { url: 'https://google.com', title: 'google', height: 420 } }, PATCHES.embed).playable, false);
+  const [old] = quiltBlocks(read(NOTE).blocks);
+  assert.equal(quiltPatch(old, PATCHES.imageOld).kind, 'image', 'the older Image patch too');
+  // someone else's "Image", a record that couldn't be read, settings that don't fit: the card
+  const copy = { ...imgNode, patch: { ...imgNode.patch, did: CHUCK } };
+  assert.deepEqual(quiltPatch(copy, PATCHES.image), { kind: 'unknown', name: 'Image' });
+  assert.deepEqual(quiltPatch(imgNode, null), { kind: 'unknown', name: '' });
+  assert.equal(quiltPatch({ ...imgNode, attrs: { image: { ref: { $link: 'nope' } } } }, PATCHES.image).kind, 'unknown');
+  assert.equal(quiltPatch({ ...imgNode, attrs: { ...imgNode.attrs, image: { ...imgNode.attrs.image, mimeType: 'image/svg+xml' } } }, PATCHES.image).kind, 'unknown');
+  assert.equal(quiltPatch({ ...embNode, attrs: { url: 'javascript:alert(1)' } }, PATCHES.embed).kind, 'unknown');
+  assert.equal(quiltPatch({ ...embNode, attrs: { url: 'http://thunderbird.cafe/' } }, PATCHES.embed).kind, 'unknown', 'https only');
+});
+
+test("the Photo wave block is an unknown patch, named by its tile", () => {
+  const wave = quiltBlocks(read(WELCOME).blocks)[1];
+  assert.deepEqual(quiltPatch(wave, PATCHES.photoWave), { kind: 'unknown', name: 'Photo wave' });
+});
+
+test('photos: shown at once up to 5 MB, else (or with data saver) behind a button (WQ5)', () => {
+  assert.equal(WEBQUILT.photoBytes, 5 * 1024 * 1024);
+  assert.equal(photoChoice(1910037), 'show');
+  assert.equal(photoChoice(6 * 1024 * 1024), 'ask');
+  assert.equal(photoChoice(1000, { saveData: true }), 'ask');
+  assert.equal(photoChoice(0), 'show');
+  assert.equal(blobOf({ ref: { $link: 'bafkreiaxp5ezzf5fxyyumyzdtk3iyt4lrnfgl4xgxtngfdksi4meb7dmjm' } }).size, 0);
+  assert.equal(blobOf({ ref: {} }), null);
+});
+
+test('adult self-labels blur pictures; a content warning is read', () => {
+  const rec = structuredClone(NOTE);
+  rec.value.labels = { $type: 'com.atproto.label.defs#selfLabels', values: [{ val: 'nudity' }] };
+  rec.value.content.contentWarning = 'Spiders';
+  const q = read(rec);
+  assert.equal(q.adult, true);
+  assert.equal(q.contentWarning, 'Spiders');
+  assert.equal(read(NOTE).adult, false);
+});
+
+// ---------- the post's web address, the date ----------
+
+test("the post's own web address: its publication's url and its path", () => {
+  assert.equal(siteAddress(PUBS.mine.value.url, '/a-quilt-for-a-webquilt'), 'https://sites.webquilting.net/@thunderbirdwine.bsky.social/a-quilt-for-a-webquilt');
+  assert.equal(siteAddress('https://example.com/blog/', '/x'), 'https://example.com/blog/x');
+  assert.equal(siteAddress('http://example.com', '/x'), '');
+  assert.equal(siteAddress('javascript:alert(1)', '/x'), '');
+  assert.equal(siteAddress('https://example.com', 'x'), '');
+});
+
+test("the date in the reader's own time zone (WQ8)", () => {
+  assert.equal(quiltDate('2026-12-19T00:44:13.316Z', 'en-US', 'America/Detroit').text, 'December 18, 2026');
+  assert.equal(quiltDate('2026-12-19T00:44:13.316Z', 'en-US', 'UTC').text, 'December 19, 2026');
+  assert.match(quiltDate('2026-12-19T00:44:13.316Z', 'en-US', 'America/Detroit').title, /7:44/);
+  assert.deepEqual(quiltDate('not a date'), { text: '', title: '' });
+});
+
+// ---------- finding a post by its path (WQ3) ----------
+
+test('findByPath prefers the webquilt document', () => {
+  const other = { uri: `at://${ME}/site.standard.document/1`, value: { path: '/a-quilt-for-a-webquilt', content: { $type: 'pub.leaflet.content' } } };
+  assert.equal(findByPath([other, MINE], '/a-quilt-for-a-webquilt'), MINE);
+  assert.equal(findByPath([other], '/a-quilt-for-a-webquilt'), other);
+  assert.equal(findByPath([MINE], '/nope'), null);
+});
+
+test("findDocument pages through the account's documents", async () => {
+  const seen = [];
+  const filler = (i) => ({ uri: `at://${ME}/site.standard.document/f${i}`, value: { path: `/f${i}`, content: { $type: WEBQUILT.content, blocks: [] } } });
+  const fetchImpl = async (url) => {
+    seen.push(url);
+    const u = new URL(url);
+    const page = u.searchParams.get('cursor') ? 2 : 1;
+    const records = page === 1 ? Array.from({ length: 100 }, (_, i) => filler(i)) : [MINE];
+    return new Response(JSON.stringify({ records, cursor: page === 1 ? 'next' : undefined }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const resolver = { account: async () => ({ pds: 'https://pds.fakepds.net' }) };
+  const got = await findDocument({ resolver, did: ME, path: '/a-quilt-for-a-webquilt', fetchImpl });
+  assert.deepEqual(got, { uri: MINE.uri, rkey: '3n4ybqahqmb52' });
+  assert.equal(seen.length, 2);
+  assert.match(seen[0], /listRecords\?repo=did%3Aplc%3Ajoer5rzmwgec3dkr4srfmq45&collection=site\.standard\.document&limit=100$/);
+  assert.equal(await findDocument({ resolver, did: ME, path: '/nope', fetchImpl }), null);
+});
+
+// ---------- Play here (WQ12) ----------
+
+test('only thunderbird.cafe pages may play in Raku, and the page policy names exactly those', () => {
+  assert.deepEqual(WEBQUILT.playHosts, ['thunderbird.cafe']);
+  assert.equal(canPlayHere('https://thunderbird.cafe/webtiles/station/'), true);
+  for (const u of ['http://thunderbird.cafe/', 'https://www.thunderbird.cafe/', 'https://evil.thunderbird.cafe/', 'https://thunderbird.cafe.evil.example/',
+    'https://thunderbird.cafe:8443/', 'https://user:pw@thunderbird.cafe/', 'https://google.com/', 'javascript:alert(1)', 'not a url']) {
+    assert.equal(canPlayHere(u), false, u);
+  }
+  const frames = pageCsp().match(/frame-src ([^;]+)/)[1].split(' ');
+  assert.deepEqual(frames.slice(2), ['https://thunderbird.cafe'], 'after the loading server, only the play sites');
+  assert.ok(!frames.some((f) => f === 'https:' || f === '*' || f.startsWith('http:')));
+});
+
+test("the frame's height and walls", () => {
+  assert.equal(embedHeight(420), 420);
+  assert.equal(embedHeight(50), 160);
+  assert.equal(embedHeight(99999), 1200);
+  assert.equal(embedHeight(undefined), 420);
+  assert.equal(embedHeight('tall'), 420);
+  const sb = WEBQUILT.embedSandbox.split(' ');
+  assert.ok(sb.includes('allow-scripts') && sb.includes('allow-same-origin'));
+  assert.ok(!sb.some((x) => x.startsWith('allow-top-navigation') || x === 'allow-modals' || x === 'allow-downloads'), 'it can\'t move Raku\'s page');
+  for (const f of ['camera', 'microphone', 'fullscreen']) assert.match(WEBQUILT.embedAllow, new RegExp(`${f} 'none'`));
+  // the frame is made only in drawEmbed, from the checked address, never from stored markup
+  const page = source('src/quilt-page.js');
+  assert.equal((page.match(/h\('iframe'/g) || []).length, 1);
+  assert.match(page, /e\.playable \? h\('button'/);
+});

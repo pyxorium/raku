@@ -1,0 +1,58 @@
+{
+ "uri": "at://did:plc:ajk6ys6fhs6xx3rgpk5t3vpf/ing.webquilt.reply/3n4wfh57iw6l6",
+ "cid": "bafyreifripnciayjqs4bnfplxkarbp6scw6fr4m6cdps2pbyccdm7jakti",
+ "value": {
+  "root": {
+   "cid": "bafyreigpffnxwsqpliwd73ytfznsafdepegk3z6pqawp3xhuxlmbiibg54",
+   "uri": "at://did:plc:nryyzbff6hqgwnlfjycj4vk3/site.standard.document/3n4wb3juz62nj"
+  },
+  "$type": "ing.webquilt.reply",
+  "parent": {
+   "cid": "bafyreigpffnxwsqpliwd73ytfznsafdepegk3z6pqawp3xhuxlmbiibg54",
+   "uri": "at://did:plc:nryyzbff6hqgwnlfjycj4vk3/site.standard.document/3n4wb3juz62nj"
+  },
+  "content": {
+   "css": "[the record's css, left out of this copy: Raku never reads it]",
+   "html": {
+    "$type": "blob",
+    "ref": {
+     "$link": "bafkreiaeyqwr2ctxpddg4jtvouq7wm7xeff6lijt4j7x44bfv6dgg2h5ju"
+    },
+    "mimeType": "text/html",
+    "size": 514
+   },
+   "$type": "ing.webquilt.content",
+   "blocks": [
+    {
+     "type": "quote",
+     "slots": [
+      {
+       "name": "content",
+       "blocks": [
+        {
+         "text": "though I haven't actually tested that in production yet lol",
+         "type": "paragraph"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "text": "That’s the spirit! Later on I’m definitely gonna have to get some <h1>HELLO WORLD</h1>s going in the html editor. Maybe even the ill-fated <h6>goodbye world…</h6> if I'm feeling adventurous.",
+     "type": "paragraph"
+    },
+    {
+     "text": "",
+     "type": "paragraph"
+    },
+    {
+     "text": "I also just noticed while I was typing this that autocorrect has its own neat animation. I can absolutely tell the amount of effort you put into this and I 100% applaud you for it!!!",
+     "type": "paragraph"
+    }
+   ],
+   "version": 1
+  },
+  "createdAt": "2026-12-18T06:45:23.154Z",
+  "textContent": "(left out of this copy)"
+ }
+}
