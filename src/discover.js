@@ -822,7 +822,7 @@ function trackIcon(ctx, collection) {
 }
 
 // (Also a webquilt post's Web Tile block, quilt-page.js, WQ13: the same card, Play here and new-tab arrow; no Autoplay.)
-export function playCard(ctx, t, { song = null, world = null } = {}) {
+export function playCard(ctx, t, { song = null, world = null, patchView = null } = {}) {
   const { kit, tabs, tab, openNew, player, say } = ctx;
   const slot = h('div', { class: 'tp-slot' });
   const title = h('span', { class: 'card-title' }, '…');
@@ -892,7 +892,7 @@ export function playCard(ctx, t, { song = null, world = null } = {}) {
     phase = 'starting';
     if (song) player.playRecord({ slot, record: song, rec: tile.rec, title: name(), onState, expand: () => expand(), expanded: () => !!view, quiet });
     else if (world) player.playWorld({ slot, world, tile: tile.tile, onState, expand: () => expand(), expanded: () => !!view, quiet });
-    else player.play({ slot, uri: t.uri, did: t.did, pds: tile.pds, d: tile.d, onState, expand: () => expand(), expanded: () => !!view, quiet });
+    else player.play({ slot, uri: t.uri, did: t.did, pds: tile.pds, d: tile.d, onState, expand: () => expand(), expanded: () => !!view, quiet, patchView });
   }
   function showPlace(info) {
     place = info && info.travelled ? info : null;

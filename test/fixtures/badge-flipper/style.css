@@ -1,0 +1,83 @@
+/* Badge flipper: the post's look (webquilting scopes this to the block) and the base for the view page.
+   Theme only through --wq-* variables, with fallbacks so it reads well with no theme at all. */
+
+.bf {
+  --bf-max: 140px;
+  --bf-n: 1;
+  padding: 1.25rem 0.75rem 1.5rem;
+}
+.bf-small { --bf-max: 96px; }
+.bf-large { --bf-max: 200px; }
+/* The card's size: never more than a third of the block's width (percentages here are of the list's width). */
+.bf-cards { --bf-card: min(var(--bf-max), 34%); }
+/* How many cards, so the fan can tighten to fit (no inline styles: the count comes from data-bf-count). */
+.bf[data-bf-count="2"] { --bf-n: 2; } .bf[data-bf-count="3"] { --bf-n: 3; } .bf[data-bf-count="4"] { --bf-n: 4; }
+.bf[data-bf-count="5"] { --bf-n: 5; } .bf[data-bf-count="6"] { --bf-n: 6; } .bf[data-bf-count="7"] { --bf-n: 7; }
+.bf[data-bf-count="8"] { --bf-n: 8; } .bf[data-bf-count="9"] { --bf-n: 9; } .bf[data-bf-count="10"] { --bf-n: 10; }
+.bf[data-bf-count="11"] { --bf-n: 11; } .bf[data-bf-count="12"] { --bf-n: 12; } .bf[data-bf-count="13"] { --bf-n: 13; }
+.bf[data-bf-count="14"] { --bf-n: 14; } .bf[data-bf-count="15"] { --bf-n: 15; } .bf[data-bf-count="16"] { --bf-n: 16; }
+.bf[data-bf-count="17"] { --bf-n: 17; } .bf[data-bf-count="18"] { --bf-n: 18; } .bf[data-bf-count="19"] { --bf-n: 19; }
+.bf[data-bf-count="20"] { --bf-n: 20; }
+
+.bf-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+}
+.bf-row .bf-cards {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.bf-card {
+  flex: 0 0 var(--bf-card);
+  width: var(--bf-card);
+  min-width: 0;
+  position: relative;
+  transition: transform 180ms ease-out;
+}
+.bf-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--wq-radius, 10px);
+  background: var(--wq-color-surface, rgba(0, 0, 0, 0.04));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+
+/* Stack: the badges fanned like a hand of cards. */
+/* Each card overlaps the one before by 42% of a card, or more when that's what it takes to fit the width
+   (at most 90%, so a sliver of every badge still shows). */
+.bf-stack .bf-card + .bf-card {
+  margin-left: calc(-1 * min(var(--bf-card) * 0.9,
+    max(var(--bf-card) * 0.42, (var(--bf-card) * var(--bf-n) - 100% + 16px) / max(1, var(--bf-n) - 1))));
+}
+.bf-stack .bf-card:nth-child(4n + 1) { transform: rotate(-4deg); }
+.bf-stack .bf-card:nth-child(4n + 2) { transform: rotate(2deg) translateY(4px); }
+.bf-stack .bf-card:nth-child(4n + 3) { transform: rotate(-1deg) translateY(-3px); }
+.bf-stack .bf-card:nth-child(4n + 4) { transform: rotate(4deg) translateY(2px); }
+
+/* The hover lift (as Chuck's Photo wave): the post can react while the pointer is over a badge. */
+.bf-card:hover {
+  z-index: 2;
+}
+.bf-stack .bf-card:hover,
+.bf-row .bf-card:hover {
+  transform: translateY(-10px) scale(1.06);
+}
+
+.bf-empty { min-height: 2rem; }
+.bf-hint {
+  margin: 0;
+  text-align: center;
+  color: var(--wq-color-muted, rgba(0, 0, 0, 0.6));
+  font-size: 0.9rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bf-card { transition: none; }
+}

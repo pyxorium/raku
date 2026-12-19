@@ -27,7 +27,7 @@ import { WEBQUILT, TAKEDOWNS_PAGE } from './config.js';
 import { accountPageUri, parseTarget, opensHere, opensOutside, atUri } from './address.js';
 import { playCard } from './discover.js';
 import { describeTile } from './tiles.js';
-import { readQuilt, quiltBlocks, quiltPatch, photoChoice, findByPath, siteAddress, quiltDate, quiltTabTitle, splitAtUri } from './webquilt.js';
+import { readQuilt, quiltBlocks, quiltPatch, photoChoice, findByPath, siteAddress, quiltDate, quiltTabTitle, splitAtUri, viewInit } from './webquilt.js';
 
 const KIND_WORD = { document: 'Webquilt post', note: 'Webquilt note', reply: 'Webquilt reply' };
 
@@ -259,6 +259,7 @@ function drawPatch(view, n) {
     if (what.kind === 'image') holder.replaceChildren(drawImage(view, what));
     else if (what.kind === 'embed') holder.replaceChildren(drawEmbed(view, what));
     else if (what.kind === 'tile') holder.replaceChildren(drawWebTile(view, what));
+    else if (what.kind === 'view') holder.replaceChildren(drawViewPatch(view, what, n, rec));
     else holder.replaceChildren(drawUnknown(view, what, n));
   })().catch(() => holder.replaceChildren(drawUnknown(view, { name: '' })));
   return holder;
@@ -342,6 +343,56 @@ function drawWebTile(view, w) {
   })().catch((err) => say(err && err.code === 'not-found' ? "This tile can't be shown (it may have been deleted)." : "Couldn't reach the tile's server just now."));
   box.append(h('p', { class: 'post-note' }, 'Loading the tile…'));
   return box;
+}
+
+// A patch with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5): the patch tile itself, played on a click as
+// a Web Tile block is (playCard: Play here, one at a time, the new-tab arrow; no Autoplay on these pages). Only the
+// exact version the post pins (a patch that has changed since keeps the card). Once its page says it's ready, it is
+// handed the block's settings (init, surface "view", Raku's light or dark) and then each picture the settings name,
+// fetched from the post author's own server and checked against its CID (media). Nothing it sends is answered.
+function drawViewPatch(view, v, n, rec) {
+  const { ctx } = view;
+  const d = describeTile(rec);
+  if (!d.ok || !n.patch.cid || rec.cid !== n.patch.cid) return drawUnknown(view, v, n);
+  const box = h('div', { class: 'wq-tile wq-view' });
+  (async () => {
+    const acct = await ctx.resolver.account(n.patch.did);
+    const t = { uri: atUri(n.patch.did, n.patch.rkey), did: n.patch.did, rkey: n.patch.rkey };
+    const patchView = {
+      init: () => viewInit(v.attrs, v.schema, globalThis.document?.documentElement?.getAttribute('data-look') === 'dark' ? 'dark' : 'light'),
+      media: (send, alive) => sendPictures(view, v.pictures, send, alive),
+    };
+    const c = playCard(ctx, t, { patchView });
+    box.replaceChildren(c.el);
+    c.ready({ d, pds: acct.pds, alt: d.description || d.name || '' });
+    ctx.resolver.checkedHandle(n.patch.did).then((hd) => c.set({ by: hd || '' }));
+  })().catch(() => box.replaceChildren(drawUnknown(view, v, n)));
+  box.append(h('p', { class: 'post-note' }, 'Loading this block…'));
+  return box;
+}
+
+// The pictures for a view patch, one at a time in the block's order: from the post author's server, a picture kind
+// (never SVG), its bytes matching its CID; each up to WEBQUILT.photoBytes, WEBQUILT.viewBytes in all. send(cid, blob)
+// for each one that passes; alive() false (the tile stopped or reloaded) ends it. A picture that fails is left out.
+export async function sendPictures(view, pictures, send, alive = () => true) {
+  const { ctx, q } = view;
+  let left = WEBQUILT.viewBytes;
+  let pds = null;
+  try { ({ pds } = await ctx.resolver.account(q.did)); } catch { return; }
+  for (const p of pictures) {
+    if (!alive() || left <= 0) return;
+    try {
+      const budget = { left: Math.min(left, WEBQUILT.photoBytes) };
+      const buf = await ctx.files.get(pds, q.did, p.cid, budget);
+      if (!buf || !alive()) continue;
+      left -= buf.byteLength;
+      const bytes = new Uint8Array(buf);
+      const type = sniffPicture(bytes);
+      if (!type || type === 'image/svg+xml') continue;
+      if ((await rawCid(bytes)) !== p.cid) continue;
+      if (alive()) send(p.cid, new Blob([buf], { type }));
+    } catch { /* this one is left out; the rest still go */ }
+  }
 }
 
 // The Image patch (WQ5).

@@ -6,8 +6,9 @@ import { readFileSync } from 'node:fs';
 import { parseTarget, opensHere } from '../src/address.js';
 import { createTabs } from '../src/tabs.js';
 import { WEBQUILT, pageCsp } from '../src/config.js';
-import { readQuilt, quiltBlocks, quiltSegments, quiltPatch, photoChoice, sitesLink, findByPath, siteAddress, quiltDate, quiltTabTitle, blobOf, canPlayHere, embedHeight, webTileOf, patchIconCid } from '../src/webquilt.js';
-import { findDocument } from '../src/quilt-page.js';
+import { readQuilt, quiltBlocks, quiltSegments, quiltPatch, photoChoice, sitesLink, findByPath, siteAddress, quiltDate, quiltTabTitle, blobOf, canPlayHere, embedHeight, webTileOf, patchIconCid, canShowItself, viewPictures, viewInit, viewMedia } from '../src/webquilt.js';
+import { findDocument, sendPictures } from '../src/quilt-page.js';
+import { rawCid } from '../src/tables/pinned.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/webquilt/${name}`, import.meta.url), 'utf8'));
 const source = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -348,4 +349,102 @@ test("an unknown patch's card carries the patch tile's own icon", () => {
   assert.equal(quiltPatch(quiltBlocks(read(WELCOME).blocks)[1], rec).icon, ICON);
   assert.equal(patchIconCid(PATCHES.photoWave), '');
   assert.equal(patchIconCid(null), '');
+});
+
+// ---------- patches with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5) ----------
+
+const FLIPPER_DID = 'did:plc:ro563p5faldqu44apudq44k4';
+const picBlob = (cid, mimeType = 'image/png') => ({ $type: 'blob', ref: { $link: cid }, mimeType, size: 1234 });
+const PIC_A = 'bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy';
+const PIC_B = 'bafkreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
+// A patch record as `wq publish` writes one (reduced): a webquilt patch that says it can show itself, with a page.
+const flipperRecord = (surfaces = ['view'], extra = {}) => ({
+  uri: `at://${FLIPPER_DID}/ing.dasl.masl/3n5aaaaaaaaaa`, cid: 'bafyreiflipperflipperflipperflipperflipperflipperflipperfl',
+  value: { $type: 'ing.dasl.masl', tile: {
+    name: 'Badge Flipper', categories: ['webquilt-patch'],
+    icons: [{ src: '/icon.svg', sizes: 'any', purpose: 'monochrome' }],
+    'ing.webquilt.patch': { tier: 'static', render: '/render.js', surfaces,
+      attributes: { type: 'object', properties: { images: { type: 'array', items: { type: 'object', properties: { image: { type: 'blob' } } } } } } },
+    resources: { '/': { src: picBlob('bafkreiaaaapagepagepagepagepagepagepagepagepagepagepagea', 'text/html') }, '/icon.svg': { src: picBlob('bafkreiaaaaiconiconiconiconiconiconiconiconiconiconicona', 'image/svg+xml') } },
+    ...extra } },
+});
+const flipperBlock = (attrs) => ({ t: 'patch', patch: { uri: `at://${FLIPPER_DID}/ing.dasl.masl/3n5aaaaaaaaaa`, cid: 'bafyreiflipperflipperflipperflipperflipperflipperflipperfl', did: FLIPPER_DID, rkey: '3n5aaaaaaaaaa' }, attrs, slots: {} });
+
+test('a patch that says it can show itself is a view block, with its settings, schema and pictures', () => {
+  const attrs = { images: [{ image: picBlob(PIC_A), alt: 'blue' }, { image: picBlob(PIC_B) }, { image: picBlob(PIC_A) }], layout: 'stack' };
+  const v = quiltPatch(flipperBlock(attrs), flipperRecord());
+  assert.equal(v.kind, 'view');
+  assert.equal(v.name, 'Badge Flipper');
+  assert.equal(v.attrs, attrs);
+  assert.deepEqual(Object.keys(v.schema.properties), ['images']);
+  assert.deepEqual(v.pictures.map((p) => p.cid), [PIC_A, PIC_B], 'in order, once each');
+  assert.ok(v.icon, "its card keeps the patch's icon");
+});
+
+test("a patch without the word, or without a page, keeps today's card; webquilt.ing's own patches are unchanged", () => {
+  assert.equal(quiltPatch(flipperBlock({}), flipperRecord([])).kind, 'unknown');
+  assert.equal(quiltPatch(flipperBlock({}), flipperRecord(['inspector'])).kind, 'unknown');
+  assert.equal(quiltPatch(flipperBlock({}), flipperRecord('view')).kind, 'unknown', 'surfaces must be a list');
+  const noPage = flipperRecord(['view']);
+  noPage.value.tile.resources = { '/icon.svg': noPage.value.tile.resources['/icon.svg'] };
+  assert.equal(quiltPatch(flipperBlock({}), noPage).kind, 'unknown');
+  const notPatch = flipperRecord(['view'], { categories: ['game'] });
+  assert.equal(canShowItself(notPatch.value.tile), false);
+  assert.equal(canShowItself(null), false);
+  // the Photo wave (no view mode yet) is still a card
+  const wave = WELCOME.value.content.blocks.find((b) => b.patch && b.source);
+  const n = { t: 'patch', patch: { uri: wave.patch.uri, cid: wave.patch.cid, ...split({ uri: wave.patch.uri }) }, attrs: wave.attrs, slots: {} };
+  assert.equal(quiltPatch(n, PATCHES.photoWave).kind, 'unknown');
+});
+
+test("a view patch's pictures: blob refs anywhere in its settings, pictures only, a limit on how many", () => {
+  const deep = { a: { b: [{ c: picBlob(PIC_A) }] }, doc: picBlob(PIC_B, 'application/pdf'), bad: { $type: 'blob', ref: { $link: 'nope' } } };
+  assert.deepEqual(viewPictures(deep).map((p) => p.cid), [PIC_A]);
+  const many = { images: Array.from({ length: 60 }, (_, i) => ({ image: picBlob(`bafkrei${'a'.repeat(40)}${'abcdefghijklmnopqrstuvwxyz234567'[i % 32]}${'abcdefghijklmnopqrstuvwxyz234567'[Math.floor(i / 32)]}`) })) };
+  assert.equal(viewPictures(many).length, WEBQUILT.viewPictures);
+  let tooDeep = picBlob(PIC_A);
+  for (let i = 0; i < 12; i++) tooDeep = { x: tooDeep };
+  assert.equal(viewPictures(tooDeep).length, 0);
+  assert.deepEqual(viewPictures(null), []);
+});
+
+test("the messages are webquilting's own shapes (patch-kit 0.4.0): init with surface view, then media", () => {
+  const schema = { type: 'object', properties: {} };
+  assert.deepEqual(viewInit({ layout: 'row' }, schema, 'dark'), { wq: 0, type: 'init', attrs: { layout: 'row' }, schema, surface: 'view', ui: { colorScheme: 'dark' } });
+  assert.deepEqual(viewInit(null, schema, 'anything').ui, { colorScheme: 'light' });
+  assert.deepEqual(viewInit(null, schema).attrs, {});
+  const b = new Blob(['x']);
+  assert.deepEqual(viewMedia(PIC_A, b), { wq: 0, type: 'media', blobs: { [PIC_A]: b } });
+});
+
+test("a view patch's pictures come from the post author's server, checked against their CIDs, within the limits", async () => {
+  const png = (n) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, n]);
+  const good = png(1), other = png(2), notPic = new TextEncoder().encode('just text, not a picture at all');
+  const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+  const cGood = await rawCid(good), cOther = await rawCid(other), cText = await rawCid(notPic), cSvg = await rawCid(svg);
+  const store = new Map([[cGood, good], [cOther, other], [cText, notPic], [cSvg, svg], [PIC_A, good]]);   // PIC_A: bytes that don't match it
+  const asked = [];
+  const view = { q: { did: ME }, ctx: {
+    resolver: { account: async (did) => ({ pds: `https://pds.for/${did}` }) },
+    files: { get: async (pds, did, cid, budget) => { asked.push([pds, did, cid, budget.left]); const b = store.get(cid); return b ? b.slice().buffer : null; } },
+  } };
+  const sent = [];
+  await sendPictures(view, [cGood, PIC_A, cText, cSvg, 'bafkreimissingmissingmissingmissingmissingmissingmissin', cOther].map((cid) => ({ cid })), (cid, blob) => sent.push([cid, blob.type]));
+  assert.deepEqual(sent, [[cGood, 'image/png'], [cOther, 'image/png']], 'only matching pictures, in order');
+  assert.ok(asked.every(([pds, did]) => pds === `https://pds.for/${ME}` && did === ME), "from the post author's own server");
+  assert.ok(asked.every(([, , , left]) => left <= WEBQUILT.photoBytes));
+  // stopping part way sends nothing more
+  const sent2 = [];
+  let stopped = false;
+  await sendPictures(view, [{ cid: cGood }, { cid: cOther }], (cid) => { sent2.push(cid); stopped = true; }, () => !stopped);
+  assert.deepEqual(sent2, [cGood]);
+});
+
+test('a view patch plays through the post player, answered with init and media on each ready (source check)', () => {
+  const app = source('src/app.js');
+  assert.match(app, /if \(pane\.patchView\) \{ fromPatchView\(pane, d\); return; \}/, "the playing post's frame goes to fromPatchView first");
+  assert.match(app, /function fromPatchView\(pane, d\) \{\n\s+if \(d\.action !== READY\) return;/, 'only data-ready is answered');
+  const page = source('src/quilt-page.js');
+  assert.match(page, /rec\.cid !== n\.patch\.cid\) return drawUnknown/, 'only the exact version the post pins plays');
+  assert.match(source('src/discover.js'), /player\.play\(\{[^}]*patchView \}\)/);
 });

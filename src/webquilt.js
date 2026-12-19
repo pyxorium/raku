@@ -235,7 +235,56 @@ export function quiltPatch(node, tileRecord, author = WEBQUILT.author) {
     const t = webTileOf(a);
     if (t) return { kind: 'tile', ...t };
   }
+  // A patch with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5): any author's patch tile whose manifest says
+  // it can show itself (ing.webquilt.patch.surfaces holds "view"; a working name, Chuck's to change) and has a page.
+  if (canShowItself(tile)) {
+    return { kind: 'view', name, icon: patchIconCid(tileRecord), attrs: a, schema: viewSchema(tile), pictures: viewPictures(a) };
+  }
   return { kind: 'unknown', name, icon: patchIconCid(tileRecord) };
+}
+
+/** VP4: does this patch tile say it can draw itself in another host? (a webquilt patch, "view" in its surfaces, a "/") */
+export function canShowItself(tile) {
+  if (!tile || typeof tile !== 'object' || !Array.isArray(tile.categories) || !tile.categories.includes('webquilt-patch')) return false;
+  const ext = tile['ing.webquilt.patch'];
+  const surfaces = ext && typeof ext === 'object' && Array.isArray(ext.surfaces) ? ext.surfaces : [];
+  const page = tile.resources && typeof tile.resources === 'object' && (tile.resources['/'] || tile.resources['/index.html']);
+  return surfaces.includes(WEBQUILT.viewSurface) && !!page;
+}
+
+// The patch's own settings schema, handed back to it in init as webquilting does (an object, else an empty schema).
+function viewSchema(tile) {
+  const at = tile['ing.webquilt.patch']?.attributes;
+  return at && typeof at === 'object' && !Array.isArray(at) ? at : { type: 'object', properties: {} };
+}
+
+/**
+ * The pictures a view patch's settings name, in order, once each: [{ cid, mime, size }] (blob refs anywhere in attrs,
+ * up to WEBQUILT.viewDepth deep; only picture kinds or none given; at most WEBQUILT.viewPictures).
+ */
+export function viewPictures(attrs, limits = WEBQUILT) {
+  const out = [];
+  const seen = new Set();
+  const walk = (v, depth) => {
+    if (out.length >= limits.viewPictures || depth > limits.viewDepth || !v || typeof v !== 'object') return;
+    if (v.$type === 'blob') {
+      const b = blobOf(v);
+      if (b && !seen.has(b.cid) && (!b.mime || IMAGE_TYPES.includes(b.mime))) { seen.add(b.cid); out.push(b); }
+      return;
+    }
+    for (const x of Array.isArray(v) ? v : Object.values(v)) walk(x, depth + 1);
+  };
+  walk(attrs, 0);
+  return out;
+}
+
+/** VP4: the messages a view patch is sent, in webquilting's own shapes (@webquilting/patch-kit 0.4.0, wq: 0). */
+export function viewInit(attrs, schema, scheme) {
+  return { wq: 0, type: 'init', attrs: attrs && typeof attrs === 'object' ? attrs : {}, schema, surface: WEBQUILT.viewSurface,
+    ui: { colorScheme: scheme === 'dark' ? 'dark' : 'light' } };
+}
+export function viewMedia(cid, blob) {
+  return { wq: 0, type: 'media', blobs: { [cid]: blob } };
 }
 
 const TILE_AT = /^at:\/\/([^/?#\s]+)\/ing\.dasl\.masl\/([A-Za-z0-9._~:-]{1,512})\/?(?:\?([^#\s]*))?$/;

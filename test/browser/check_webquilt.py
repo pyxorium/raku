@@ -9,7 +9,9 @@
 # in its text drawn as text, "Open what it answers" opening the post) and a note (its tab title); a photo over 5 MB behind
 # "Show photo", one that doesn't match its CID refused, a hidden patch tile's block, a hidden author, a content warning,
 # an adult-labelled account's blurred photo, a Leaflet document's card, a post that isn't there; the light look and a
-# phone. Tiles don't run here (screens only).
+# phone. A patch with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5): the tile's card with Play here and the
+# new-tab arrow; pinned to a version that has changed, or without the manifest word, today's card; hidden, its block not
+# shown. Tiles don't run here (screens only).
 #
 # Usage: python3 test/browser/check_webquilt.py <work folder>
 #   (needs Playwright with Chromium, esbuild, and node_modules with @dasl/tile-loader and rooms-lab)
@@ -34,7 +36,8 @@ REPLIER = 'did:plc:ajk6ys6fhs6xx3rgpk5t3vpf'; REPLIER_H = 'replier.fakepds.net'
 HID = 'did:plc:hiddenaaaaaaaaaaaaaaaaaa'; HID_H = 'hidden.fakepds.net'
 TBC = 'did:plc:6vxjigxrqizmbo56gojxico3'; TBC_H = 'thunderbird.cafe'
 ADULT = 'did:plc:adultaaaaaaaaaaaaaaaaaaa'; ADULT_H = 'adult.fakepds.net'
-HANDLES = {ME: ME_H, CHUCK: CHUCK_H, WQ: WQ_H, TBC: TBC_H, NOTER: NOTER_H, REPLIER: REPLIER_H, HID: HID_H, ADULT: ADULT_H}
+FLIP = 'did:plc:ro563p5faldqu44apudq44k4'; FLIP_H = 'colorado.atprotocol.space'
+HANDLES = {ME: ME_H, CHUCK: CHUCK_H, WQ: WQ_H, TBC: TBC_H, NOTER: NOTER_H, REPLIER: REPLIER_H, HID: HID_H, ADULT: ADULT_H, FLIP: FLIP_H}
 MARK = 'MARKER-never-drawn-7f3a'
 SALT = 'lexicographer.space hide list v1'
 
@@ -100,9 +103,30 @@ BIG = variant('big-photo', big); BAD = variant('bad-cid', badcid); HIDP = varian
 WARN = variant('warned', warned); LEAF = variant('leaflet', leaflet)
 def adult_photo(v): v['content']['blocks'][0]['attrs']['image'] = blobref(ADULT, PHOTO)
 ADULTP = variant('adult', adult_photo, did=ADULT)
+# a patch with a view mode (VP4, VP5): a stand-in of the badge flipper's record, its block in place of the Web Tile block
+def flipper_value(surfaces):
+    page = b'<!doctype html><h1>Badge flipper</h1>'
+    return {'$type': 'ing.dasl.masl', 'tile': {'name': 'Badge Flipper', 'description': 'Badges you flip through.', 'categories': ['webquilt-patch'],
+            'icons': [{'src': '/icon.svg', 'sizes': 'any', 'purpose': 'monochrome'}],
+            'ing.webquilt.patch': {'tier': 'static', 'render': '/render.js', 'surfaces': surfaces, 'attributes': {'type': 'object', 'properties': {}}},
+            'resources': {'/': {'src': blobref(FLIP, page, 'text/html'), 'content-type': 'text/html'}, '/icon.svg': {'src': blobref(FLIP, ICON_SVG, 'image/svg+xml')}}}}
+put({'uri': f'at://{FLIP}/ing.dasl.masl/3n5flipperview', 'cid': 'bafyreiflipperviewversion', 'value': flipper_value(['view'])})
+put({'uri': f'at://{FLIP}/ing.dasl.masl/3n5flipperhide', 'cid': 'bafyreiflipperhiddenversion', 'value': flipper_value(['view'])})
+put({'uri': f'at://{FLIP}/ing.dasl.masl/3n5flippernone', 'cid': 'bafyreiflippernowordversion', 'value': flipper_value([])})
+BADGE = png((12, 40, 102), (120, 120))
+def flipper_block(rkey, cid):
+    return {'align': 'wide', 'patch': {'uri': f'at://{FLIP}/ing.dasl.masl/{rkey}', 'cid': cid}, 'attrs': {'images': [{'image': blobref(FLIP, BADGE, 'image/png'), 'alt': 'a badge'}], 'layout': 'stack'}}
+def flipper(rkey, cid):
+    def edit(v): v['content']['blocks'][4] = flipper_block(rkey, cid)
+    return edit
+FLIPV = variant('flipper', flipper('3n5flipperview', 'bafyreiflipperviewversion'), did=FLIP)
+FLIPOLD = variant('flipper-old', flipper('3n5flipperview', 'bafyreiflipperolderversion'), did=FLIP)
+FLIPNONE = variant('flipper-none', flipper('3n5flippernone', 'bafyreiflippernowordversion'), did=FLIP)
+FLIPHID = variant('flipper-hidden', flipper('3n5flipperhide', 'bafyreiflipperhiddenversion'), did=FLIP)
 HIDDEN_POST = variant('hidden-author', lambda v: None, did=HID)
 HIDE_LIST = json.dumps({'version': 1, 'salt': SALT, 'accounts': [hashlib.sha256(f'{SALT}\n{HID}'.encode()).hexdigest()],
-                        'tiles': [hashlib.sha256(f'{SALT}\n{WQ}\n3n4vuydmvxko5'.encode()).hexdigest(), hashlib.sha256(f'{SALT}\n{TBC}\nhiddentile'.encode()).hexdigest()]})
+                        'tiles': [hashlib.sha256(f'{SALT}\n{WQ}\n3n4vuydmvxko5'.encode()).hexdigest(), hashlib.sha256(f'{SALT}\n{TBC}\nhiddentile'.encode()).hexdigest(),
+                                  hashlib.sha256(f'{SALT}\n{FLIP}\n3n5flipperhide'.encode()).hexdigest()]})
 
 # ---- Raku, bundled ----
 COPY = W / 'raku'
@@ -306,6 +330,23 @@ try:
         check("a Web Tile naming a tile on the hide list: only its block isn't shown", wait_for(lambda: "This block isn't shown." in body_text(page), 10) and not page.is_visible(f'{F} .wq-tile .tp-card') and page.is_visible(f'{F} .wq-photo'))
         go(PINNED)
         check('a Web Tile pinned to a version that has changed: said, not played', wait_for(lambda: 'changed since the post was written' in body_text(page), 10) and not page.is_visible(f'{F} .wq-tile .tp-play'))
+        # a patch with a view mode (VP4, VP5)
+        go(FLIPV)
+        fc = f'{F} .wq-view .tp-card'
+        check('a patch with a view mode: the tile\'s card, its name and author', wait_for(lambda: page.is_visible(fc) and page.inner_text(f'{fc} .card-title') == 'Badge Flipper'
+              and FLIP_H in page.inner_text(f'{fc} .card-by'), 10), page.inner_text(f'{F} .wq-body')[:400] if page.is_visible(f'{F} .wq-body') else '')
+        page.evaluate(f"document.querySelector('{fc}').scrollIntoView()")
+        check('...Play here and the new-tab arrow; not "Raku can\'t draw this block yet"', page.is_visible(f'{fc} .tp-play') and page.is_visible(f'{fc} .card-corner button')
+              and "Raku can't draw this block yet." not in body_text(page))
+        check('...nothing runs until Play here', page.evaluate(f"document.querySelectorAll('{F} .wq-view iframe').length") == 0)
+        page.screenshot(path=str(OUT / 'wq-view-patch-dark.png'), full_page=False)
+        go(FLIPOLD)
+        check("a view patch pinned to a version that isn't the tile's now: today's card, no Play here", wait_for(lambda: "Raku can't draw this block yet." in body_text(page), 10)
+              and not page.is_visible(f'{F} .wq-view') and 'Badge Flipper' in body_text(page))
+        go(FLIPNONE)
+        check("a patch without the view word in its manifest: today's card", wait_for(lambda: "Raku can't draw this block yet." in body_text(page), 10) and not page.is_visible(f'{F} .tp-play'))
+        go(FLIPHID)
+        check("a view patch on the hide list: only its block isn't shown", wait_for(lambda: "This block isn't shown." in body_text(page), 10) and not page.is_visible(f'{F} .wq-view') and page.is_visible(f'{F} .wq-photo'))
         go(HIDDEN_POST)
         check('a hidden author: the post is not shown', wait_for(lambda: "This post isn't shown in Raku." in body_text(page), 10) and not page.is_visible(f'{F} .wq-post') and page.title() == 'Not shown · Raku')
         go(WARN)

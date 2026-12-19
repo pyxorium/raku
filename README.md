@@ -851,17 +851,28 @@ Decisions: `claude/raku-write-posts-plan.md` (WP1 to WP13; the mockup `claude/ra
   name and author, "Play here" in the post through Raku's own loader, the new-tab arrow; the post's title and caption
   under it. Checked against the hide list first; a pinned version that's no longer the tile's says so and doesn't play.
   No Autoplay here. Other patches' cards show the patch tile's own icon. Any other patch: the same card with the patch tile's name, "Raku can't draw
-  this block yet", "See it on the post's site". No patch tile runs.
+  this block yet", "See it on the post's site".
+- **Patches that show themselves (Dec 19, claude/webquilt-view-patch-plan.md, VP4, VP5):** a webquilt patch (any
+  author's) whose manifest says `"surfaces": ["view"]` under `ing.webquilt.patch` (a working name) and has a page gets the
+  tile card with "Play here", as a Web Tile block; only the exact version the post pins, and the hide list first. Played,
+  its data-ready is answered in webquilting's own shapes (`@webquilting/patch-kit` 0.4.0, `wq: 0`): `init` with the
+  block's `attrs`, the patch's `attributes` schema, `surface: "view"` and `ui.colorScheme` (Raku's light or dark), then a
+  `media` message for each picture its settings name, fetched from the post author's own server, a picture kind, its
+  bytes checked against its CID (`WEBQUILT.viewPictures`, `viewBytes`). Nothing it sends is answered. The patch draws
+  itself in its own frame; nothing of its HTML reaches Raku's page. Patches without the word keep the card.
+  First one: the badge flipper (`C:\thunderbird-cafe\badge-flipper-patch`).
 - **Around it (WQ4, WQ8, WQ9):** Raku's own look; the title, author, the date in the reader's own time zone, "See it on
   its site"; the tab named by the title, or "Note by @handle" / "Reply by @handle"; a reply's "Open what it answers". A
   hidden author hides the post; adult labels (the account's or the post's own) blur its photos; a patch tile on the
   hide list turns only its block into "This block isn't shown."; a content warning veils the post.
-- **Later:** reactions and replies under a post, read only (round 2, WQ10); the site's icon in the tab; patches drawing
-  themselves, once webquilt's patches have a viewing mode.
+- **Later:** reactions and replies under a post, read only (round 2, WQ10); the site's icon in the tab; view patches
+  starting by themselves (perhaps static ones); a source tile's `query` mode (`data` for patches like the Photo wave).
 - Code: `src/webquilt.js` (reading records, blocks, facets, patches, the address rule; no DOM), `src/quilt-page.js` (the
   page), `src/address.js` (`quilt-post`, `quilt-link`), `src/config.js` (`WEBQUILT`), `src/app.js` (the tab), `src/style.css`
   (`.wq-*`). Unit tests: `test/webquilt.test.mjs`, from the real records in `test/fixtures/webquilt/`. Browser:
-  `python3 test/browser/check_webquilt.py <work folder>` (bundles Raku itself; stand-in servers; screens only).
+  `python3 test/browser/check_webquilt.py <work folder>` (bundles Raku itself; stand-in servers; screens only);
+  `python3 test/browser/check_view_patch.py <work folder> <tiles-loading-server folder>` (the badge flipper's own files
+  from `test/fixtures/badge-flipper/` played in a post through the loader replica, port 80).
 
 ## Named colours (light-mode groundwork, Nov 2026)
 

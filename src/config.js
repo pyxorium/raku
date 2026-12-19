@@ -584,6 +584,10 @@ export const WEBQUILT = Object.freeze({
   embedSandbox: 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox',
   embedAllow: "camera 'none'; microphone 'none'; geolocation 'none'; fullscreen 'none'; display-capture 'none'; payment 'none'; usb 'none'; serial 'none'; bluetooth 'none'",
   embedHeight: Object.freeze({ min: 160, max: 1200, fallback: 420 }),
+  // Patches with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5): the manifest word that says so, and the
+  // pictures handed over in media: at most viewPictures of them, found up to viewDepth deep in the block's settings,
+  // each up to photoBytes, viewBytes in all (each fetched from the post author's server and checked against its CID).
+  viewSurface: 'view', viewPictures: 40, viewDepth: 8, viewBytes: 30 * 1024 * 1024,
 });
 // Hearts on tile posts (claude/raku-hearts-plan.md, HT1 to HT15): cafe.thunderbird.tile.like records (the lexicon in
 // pyxorium/tile-posts) in each hearting account's own repo. Counted Raku's own way (HT1): the relay says which accounts

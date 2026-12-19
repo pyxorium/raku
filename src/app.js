@@ -56,6 +56,7 @@ import { createAccountMenu } from './account-menu.js';
 import { createLinkMessage } from './link-message.js';
 import { createDiscover, drawDiscover, drawTilePostPage } from './discover.js';
 import { drawQuiltPage } from './quilt-page.js';
+import { viewMedia } from './webquilt.js';
 import { createPostBox } from './post-box.js';
 import { createHearts } from './hearts.js';
 import { createHeartSignIn, createCommentSignIn } from './heart-signin.js';
@@ -1189,10 +1190,12 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // expand(): the slot expanded to Raku's window (a promise, once it has grown); expanded(): whether it is.
   // quiet (Autoplay, AU3): started by itself, so it takes no keys until it is clicked or tapped (or expanded).
   // Games in tile posts (claude/raku-play-here-games-plan.md, PG1 to PG4): spriteGame and gameSave as a tab's, per frame.
-  function playInPost({ slot, uri, did, pds, d, onState, expand = null, expanded = () => false, quiet = false, world = null }) {
+  // patchView (a webquilt patch with a view mode, quilt-page.js, claude/webquilt-view-patch-plan.md VP5): { init(), media(send,
+  // alive) }: its page's data-ready is answered with init and then each picture (fromPatchView).
+  function playInPost({ slot, uri, did, pds, d, onState, expand = null, expanded = () => false, quiet = false, world = null, patchView = null }) {
     const pane = { post: true, el: slot, slot, frame: null, ways: null, attempt: 0, arrival: null, timers: [], observer: null, state: 'loading', failed: null,
       onState, expand, expanded, quiet, inView: true, big: false, screen: null, tripStarted: null, trip: 0, spriteGame: null, gameSave: null,
-      worldOpen: world, trail: createTrail({ uri, did, pds, d, name: d.name, by: null }) };
+      worldOpen: world, patchView, trail: createTrail({ uri, did, pds, d, name: d.name, by: null }) };
     postSlots.start(slot, () => endPost(pane));
     playing = pane;
     onState('starting');
@@ -2098,6 +2101,18 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (rdid && tile.manifest) resolver.account(rdid).then(({ pds }) => loadIcon(p, rdid, pds, tile.manifest, alive)).catch(() => { /* the dot stays */ });
   }
 
+  // A webquilt patch with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5), playing in a webquilt post: each
+  // data-ready (a reloaded page asks again) is answered with webquilting's own init (surface "view") and then the block's
+  // pictures, one media message each, as they arrive. Nothing else it sends is answered (no setAttrs, no wishes).
+  function fromPatchView(pane, d) {
+    if (d.action !== READY) return;
+    const mine = pane.attempt;
+    const alive = () => playing === pane && pane.attempt === mine && !!pane.frame;
+    const send = (payload) => { if (alive()) pane.frame.contentWindow.postMessage({ action: DOWN, payload }, '*'); };
+    send(pane.patchView.init());
+    pane.patchView.media((cid, blob) => send(viewMedia(cid, blob)), alive);
+  }
+
   // A renderer's messages (RT1, RT5, SR6): "ready" is answered with the record (every time: a reloaded tile asks again);
   // { open: "at://…" } opens that address as if it had been typed, a tile or a record with a renderer in a new tab;
   // { get: "at://…" } is answered with that record when it's named in the record the renderer was given, or is in
@@ -2950,6 +2965,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     // for a game at its own address, saving); nothing logged (a post has no Messages panel).
     if (playing && playing.frame && playing.frame.contentWindow === e.source) {
       const pane = playing;
+      if (pane.patchView) { fromPatchView(pane, d); return; }   // a webquilt patch showing itself (VP5)
       const st = readStateMessage(d);
       if (st) { fromState(pane, st); return; }
       if (pane.renderer) { fromRenderer(pane, d); return; }     // a song post's Tracks (PB1)
