@@ -821,7 +821,8 @@ function trackIcon(ctx, collection) {
   return trackIcons.get(renderer.uri);
 }
 
-function playCard(ctx, t, { song = null, world = null } = {}) {
+// (Also a webquilt post's Web Tile block, quilt-page.js, WQ13: the same card, Play here and new-tab arrow; no Autoplay.)
+export function playCard(ctx, t, { song = null, world = null } = {}) {
   const { kit, tabs, tab, openNew, player, say } = ctx;
   const slot = h('div', { class: 'tp-slot' });
   const title = h('span', { class: 'card-title' }, '…');

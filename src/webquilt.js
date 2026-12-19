@@ -206,7 +206,8 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
  * What Raku draws for a patch block, given the patch tile's record (null when it couldn't be read). Image and Embed are
  * webquilt.ing's own patches (WEBQUILT.author), told by the tile's name and the block's settings (each has more than one
  * version, at different addresses). → { kind: 'image', blob: { cid, mime, size }, alt, width, height, caption: [node] }
- * | { kind: 'embed', url, host, title, caption } | { kind: 'unknown', name }.
+ * | { kind: 'embed', url, host, title, caption, height, playable } | { kind: 'tile', actor, rkey, pin, title, caption, height }
+ * | { kind: 'unknown', name, icon (the patch tile's icon, a blob CID, or '') }.
  */
 export function quiltPatch(node, tileRecord, author = WEBQUILT.author) {
   const tile = tileRecord && tileRecord.value && typeof tileRecord.value.tile === 'object' ? tileRecord.value.tile : null;
@@ -228,7 +229,34 @@ export function quiltPatch(node, tileRecord, author = WEBQUILT.author) {
         height: embedHeight(a.height), playable: canPlayHere(u.toString()) };
     }
   }
-  return { kind: 'unknown', name };
+  // Web Tile (WQ13): a tile named by its at:// address (a DID or a handle), pinned when the block gives a record CID
+  // (attrs.cid, or ?cid= on the address; ?manifestCid= isn't a record CID, so it pins nothing here).
+  if (ours && name === 'Web Tile') {
+    const t = webTileOf(a);
+    if (t) return { kind: 'tile', ...t };
+  }
+  return { kind: 'unknown', name, icon: patchIconCid(tileRecord) };
+}
+
+const TILE_AT = /^at:\/\/([^/?#\s]+)\/ing\.dasl\.masl\/([A-Za-z0-9._~:-]{1,512})\/?(?:\?([^#\s]*))?$/;
+const ACTOR = /^(did:(plc:[a-z2-7]{24}|web:[a-zA-Z0-9.%:-]+)|[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+)$/i;
+/** A Web Tile block's settings → { actor, rkey, pin, title, caption, height } or null. */
+export function webTileOf(a) {
+  const m = typeof a?.uri === 'string' && a.uri.length <= 512 ? a.uri.trim().match(TILE_AT) : null;
+  if (!m || !ACTOR.test(m[1]) || m[2] === '.' || m[2] === '..') return null;
+  const q = new URLSearchParams(m[3] || '');
+  const pin = [a.cid, q.get('cid')].find((c) => typeof c === 'string' && CID.test(c)) || '';
+  return { actor: m[1].toLowerCase().startsWith('did:') ? m[1] : m[1].toLowerCase(), rkey: m[2], pin,
+    title: str(a.title, 140).trim(), caption: str(a.caption, 240).trim(), height: embedHeight(a.height) };
+}
+
+/** A patch tile's own icon (its manifest's first icon), as a blob CID, or ''. */
+export function patchIconCid(tileRecord) {
+  const tile = tileRecord?.value?.tile;
+  const icons = Array.isArray(tile?.icons) ? tile.icons : [];
+  const entry = icons[0] && typeof icons[0].src === 'string' ? tile.resources?.[icons[0].src] : null;
+  const b = blobOf(entry?.src);
+  return b ? b.cid : '';
 }
 
 /** WQ12: may this Embed page play in Raku? Only https pages on WEBQUILT.playHosts (the exact host, no others). */

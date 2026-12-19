@@ -1,6 +1,6 @@
 {
  "uri": "at://did:plc:joer5rzmwgec3dkr4srfmq45/site.standard.document/3n4ybqahqmb52",
- "cid": "bafyreidlyopizsky7olwnyuzkdjzzhhdtkpxhrayiyh2noyk62deet4xme",
+ "cid": "bafyreieavocd6wj4jry5i4eelnjehyjvmsuj7zjq4xr4w7jzweczu2ryfe",
  "value": {
   "path": "/a-quilt-for-a-webquilt",
   "site": "at://did:plc:joer5rzmwgec3dkr4srfmq45/site.standard.publication/3n4yaltf4ronl",
@@ -49,15 +49,34 @@
      ]
     },
     {
+     "type": "horizontal-rule"
+    },
+    {
      "attrs": {
       "url": "https://thunderbird.cafe/webtiles/station/",
       "title": "Thunderbird Café Station",
-      "height": 420,
+      "height": 640,
       "caption": ""
      },
      "patch": {
       "cid": "bafyreiadjkjvcyzi3ebnduzgrfisltddw5k53swt6yxkafraw4u5aqhonm",
       "uri": "at://did:plc:emc3juzrwh6xg2jqaezyostj/ing.dasl.masl/3n4xygzva2l6s"
+     }
+    },
+    {
+     "type": "horizontal-rule"
+    },
+    {
+     "attrs": {
+      "cid": "",
+      "uri": "at://thunderbird.cafe/ing.dasl.masl/3n4frllhdpc3t",
+      "title": "Atmosphere Miner Vol. I No. 1",
+      "height": 640,
+      "caption": "News from Tile Gulch"
+     },
+     "patch": {
+      "cid": "bafyreig7cytkd3bcow574ql3hcfb4qdexzvzkloemsfzaztccrvwwnydni",
+      "uri": "at://did:plc:emc3juzrwh6xg2jqaezyostj/ing.dasl.masl/3n4ygbvbbjim3"
      }
     },
     {

@@ -8,6 +8,7 @@
 //     (an address Raku opens, such as a tile or another webquilt post, opens here); mentions open the account's tiles.
 //   - Image (WQ5): the photo downloaded from the author's server, its CID and its kind checked from the bytes, shown as
 //     a blob: picture; over 5 MB, or with the browser's data saver on, behind "Show photo (… MB)".
+//   - Web Tile (WQ13): the tile as a tile post shows it, its banner, Play here in the post, the new-tab arrow.
 //   - Embed (WQ7): a card, "Open ↗" through the link message; a page on thunderbird.cafe (WQ12, WEBQUILT.playHosts) also
 //     "Play here", in a walled-off frame. Any other patch: the same card with the patch tile's name, "Raku can't draw
 //     this block yet" and "See it on the post's site ↗".
@@ -23,7 +24,9 @@ import { fetchJson, formatBytes } from './net.js';
 import { sniffPicture } from './moderation.js';
 import { rawCid } from './tables/pinned.js';
 import { WEBQUILT, TAKEDOWNS_PAGE } from './config.js';
-import { accountPageUri, parseTarget, opensHere, opensOutside } from './address.js';
+import { accountPageUri, parseTarget, opensHere, opensOutside, atUri } from './address.js';
+import { playCard } from './discover.js';
+import { describeTile } from './tiles.js';
 import { readQuilt, quiltBlocks, quiltPatch, photoChoice, findByPath, siteAddress, quiltDate, quiltTabTitle, splitAtUri } from './webquilt.js';
 
 const KIND_WORD = { document: 'Webquilt post', note: 'Webquilt note', reply: 'Webquilt reply' };
@@ -54,7 +57,9 @@ export function drawQuiltPage(ctx, target) {
   drawChrome();
   const urls = [];
   const before = p.dispose;
-  p.dispose = () => { for (const u of urls.splice(0)) URL.revokeObjectURL(u); if (before) before(); };
+  // (a Web Tile block playing here stops when the page goes, as on a tile post's page; no Autoplay here)
+  ctx.auto = null;
+  p.dispose = () => { ctx.player?.stop(); for (const u of urls.splice(0)) URL.revokeObjectURL(u); if (before) before(); };
   const status = h('p', { class: 'dv-status', role: 'status' }, 'Finding this post…');
   const page = h('div', { class: 'tp-page wq-page' }, status);
   p.el.append(page);
@@ -253,18 +258,20 @@ function drawPatch(view, n) {
     const what = quiltPatch(n, rec);
     if (what.kind === 'image') holder.replaceChildren(drawImage(view, what));
     else if (what.kind === 'embed') holder.replaceChildren(drawEmbed(view, what));
-    else holder.replaceChildren(drawUnknown(view, what));
+    else if (what.kind === 'tile') holder.replaceChildren(drawWebTile(view, what));
+    else holder.replaceChildren(drawUnknown(view, what, n));
   })().catch(() => holder.replaceChildren(drawUnknown(view, { name: '' })));
   return holder;
 }
 
-// One card for Embed and for patches Raku can't draw (WQ7).
-function card({ badge, title, words, button }) {
-  return h('div', { class: 'wq-card' },
+// One card for Embed and for patches Raku can't draw (WQ7); pic: a holder for the patch tile's icon (unknown patches).
+function card({ badge, title, words, button, pic = null }) {
+  const words2 = h('div', { class: 'wq-card-text' },
     h('p', { class: 'wq-card-badge' }, badge),
     title ? h('p', { class: 'wq-card-title' }, title) : null,
     words ? h('p', { class: 'wq-card-words' }, words) : null,
     button);
+  return h('div', { class: `wq-card${pic ? ' wq-card-pic' : ''}` }, pic, words2);
 }
 
 // Embed (WQ7, WQ12): a card; a page on WEBQUILT.playHosts also gets "Play here", which puts the page in a walled-off
@@ -294,15 +301,47 @@ function drawEmbed(view, e) {
   return box;
 }
 
-function drawUnknown(view, u) {
+function drawUnknown(view, u, n = null) {
   const { ctx, site, who } = view;
+  // The patch tile's own icon (its manifest's first icon), drawn as a picture only, fetched and checked as card pictures.
+  let pic = null;
+  if (u.icon && n) {
+    pic = h('span', { class: 'wq-patch-icon', 'aria-hidden': 'true' });
+    ctx.resolver.account(n.patch.did).then(({ pds }) => ctx.kit.picture(pic, { pds, did: n.patch.did, cid: u.icon, alt: '' })).catch(() => {});
+  }
   return card({
+    pic,
     badge: u.name ? `${u.name} · a patch tile` : 'A patch block',
     title: null,
     words: "Raku can't draw this block yet.",
     button: site ? h('button', { type: 'button', class: 'wq-open', onclick: () => ctx.linkMessage.show({ url: site, from: `${fromWho(who)}: the post on its own site.` }) },
       "See it on the post's site ", icon('newtab', 14)) : null,
   });
+}
+
+// A Web Tile block (WQ13): the tile as a tile post shows it (playCard: its banner, name, by @handle, Play here in the
+// post, the new-tab arrow), checked against the hide list first; a block pinned to a version that's no longer the tile's
+// says so and doesn't play (as tile posts). The post's own title and caption for it go under the card.
+function drawWebTile(view, w) {
+  const { ctx } = view;
+  const box = h('div', { class: 'wq-tile' });
+  const say = (words) => box.replaceChildren(h('p', { class: 'post-note wq-hidden' }, words));
+  const under = [w.title, w.caption].filter(Boolean).join(' · ');
+  (async () => {
+    const did = await ctx.resolver.didFor(w.actor);
+    if (await ctx.moderation.isHidden(did, w.rkey)) { say("This block isn't shown."); return; }
+    const [rec, acct] = await Promise.all([ctx.resolver.tileRecord(did, w.rkey), ctx.resolver.account(did)]);
+    const d = describeTile(rec);
+    if (!d.ok) { say("This tile can't be shown."); return; }
+    if (w.pin && rec.cid !== w.pin) { say('This tile has changed since the post was written, so it isn\'t played here.'); return; }
+    const t = { uri: atUri(did, w.rkey), did, rkey: w.rkey };
+    const c = playCard(ctx, t);
+    box.replaceChildren(c.el, under ? h('p', { class: 'wq-caption wq-tile-caption' }, under) : null);
+    c.ready({ d, pds: acct.pds, alt: w.caption || d.description || d.name || '' });
+    ctx.resolver.checkedHandle(did).then((hd) => c.set({ by: hd || '' }));
+  })().catch((err) => say(err && err.code === 'not-found' ? "This tile can't be shown (it may have been deleted)." : "Couldn't reach the tile's server just now."));
+  box.append(h('p', { class: 'post-note' }, 'Loading the tile…'));
+  return box;
 }
 
 // The Image patch (WQ5).

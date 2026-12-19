@@ -93,5 +93,45 @@
     }
    }
   }
+ },
+ "webTile": {
+  "uri": "at://did:plc:emc3juzrwh6xg2jqaezyostj/ing.dasl.masl/3n4ygbvbbjim3",
+  "cid": "bafyreig7cytkd3bcow574ql3hcfb4qdexzvzkloemsfzaztccrvwwnydni",
+  "value": {
+   "$type": "ing.dasl.masl",
+   "cid": "(left out of this copy)",
+   "tile": {
+    "name": "Web Tile",
+    "description": "Embed any DASL Web Tile directly by its AT URI (at://…/ing.dasl.masl/…), with optional CID pinning.",
+    "categories": [
+     "webquilt-patch"
+    ],
+    "ing.webquilt.patch": {
+     "tier": "tile",
+     "attributes": {
+      "type": "object",
+      "properties": {
+       "cid": {
+        "type": "string"
+       },
+       "uri": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "height": {
+        "type": "integer",
+        "minimum": 160,
+        "maximum": 1200
+       },
+       "caption": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  }
  }
 }

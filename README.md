@@ -845,7 +845,12 @@ Decisions: `claude/raku-write-posts-plan.md` (WP1 to WP13; the mockup `claude/ra
   bytes, a `blob:` picture; over 5 MB, or with data saver on, behind "Show photo (… MB)". Embed: a card with "Open ↗"
   through the link message; a page on thunderbird.cafe (WQ12, `WEBQUILT.playHosts`, also the page policy's only extra
   `frame-src`) gets "Play here" too: the page in a walled-off frame at the post's height (scripts, its own site, new
-  windows; nothing that moves Raku's page; no camera, microphone or full screen; no referrer), "Stop" for the card. Any other patch: the same card with the patch tile's name, "Raku can't draw
+  windows; nothing that moves Raku's page; no camera, microphone or full screen; no referrer), "Stop" for the card.
+- **Web Tile blocks (WQ13):** webquilt's Web Tile patch names a tile by its `at://` address (optionally pinned to a
+  record CID). Raku shows it as a tile post shows its tile (`playCard`, exported from `src/discover.js`): the banner, the
+  name and author, "Play here" in the post through Raku's own loader, the new-tab arrow; the post's title and caption
+  under it. Checked against the hide list first; a pinned version that's no longer the tile's says so and doesn't play.
+  No Autoplay here. Other patches' cards show the patch tile's own icon. Any other patch: the same card with the patch tile's name, "Raku can't draw
   this block yet", "See it on the post's site". No patch tile runs.
 - **Around it (WQ4, WQ8, WQ9):** Raku's own look; the title, author, the date in the reader's own time zone, "See it on
   its site"; the tab named by the title, or "Note by @handle" / "Reply by @handle"; a reply's "Open what it answers". A

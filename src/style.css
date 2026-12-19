@@ -1570,6 +1570,12 @@ h2.wq-h { font-size: 22px; } h3.wq-h { font-size: 19px; } h4.wq-h, h5.wq-h, h6.w
 .wq-card-words { margin-top: 2px !important; color: var(--muted); font-size: 14px; }
 .wq-open { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; min-height: 36px; padding: 4px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
 .wq-open:hover { border-color: var(--glaze); }
+.wq-card-pic { display: flex; gap: 12px; align-items: flex-start; }
+.wq-card-text { min-width: 0; flex: 1; }
+.wq-patch-icon { flex: none; width: 40px; height: 40px; border-radius: 8px; overflow: hidden; background: var(--pic); }
+.wq-patch-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.wq-tile .tp-card { margin: 0; }
+.wq-tile-caption { margin-top: 6px; }
 .wq-card-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .wq-play { border-color: var(--glaze-btn); }
 .wq-frame-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }

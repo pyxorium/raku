@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { parseTarget, opensHere } from '../src/address.js';
 import { createTabs } from '../src/tabs.js';
 import { WEBQUILT, pageCsp } from '../src/config.js';
-import { readQuilt, quiltBlocks, quiltSegments, quiltPatch, photoChoice, sitesLink, findByPath, siteAddress, quiltDate, quiltTabTitle, blobOf, canPlayHere, embedHeight } from '../src/webquilt.js';
+import { readQuilt, quiltBlocks, quiltSegments, quiltPatch, photoChoice, sitesLink, findByPath, siteAddress, quiltDate, quiltTabTitle, blobOf, canPlayHere, embedHeight, webTileOf, patchIconCid } from '../src/webquilt.js';
 import { findDocument } from '../src/quilt-page.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/webquilt/${name}`, import.meta.url), 'utf8'));
@@ -77,8 +77,8 @@ test('reading the test post', () => {
   assert.equal(q.site, PUBS.mine.uri);
   assert.equal(q.time, '2026-12-19T00:44:13.316Z');
   const nodes = quiltBlocks(q.blocks);
-  assert.equal(nodes.length, 2, 'the empty paragraph is left out');
-  assert.deepEqual(nodes.map((n) => n.t), ['patch', 'patch']);
+  assert.equal(nodes.length, 5, 'the empty paragraph is left out');
+  assert.deepEqual(nodes.map((n) => n.t), ['patch', 'hr', 'patch', 'hr', 'patch']);
   assert.deepEqual(nodes[0].slots.caption, [{ t: 'p', segs: [{ text: 'A swatch from a quilt at the Kalamazoo Institute of Arts' }] }]);
 });
 
@@ -199,7 +199,7 @@ test('the stored html and css never reach what Raku draws', () => {
 // ---------- patches (WQ5, WQ7) ----------
 
 test('Image and Embed are told by author, name and settings (both versions of each)', () => {
-  const [imgNode, embNode] = quiltBlocks(read(MINE).blocks);
+  const [imgNode, , embNode] = quiltBlocks(read(MINE).blocks);
   const im = quiltPatch(imgNode, PATCHES.image);
   assert.equal(im.kind, 'image');
   assert.deepEqual(im.blob, { cid: 'bafkreiaxp5ezzf5fxyyumyzdtk3iyt4lrnfgl4xgxtngfdksi4meb7dmjm', mime: 'image/jpeg', size: 1910037 });
@@ -207,14 +207,14 @@ test('Image and Embed are told by author, name and settings (both versions of ea
   assert.equal(im.caption.length, 1);
   const em = quiltPatch(embNode, PATCHES.embed);
   assert.deepEqual(em, { kind: 'embed', url: 'https://thunderbird.cafe/webtiles/station/', host: 'thunderbird.cafe', title: 'Thunderbird Café Station', caption: '',
-    height: 420, playable: true });
+    height: 640, playable: true });
   assert.equal(quiltPatch({ ...embNode, attrs: { url: 'https://google.com', title: 'google', height: 420 } }, PATCHES.embed).playable, false);
   const [old] = quiltBlocks(read(NOTE).blocks);
   assert.equal(quiltPatch(old, PATCHES.imageOld).kind, 'image', 'the older Image patch too');
   // someone else's "Image", a record that couldn't be read, settings that don't fit: the card
   const copy = { ...imgNode, patch: { ...imgNode.patch, did: CHUCK } };
-  assert.deepEqual(quiltPatch(copy, PATCHES.image), { kind: 'unknown', name: 'Image' });
-  assert.deepEqual(quiltPatch(imgNode, null), { kind: 'unknown', name: '' });
+  assert.deepEqual(quiltPatch(copy, PATCHES.image), { kind: 'unknown', name: 'Image', icon: '' });
+  assert.deepEqual(quiltPatch(imgNode, null), { kind: 'unknown', name: '', icon: '' });
   assert.equal(quiltPatch({ ...imgNode, attrs: { image: { ref: { $link: 'nope' } } } }, PATCHES.image).kind, 'unknown');
   assert.equal(quiltPatch({ ...imgNode, attrs: { ...imgNode.attrs, image: { ...imgNode.attrs.image, mimeType: 'image/svg+xml' } } }, PATCHES.image).kind, 'unknown');
   assert.equal(quiltPatch({ ...embNode, attrs: { url: 'javascript:alert(1)' } }, PATCHES.embed).kind, 'unknown');
@@ -223,7 +223,7 @@ test('Image and Embed are told by author, name and settings (both versions of ea
 
 test("the Photo wave block is an unknown patch, named by its tile", () => {
   const wave = quiltBlocks(read(WELCOME).blocks)[1];
-  assert.deepEqual(quiltPatch(wave, PATCHES.photoWave), { kind: 'unknown', name: 'Photo wave' });
+  assert.deepEqual(quiltPatch(wave, PATCHES.photoWave), { kind: 'unknown', name: 'Photo wave', icon: '' });
 });
 
 test('photos: shown at once up to 5 MB, else (or with data saver) behind a button (WQ5)', () => {
@@ -318,4 +318,34 @@ test("the frame's height and walls", () => {
   const page = source('src/quilt-page.js');
   assert.equal((page.match(/h\('iframe'/g) || []).length, 1);
   assert.match(page, /e\.playable \? h\('button'/);
+});
+
+// ---------- Web Tile blocks (WQ13) ----------
+
+test('a Web Tile block names a tile by its at:// address, a pinned version when it gives one', () => {
+  const node = quiltBlocks(read(MINE).blocks)[4];
+  assert.deepEqual(quiltPatch(node, PATCHES.webTile), { kind: 'tile', actor: 'thunderbird.cafe', rkey: '3n4frllhdpc3t', pin: '',
+    title: 'Atmosphere Miner Vol. I No. 1', caption: 'News from Tile Gulch', height: 640 });
+  const PIN = 'bafyreig7cytkd3bcow574ql3hcfb4qdexzvzkloemsfzaztccrvwwnydni';
+  assert.equal(webTileOf({ uri: `at://${ME}/ing.dasl.masl/abc`, cid: PIN }).pin, PIN);
+  assert.equal(webTileOf({ uri: `at://${ME}/ing.dasl.masl/abc?cid=${PIN}` }).pin, PIN);
+  assert.equal(webTileOf({ uri: `at://${ME}/ing.dasl.masl/abc?manifestCid=${PIN}` }).pin, '', 'a manifest CID pins nothing here');
+  assert.equal(webTileOf({ uri: 'at://Thunderbird.Cafe/ing.dasl.masl/abc' }).actor, 'thunderbird.cafe');
+  for (const uri of ['https://thunderbird.cafe/', `at://${ME}/app.bsky.feed.post/abc`, `at://${ME}/ing.dasl.masl/..`, 'at://not a handle/ing.dasl.masl/x', '', null]) {
+    assert.equal(webTileOf({ uri }), null, String(uri));
+  }
+  // someone else's "Web Tile", or settings that don't name a tile: the card
+  assert.equal(quiltPatch({ ...node, patch: { ...node.patch, did: CHUCK } }, PATCHES.webTile).kind, 'unknown');
+  assert.equal(quiltPatch({ ...node, attrs: { uri: 'https://x.example/' } }, PATCHES.webTile).kind, 'unknown');
+});
+
+test("an unknown patch's card carries the patch tile's own icon", () => {
+  const ICON = 'bafkreibr6ttb53dqsm7vya6sirjponnazntpkp44xcgdb3o5mzanex2754';
+  const rec = structuredClone(PATCHES.photoWave);
+  rec.value.tile.icons = [{ src: '/icon.svg', sizes: 'any' }];
+  rec.value.tile.resources = { '/icon.svg': { src: { $type: 'blob', ref: { $link: ICON }, mimeType: 'image/svg+xml', size: 900 } } };
+  assert.equal(patchIconCid(rec), ICON);
+  assert.equal(quiltPatch(quiltBlocks(read(WELCOME).blocks)[1], rec).icon, ICON);
+  assert.equal(patchIconCid(PATCHES.photoWave), '');
+  assert.equal(patchIconCid(null), '');
 });
