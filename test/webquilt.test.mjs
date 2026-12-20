@@ -446,8 +446,10 @@ test("a view patch's pictures come from the post author's server, checked agains
 test('a view patch plays through the post player, answered with init and media on each ready (source check)', () => {
   const app = source('src/app.js');
   assert.match(app, /if \(pane\.patchView\) \{ fromPatchView\(pane, d\); return; \}/, "the playing post's frame goes to fromPatchView first");
-  assert.match(app, /function fromPatchView\(pane, d\) \{\n\s+if \(pane\.seam && d\.action === UP\) \{[^\n]*readSize\(d\.payload\)[^\n]*return; \}\n\s+if \(d\.action !== READY\) return;/,
-    'only data-ready is answered (and, from a seamless patch, its size)');
+  const from = app.slice(app.indexOf('function fromPatchView(pane, d) {'), app.indexOf('pane.patchView.media(', app.indexOf('function fromPatchView(pane, d) {')));
+  assert.match(from, /if \(d\.action === UP\) \{\n\s+if \(pane\.seam\) \{ const hgt = readSize\(d\.payload\); if \(hgt !== null\) \{ pane\.onSize\(hgt\); return; \} \}\n\s+if \(pane\.patchView\.hear\) pane\.patchView\.hear\(d\.payload\);\n\s+return;\n\s+\}\n\s+if \(d\.action !== READY\) return;/,
+    'only data-ready is answered (and, from a seamless patch, its size; from the Article Poll, hear: round 3)');
+  assert.match(app, /if \(pane\.patchView\.talk\) pane\.patchView\.talk\(send, alive\);/);
   const page = source('src/quilt-page.js');
   assert.match(page, /rec\.cid !== n\.patch\.cid\) return drawUnknown/, 'only the exact version the post pins plays');
   assert.match(source('src/discover.js'), /player\.play\(\{[^}]*patchView \}\)/);

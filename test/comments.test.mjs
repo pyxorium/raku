@@ -64,8 +64,8 @@ test('the permission set includes comments; a sign-in from before comments does 
 });
 
 test('the words name commenting (plan item 6)', () => {
-  assert.match(SIGNIN_PROMISE, /post tiles from your accounts, and heart and comment on tile posts\.$/);
-  assert.match(PERMISSION_LINE, /posting tiles from your account, and hearting and commenting on tile posts$/);
+  assert.match(SIGNIN_PROMISE, /post tiles from your accounts, heart and comment on tile posts, and vote in polls in articles\.$/);
+  assert.match(PERMISSION_LINE, /posting tiles from your account, hearting and commenting on tile posts, and voting in polls in articles$/);
   assert.deepEqual([COMMENTS.shown, COMMENTS.textMax, COMMENTS.textBytes, COMMENTS.maxAccounts, COMMENTS.keepMs], [20, 300, 3000, 500, 5 * 60 * 1000]);
 });
 

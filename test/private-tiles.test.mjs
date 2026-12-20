@@ -345,7 +345,7 @@ test('world-pages.js: Add test tile only with the lab on, then Open test tile; t
   assert.match(ask, /, WORLD_SCOPE, \{ signal: waiting\.signal \}\)/);
   assert.doesNotMatch(PRIVATE_TILE_WORDS.uploads, /account menu/, 'never points at the account menu, which doesn\'t ask for uploads');
   assert.match(src, /com\.atproto\.sync\.getBlob/, 'the public original read from its own server');
-  assert.match(APP, /auth, hearts, heartSignIn, comments, commentSignIn, labTiles,/, 'handed to the pages');
+  assert.match(APP, /auth, hearts, heartSignIn, comments, commentSignIn, votes, voteSignIn, labTiles,/, 'handed to the pages');
   const friend = readFileSync(new URL('../src/space-friend.js', import.meta.url), 'utf8');
   assert.match(friend, /l\.space\('tid', PRIVATE_TILES\.space, \[loose\(COLLECTION\)\]\)/);
   assert.match(friend, /maxBytes = LIMITS\.maxBytes/);

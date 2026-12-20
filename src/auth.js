@@ -15,7 +15,7 @@
 //   - "Always" choices per account and game, in this browser (Q37).
 // Uses @atproto/oauth-client-browser 0.5.8 (as the site and the Foundry). createAuth takes the library's
 // exports (loaded when needed), so the browser checks can hand in a stand-in (test/browser/oauth-standin.js).
-import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, copyScope, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, coversFriendSpace, coversTilePlacing, coversPrivateTiles, coversTileSharing, coversTileCopy, TILE_COPY_SCOPE, TABLES, GAME_SAVES, ROOMS } from './config.js';
+import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, copyScope, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversVotes, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, coversFriendSpace, coversTilePlacing, coversPrivateTiles, coversTileSharing, coversTileCopy, TILE_COPY_SCOPE, TABLES, GAME_SAVES, ROOMS } from './config.js';
 import { coversUploads, coversAnyUploads } from './worlds.js';
 
 export class SignInNeeded extends Error {}
@@ -234,6 +234,7 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
     coversPosts(did) { return coversPosts(scopes.get(did)); },
     coversHearts(did) { return coversHearts(scopes.get(did)); },
     coversComments(did) { return coversComments(scopes.get(did)); },
+    coversVotes(did) { return coversVotes(scopes.get(did)); },
     /** Does this account's sign-in cover saving this game's records (GAME_SAVES, CJ2-10)? (Known without waiting.) */
     coversGame(did, gameId) { return coversGame(scopes.get(did), GAME_SAVES[gameId]); },
     /** Block worlds (W8 to W10): may this account's sign-in write world records, and upload a world's file and poster?

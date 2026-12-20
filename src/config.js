@@ -229,13 +229,14 @@ export const SIGNIN = Object.freeze({
 // Shown beside sign-in, in the account menu and on the About page (Q43; since WP11, Nov 2026: one sign-in, tile posts;
 // since HT15, Nov 2026: hearts; since SG5, Nov 17 2026: your rpg.actor character in games, and only what Raku does:
 // claude/raku-sprite-games-plan.md; since Nov 19 2026: game runs, claude/cosmic-junkyard-v2-plan.md; since Dec 2026:
-// comments, claude/raku-comments-plan.md; since Dec 2026: block worlds, claude/classicube-round7-notes.md).
+// comments, claude/raku-comments-plan.md; since Dec 20 2026: votes in Article Polls, claude/webquilt-view-patch-plan.md
+// round 3; since Dec 2026: block worlds, claude/classicube-round7-notes.md).
 // Since Dec 12 2026 (private worlds, claude/blocks-private-worlds-notes.md, stage 1's wording): "(public or private)" and
 // private worlds friends share with you, as the "Raku" set's own line says. Since part E1 (Dec 13 2026, E-12): private
 // tiles, and private worlds and tiles friends share with you.
-export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results and game runs, your block worlds (public or private) and your private tiles, open private worlds and tiles friends share with you, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart and comment on tile posts.';
+export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results and game runs, your block worlds (public or private) and your private tiles, open private worlds and tiles friends share with you, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, heart and comment on tile posts, and vote in polls in articles.';
 // The line under a sign-in form naming the one permission (post box, hearts, comments, tables; HT15).
-export const PERMISSION_LINE = 'saving your match results and game runs, your block worlds (public or private) and your private tiles, opening private worlds and tiles friends share with you, showing you in rooms and game lounges, posting tiles from your account, and hearting and commenting on tile posts';
+export const PERMISSION_LINE = 'saving your match results and game runs, your block worlds (public or private) and your private tiles, opening private worlds and tiles friends share with you, showing you in rooms and game lounges, posting tiles from your account, hearting and commenting on tile posts, and voting in polls in articles';
 export const recordLink = (uri) => `https://pdsls.dev/${uri}`;
 
 /** Everything Raku asks for at an ordinary sign-in: the one set, "Raku". */
@@ -252,7 +253,7 @@ export function rakuSet() {
   const lounges = Object.values(TABLES).filter((t) => t.lounge).map((t) => t.lounge);
   return {
     repo: [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((L) => L.collection), TILE_POSTS.collection, HEARTS.collection,
-      COMMENTS.collection, ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection, GATEWAY_SIGNPOSTS],
+      COMMENTS.collection, VOTES.collection, ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection, GATEWAY_SIGNPOSTS],
     rpc: [...lounges.map((L) => L.enter), ROOMS.join],
     // Private worlds (stage 1, PW10 to PW13): the set's three space entries, as the lexicon writes them.
     space: [
@@ -353,6 +354,8 @@ export function coversGame(scope, game) { return !!game && has(readGrant(scope),
 export function coversHearts(scope) { return has(readGrant(scope), 'repo', HEARTS.collection); }
 /** Does a sign-in's permissions cover comments (CM1)? A sign-in from before comments doesn't: "Sign in again to comment". */
 export function coversComments(scope) { return has(readGrant(scope), 'repo', COMMENTS.collection); }
+/** Votes in Article Polls (PP5): a sign-in from before votes joined "Raku" asks again before the first vote (as HT14). */
+export function coversVotes(scope) { return has(readGrant(scope), 'repo', VOTES.collection); }
 /** Does a sign-in's permissions cover writing where a block world's gateways lead (round 9, G5: signposts)? A sign-in from
  *  before the "Raku" set gained them doesn't: "Sign in again to allow linking gateways". */
 export function coversSignposts(scope) { return has(readGrant(scope), 'repo', GATEWAY_SIGNPOSTS); }
@@ -625,6 +628,19 @@ export const COMMENTS = Object.freeze({
   relay: TILE_POSTS.relay, relayPage: 100, relayMs: 8000,
   maxAccounts: 500, pageSize: 100, pages: 10, atOnce: 4, accountMs: 10000, keepMs: 5 * 60 * 1000,
   shown: 20, textMax: 300, textBytes: 3000, noteMs: 3500, flashMs: 1400,
+});
+// Votes in Article Polls (claude/webquilt-view-patch-plan.md, round 3, PP1 to PP12): cafe.thunderbird.tile.vote records
+// (the lexicon in pyxorium/tile-posts) in each voter's own repo, one per account per poll (the record key made from the
+// article, the poll's place among Article Polls and the poll's fingerprint). Only the Article Poll patch as published by
+// thunderbird.cafe (author, its manifest's name) may ask Raku to save a vote (PP8, PP11). Counted as hearts are (the
+// relay, then each voter's own server; hidden accounts left out; each account once, its newest vote; only votes whose
+// fingerprint matches the poll as it stands). maxChoices: the lexicon's (choice 0 to 5); maxPolls: the lexicon's poll.
+export const VOTES = Object.freeze({
+  collection: 'cafe.thunderbird.tile.vote',
+  author: 'did:plc:6vxjigxrqizmbo56gojxico3', name: 'Article Poll',
+  minChoices: 2, maxChoices: 6, maxPolls: 100, questionMax: 1400, explanationMax: 2800, choiceMax: 600,
+  relay: TILE_POSTS.relay, relayPage: 100, relayMs: 8000,
+  maxAccounts: 500, pageSize: 100, pages: 10, atOnce: 4, accountMs: 10000, keepMs: 5 * 60 * 1000,
 });
 // Worlds as records (claude/classicube-round7-notes.md, W1 to W10, Dec 2026): block worlds saved from Thunderbird Blocks
 // (and any tile speaking its blocks messages) to the player's own account, as cafe.thunderbird.blocks.world records

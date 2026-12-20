@@ -1,0 +1,67 @@
+/* Article Poll: the post's look (webquilting's --wq-* variables, with fallbacks). Also the view page's base. */
+.ap {
+  padding: 1rem 0 1.1rem;
+  color: var(--wq-color-text, inherit);
+}
+.ap-q {
+  margin: 0 0 0.35rem;
+  font-size: 1.12em;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.ap-x {
+  margin: 0 0 0.8rem;
+  color: var(--wq-color-muted, rgba(0, 0, 0, 0.62));
+  line-height: 1.45;
+}
+.ap-closed {
+  display: inline-block;
+  margin: 0 0 0.5rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--wq-color-border, rgba(0, 0, 0, 0.16));
+  color: var(--wq-color-muted, rgba(0, 0, 0, 0.62));
+  font-size: 0.8em;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.ap-choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.ap-choice { margin: 0; }
+.ap-btn {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--wq-color-border, rgba(0, 0, 0, 0.16));
+  border-radius: var(--wq-radius, 8px);
+  background: var(--wq-color-surface, rgba(0, 0, 0, 0.04));
+  color: var(--wq-color-text, inherit);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+a.ap-btn:hover { border-color: var(--wq-color-accent, currentColor); }
+.ap-foot {
+  margin: 0.8rem 0 0;
+  font-size: 0.9em;
+  color: var(--wq-color-muted, rgba(0, 0, 0, 0.62));
+}
+.ap-go {
+  color: var(--wq-color-accent, inherit);
+  font-weight: 600;
+}
+.ap-empty { min-height: 2rem; }
+.ap-hint {
+  margin: 0;
+  text-align: center;
+  color: var(--wq-color-muted, rgba(0, 0, 0, 0.6));
+  font-size: 0.9rem;
+}

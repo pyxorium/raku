@@ -882,6 +882,23 @@ Decisions: `claude/raku-write-posts-plan.md` (WP1 to WP13; the mockup `claude/ra
   account menu, under Autoplay; `ARTICLE_TILES`, on unless turned off) switches it off: then each waits for Play here in
   its card. Interactive (`frame`) view patches and Web Tile blocks keep the card. The About page and Discover say these
   are the exception to "nothing runs until you ask".
+- **The Article Poll: voting in an article (Dec 20, round 3, claude/webquilt-view-patch-plan.md, PP1 to PP12):**
+  thunderbird.cafe's poll patch (`C:\thunderbird-cafe\article-poll-patch`) puts a question and two to six choices in
+  an article. It can't save anything; Raku saves each vote in the reader's own account as a `cafe.thunderbird.tile.vote`
+  record (the lexicon in pyxorium/tile-posts; in the "Raku" set) and counts everyone's (`src/votes.js`, as hearts: the
+  relay, then each voter's own server; hidden accounts left out and not read; each account once, its newest vote; only
+  votes whose fingerprint matches the poll as it stands). A vote names the article by address (no version), the poll's
+  place among the article's Article Polls (webquilting's blocks have no lasting id), the fingerprint of its question,
+  explanation and choices, and the choice; one per account per poll, through its record key. **Only that patch, as
+  published by thunderbird.cafe (`VOTES.author`, its manifest's name), and only the version the post pins, may vote**
+  (`articlePoll`); it sits in the article like a seamless patch whatever its tier (under "Start tiles in articles"); a
+  copy under another account keeps the card, and nothing it sends is saved. Talk (`wq: 0`, working names): after
+  `init`, Raku sends `{ type: "counts", counts, yours, closed, signedIn, failed? }`, again whenever they change; the poll
+  sends `{ type: "vote", choice }` (a choice, or `null` to take it back), shown at once and saved in the background, the
+  last choice only. Signed out: "Sign in to vote", and the vote goes through after; a sign-in from before votes: "Sign
+  in again to vote" (`createVoteSignIn`); signing in in this tab keeps the vote (kind `vote`) and casts it when the
+  poll draws again. The block's Closed switch: the final counts, nothing saved. Unit tests: `test/votes.test.mjs`.
+  Browser: `python3 test/browser/check_article_poll.py <work folder> <tiles-loading-server folder>`.
 - **Around it (WQ4, WQ8, WQ9):** Raku's own look; the title, author, the date in the reader's own time zone, "See it on
   its site"; the tab named by the title, or "Note by @handle" / "Reply by @handle"; a reply's "Open what it answers". A
   hidden author hides the post; adult labels (the account's or the post's own) blur its photos; a patch tile on the

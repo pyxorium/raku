@@ -1,0 +1,128 @@
+/* Article Poll: the view page only (not part of the post). Its colours are webquilting's theme names (--wq-color-*).
+   - In a host's own page (seamless: the host sent a theme, html[data-host="seamless"]): the host's colours, set on <html>
+     by view.js, and no background at all, so the host's page shows through; no colour-scheme of its own either, since a
+     frame whose colour scheme differs from its host's gets an opaque backdrop in browsers. The page is as tall as what
+     it draws, and tells the host (the size message).
+   - In a card (no theme): its own background, light by default, dark when the host says so (ui.colorScheme ->
+     html[data-scheme="dark"]) or, with no word from the host, when the system prefers it. */
+
+:root {
+  --wq-color-bg: #ffffff;
+  --wq-color-text: #1f1e1c;
+  --wq-color-accent: #0f766e;
+  --wq-color-accent-fg: #ffffff;
+  --wq-color-muted: #5f5c57;
+  --wq-color-border: rgba(0, 0, 0, 0.16);
+  --wq-color-surface: #f4f2ee;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme="light"]) {
+    --wq-color-bg: #17181c;
+    --wq-color-text: #ecebe8;
+    --wq-color-accent: #5fd3c4;
+    --wq-color-accent-fg: #0b201d;
+    --wq-color-muted: #a9a7a2;
+    --wq-color-border: rgba(255, 255, 255, 0.2);
+    --wq-color-surface: #23252b;
+    color-scheme: dark;
+  }
+}
+:root[data-scheme="dark"] {
+  --wq-color-bg: #17181c;
+  --wq-color-text: #ecebe8;
+  --wq-color-accent: #5fd3c4;
+  --wq-color-accent-fg: #0b201d;
+  --wq-color-muted: #a9a7a2;
+  --wq-color-border: rgba(255, 255, 255, 0.2);
+  --wq-color-surface: #23252b;
+  color-scheme: dark;
+}
+/* Seamless: after the rules above, so it wins over them. */
+:root[data-host="seamless"] { color-scheme: normal; }
+
+html, body {
+  margin: 0;
+  background: var(--wq-color-bg);
+  color: var(--wq-color-text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:root[data-host="seamless"],
+:root[data-host="seamless"] body { background: transparent; }
+:root[data-host="seamless"] body { overflow: hidden; }
+
+#ap-root {
+  box-sizing: border-box;
+  padding: 12px 16px;
+}
+:root[data-host="seamless"] #ap-root { padding: 0 2px; }
+
+/* Waiting, no-host or not-ready note. */
+.ap-note { max-width: 28rem; margin: 0 auto; padding: 1rem 0; text-align: center; }
+.ap-note p { margin: 0.25rem 0; color: var(--wq-color-muted); }
+.ap-note .ap-note-title { color: var(--wq-color-text); font-weight: 600; font-size: 1.05rem; }
+
+/* The live poll: each choice a button, its share of the votes as a bar behind the words. */
+.ap-live { padding: 0.6rem 0 0.4rem; }
+.ap-vote {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  overflow: hidden;
+  cursor: pointer;
+  isolation: isolate;
+}
+.ap-vote:hover:not(:disabled) { border-color: var(--wq-color-accent); }
+.ap-vote:focus-visible { outline: 2px solid var(--wq-color-accent); outline-offset: 2px; }
+.ap-vote:disabled { cursor: default; }
+.ap-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--ap-share, 0%);
+  background: color-mix(in srgb, var(--wq-color-accent) 16%, transparent);
+  z-index: -1;
+  transition: width 260ms ease-out;
+}
+.ap-vote[aria-pressed="true"] { border-color: var(--wq-color-accent); box-shadow: inset 0 0 0 1px var(--wq-color-accent); }
+.ap-vote[aria-pressed="true"] .ap-bar { background: color-mix(in srgb, var(--wq-color-accent) 30%, transparent); }
+.ap-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ap-mine {
+  flex: none;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--wq-color-accent);
+  color: var(--wq-color-accent-fg);
+  font-size: 0.78em;
+  font-weight: 600;
+}
+.ap-count { flex: none; min-width: 1.5em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.ap-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 1rem;
+  margin: 0.7rem 0 0;
+  font-size: 0.9em;
+  color: var(--wq-color-muted);
+}
+.ap-undo {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wq-color-accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ap-undo:focus-visible { outline: 2px solid var(--wq-color-accent); outline-offset: 2px; border-radius: 2px; }
+.ap-signin { margin: 0.6rem 0 0; font-size: 0.9em; color: var(--wq-color-text); }
+.ap-note-line { margin: 0.4rem 0 0; font-size: 0.9em; color: var(--wq-color-accent); }
+.ap-note-line:empty { display: none; }
+.ap-public { margin: 0.6rem 0 0; font-size: 0.82em; color: var(--wq-color-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-bar { transition: none; }
+}

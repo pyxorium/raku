@@ -17,6 +17,9 @@
 //     veils the post until "Show post".
 //   - A document that isn't made with webquilting (WQ1): a small card, "Raku reads posts made of tiles", and
 //     "Open on its site ↗".
+//   - The Article Poll (claude/webquilt-view-patch-plan.md, round 3, PP1 to PP12): thunderbird.cafe's poll patch sits
+//     in the article like a seamless patch and may ask Raku to save the reader's vote; Raku counts everyone's and hands
+//     the poll its counts (pollTalk). A copy of it from another account keeps the card, and nothing it sends is saved.
 
 import { h } from './cards.js';
 import { icon } from './icons.js';
@@ -27,6 +30,7 @@ import { WEBQUILT, TAKEDOWNS_PAGE } from './config.js';
 import { accountPageUri, parseTarget, opensHere, opensOutside, atUri } from './address.js';
 import { playCard } from './discover.js';
 import { describeTile } from './tiles.js';
+import { articlePoll, pollPlaces, readPoll, fingerprint } from './votes.js';
 import { readQuilt, quiltBlocks, quiltPatch, photoChoice, findByPath, siteAddress, quiltDate, quiltTabTitle, splitAtUri, viewInit,
   seamless, seamHeight, rakuTheme, createSeamPool } from './webquilt.js';
 
@@ -155,7 +159,12 @@ function drawPost(view) {
   const { ctx, q } = view;
   const art = h('article', { class: 'wq-post', 'data-uri': q.uri }, header(view, { kindWord: KIND_WORD[q.kind] }));
   if (q.kind === 'reply' && q.parent) art.append(replyLine(view));
-  const body = h('div', { class: 'wq-body' }, drawNodes(view, quiltBlocks(q.blocks)));
+  const nodes = quiltBlocks(q.blocks);
+  // PP2: each Article Poll's place among the article's polls (only documents: a vote's subject is the article).
+  view.places = q.kind === 'document'
+    ? pollPlaces(nodes, async (n) => articlePoll(n.patch.did, await patchRecord(view, n)) === 'ours').catch(() => new Map())
+    : Promise.resolve(new Map());
+  const body = h('div', { class: 'wq-body' }, drawNodes(view, nodes));
   if (!body.childNodes.length) body.append(h('p', { class: 'post-note' }, 'This post has nothing Raku can draw.'));
   if (q.contentWarning) {
     const veil = h('div', { class: 'post-warn wq-warn' },
@@ -253,10 +262,7 @@ function drawPatch(view, n) {
   const holder = h('div', { class: `wq-block${n.align ? ` wq-${n.align}` : ''}` }, h('p', { class: 'post-note' }, 'Loading this block…'));
   (async () => {
     if (await ctx.moderation.isHidden(n.patch.did, n.patch.rkey)) { holder.replaceChildren(h('p', { class: 'post-note wq-hidden' }, "This block isn't shown.")); return; }
-    let rec = null;
-    const key = `${n.patch.did} ${n.patch.rkey}`;
-    if (!view.patchReads.has(key)) view.patchReads.set(key, ctx.resolver.tileRecord(n.patch.did, n.patch.rkey).catch(() => null));
-    rec = await view.patchReads.get(key);
+    const rec = await patchRecord(view, n);
     const what = quiltPatch(n, rec);
     if (what.kind === 'image') holder.replaceChildren(drawImage(view, what));
     else if (what.kind === 'embed') holder.replaceChildren(drawEmbed(view, what));
@@ -265,6 +271,13 @@ function drawPatch(view, n) {
     else holder.replaceChildren(drawUnknown(view, what, n));
   })().catch(() => holder.replaceChildren(drawUnknown(view, { name: '' })));
   return holder;
+}
+
+// A patch block's tile record, read once per page (null when it couldn't be read).
+function patchRecord(view, n) {
+  const key = `${n.patch.did} ${n.patch.rkey}`;
+  if (!view.patchReads.has(key)) view.patchReads.set(key, view.ctx.resolver.tileRecord(n.patch.did, n.patch.rkey).catch(() => null));
+  return view.patchReads.get(key);
 }
 
 // One card for Embed and for patches Raku can't draw (WQ7); pic: a holder for the patch tile's icon (unknown patches).
@@ -361,12 +374,16 @@ function drawViewPatch(view, v, n, rec) {
   const box = h('div', { class: 'wq-tile wq-view' });
   const t = { uri: atUri(n.patch.did, n.patch.rkey), did: n.patch.did, rkey: n.patch.rkey };
   const media = (send, alive) => sendPictures(view, v.pictures, send, alive);
+  // PP8: thunderbird.cafe's Article Poll (only that exact version, pinned above) sits in the article whatever its tier
+  // and may vote; a copy from another account keeps the card, and nothing it sends is answered.
+  const poll = articlePoll(n.patch.did, rec);
+  const talk = poll === 'ours' && ctx.votes ? pollTalk(view, v, n) : {};
   const showCard = () => {
     box.className = 'wq-tile wq-view';
     box.replaceChildren(h('p', { class: 'post-note' }, 'Loading this block…'));
     (async () => {
       const acct = await ctx.resolver.account(n.patch.did);
-      const patchView = { init: () => viewInit(v.attrs, v.schema, lookNow()), media };
+      const patchView = { init: () => viewInit(v.attrs, v.schema, lookNow()), media, ...talk };
       const c = playCard(ctx, t, { patchView });
       box.replaceChildren(c.el);
       c.ready({ d, pds: acct.pds, alt: d.description || d.name || '' });
@@ -379,17 +396,97 @@ function drawViewPatch(view, v, n, rec) {
     const slot = ctx.player?.current;
     if (slot && box.contains(slot)) ctx.player.stop(slot);
     const small = !ctx.player?.verdict || ctx.player.verdict(d.declaredBytes, t.uri) === 'start';
-    if (seamless(v, ctx.articleTiles?.on) && small && typeof IntersectionObserver === 'function' && ctx.player?.seam) seam = drawSeam(view, { v, n, d, t, box, showCard, media });
+    const flat = poll === 'ours' ? !!ctx.articleTiles?.on : poll === 'copy' ? false : seamless(v, ctx.articleTiles?.on);
+    if (flat && small && typeof IntersectionObserver === 'function' && ctx.player?.seam) seam = drawSeam(view, { v, n, d, t, box, showCard, media, talk });
     else showCard();
   };
   draw();
-  if (ctx.articleTiles && seamless(v, true)) {
+  if (ctx.articleTiles && (poll === 'ours' || (poll !== 'copy' && seamless(v, true)))) {
     const off = ctx.articleTiles.onChange(() => draw());
     if (typeof off === 'function') view.cleanups.push(off);
   }
   view.cleanups.push(() => { if (seam) seam.end(); });
   return box;
 }
+// The Article Poll's talk with Raku (claude/webquilt-view-patch-plan.md, round 3, PP5 to PP7), for thunderbird.cafe's
+// poll only. talk(send, alive), after init: the counts ({ wq: 0, type: "counts", counts, yours, closed, signedIn,
+// failed? }), sent again whenever they change; the counting pass starts (kept a few minutes, as hearts) and yours is read
+// from your own server. hear(payload): { wq: 0, type: "vote", choice } (a choice, or null to take the vote back) is
+// saved as the current account, shown at once; signed out, "Sign in to vote", and the vote goes through after signing
+// in; a sign-in from before votes, "Sign in again to vote". Closed (the block's switch): nothing is saved. A poll that
+// isn't ready (no question, not 2 to 6 choices) or isn't in an article gets counts null and saves nothing.
+function pollTalk(view, v, n) {
+  const { ctx, q } = view;
+  const p = readPoll(v.attrs);
+  let ref = null;                 // { subject, place, fingerprint, size }, once known
+  const known = (async () => {
+    if (!p.ready || q.kind !== 'document') return null;
+    const place = (await view.places).get(n);
+    if (!place) return null;
+    return { subject: q.uri, place, fingerprint: await fingerprint(p), size: p.choices.length };
+  })().then((r) => { ref = r; return r; }).catch(() => null);
+  const talks = new Set();
+  let off = null;
+  let failed = false;
+  const me = () => ctx.auth?.current?.() || null;
+  const message = () => {
+    const a = me();
+    const m = { wq: 0, type: 'counts', counts: ref ? ctx.votes.counts(ref, a?.did || null) : null,
+      yours: ref && a ? ctx.votes.choiceOf(a.did, ref) : null, closed: p.closed, signedIn: !!a };
+    if (failed) m.failed = true;
+    return m;
+  };
+  const tell = () => {
+    for (const t of [...talks]) { if (!t.alive()) talks.delete(t); else t.send(message()); }
+    failed = false;
+    if (!talks.size && off) { off(); off = null; }
+  };
+  const target = (choice) => ({ uri: q.uri, cid: '', vote: { ...ref, choice } });
+  const save = (did, choice) => {
+    ctx.votes.set(did, ref, choice, { closed: p.closed }).catch((err) => {
+      if (err && err.code === 'scope') { const a = me(); if (a) ctx.voteSignIn.again(a, target(choice), (d) => give(d, choice)); else tell(); return; }
+      if (err && err.code === 'closed') { tell(); return; }
+      failed = true;
+      tell();
+      if (err && err.code === 'signin') ctx.say?.('This account is no longer signed in here. Sign in again, then vote.');
+    });
+  };
+  // After signing in (or in again): cast the vote, if the sign-in allows votes.
+  const give = (did, choice) => {
+    if (!ctx.auth.coversVotes(did)) { ctx.say?.('“Raku” wasn’t approved, so Raku can’t save votes.'); tell(); return; }
+    ctx.votes.readYours(did).catch(() => null).finally(() => save(did, choice));
+  };
+  return {
+    talk(send, alive) {
+      talks.add({ send, alive });
+      if (!off) { off = ctx.votes.onChange(() => tell()); view.cleanups.push(() => { if (off) { off(); off = null; } }); }
+      send(message());
+      known.then(() => {
+        tell();
+        if (!ref) return;
+        ctx.votes.pass().catch(() => null);
+        const a = me();
+        if (a) ctx.votes.readYours(a.did).catch(() => null);
+        // back from signing in in this tab to vote (PP5): the kept vote, if it was for this poll
+        const kept = a && ctx.auth.coversVotes(a.did) && !p.closed ? ctx.votes.claimAfterSignIn(ref) : null;
+        if (kept !== null) give(a.did, kept);
+      });
+    },
+    hear(payload) {
+      if (!payload || typeof payload !== 'object' || payload.wq !== 0 || payload.type !== 'vote') return;
+      const choice = payload.choice === null ? null : payload.choice;
+      if (choice !== null && !Number.isInteger(choice)) return;
+      known.then(() => {
+        if (!ref || p.closed || (choice !== null && (choice < 0 || choice >= ref.size))) { tell(); return; }
+        const a = me();
+        if (!a) { if (choice === null) tell(); else ctx.voteSignIn.signIn(target(choice), (did) => give(did, choice)); return; }
+        if (ctx.auth.known?.(a.did) && !ctx.auth.coversVotes(a.did)) { ctx.voteSignIn.again(a, target(choice), (did) => give(did, choice)); return; }
+        save(a.did, choice);
+      });
+    },
+  };
+}
+
 const lookNow = () => (globalThis.document?.documentElement?.getAttribute('data-look') === 'dark' ? 'dark' : 'light');
 
 // SV2: Raku's colours now, each name in its palette resolved to a plain colour by the browser (a probe on the page).
@@ -407,7 +504,7 @@ function themeNow() {
 // WEBQUILT.seamMax at once on the page (view.seams): one with no room shows the card meanwhile, and goes seamless when
 // room comes, unless its card is playing. Its frame follows the height it reports (within 160 to 1200); none within
 // WEBQUILT.seamWaitMs: the manifest's height, else 420. A page that won't load: the card. init carries Raku's colours.
-function drawSeam(view, { v, n, d, t, box, showCard, media }) {
+function drawSeam(view, { v, n, d, t, box, showCard, media, talk = {} }) {
   const { ctx } = view;
   const id = Symbol(t.uri);
   const holder = h('div', { class: 'wq-seam', 'data-tile': t.uri });
@@ -439,7 +536,7 @@ function drawSeam(view, { v, n, d, t, box, showCard, media }) {
     wait = setTimeout(() => { if (state === 'running' && !sized) { setHeight(v.height || WEBQUILT.embedHeight.fallback); reveal(); } }, WEBQUILT.seamWaitMs);
     run = ctx.player.seam({
       holder, uri: t.uri, did: t.did, pds, d,
-      patchView: { init: () => viewInit(v.attrs, v.schema, lookNow(), themeNow()), media },
+      patchView: { init: () => viewInit(v.attrs, v.schema, lookNow(), themeNow()), media, ...talk },
       onSize: (px) => { if (state !== 'running') return; sized = true; setHeight(px); reveal(); },
       onFail: () => fail(),
     });

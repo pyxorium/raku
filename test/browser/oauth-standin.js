@@ -33,15 +33,17 @@ const SETS = {
 // permissions (blob:…, asked beside the set for worlds, W10) are handed back as asked.
 // localStorage standin-partial: the server leaves tile posts out (a refused or older grant, for the "approve again" path);
 // standin-nohearts: it leaves hearts out (a sign-in from before hearts, or "Raku" refused again, HT14); standin-nocomments:
-// it leaves comments out (a sign-in from before comments, or "Raku" refused again; claude/raku-comments-plan.md); standin-nogames: it
+// it leaves comments out (a sign-in from before comments, or "Raku" refused again; claude/raku-comments-plan.md); standin-novotes: it
+// leaves votes out (a sign-in from before votes, or "Raku" refused again; claude/webquilt-view-patch-plan.md, round 3); standin-nogames: it
 // leaves the game runs and games out ("Raku" refused again, after game runs joined).
-SETS['include:cafe.thunderbird.authRaku'] = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.tile.comment&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game&collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.way.signpost rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*';
+SETS['include:cafe.thunderbird.authRaku'] = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.tile.comment&collection=cafe.thunderbird.tile.vote&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game&collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.way.signpost rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*';
 const expandOne = (s) => {
   if (s !== 'include:cafe.thunderbird.authRaku') return SETS[s] || s;
   let g = SETS[s];
   if (localStorage.getItem('standin-partial')) g = g.replace('&collection=cafe.thunderbird.tile.post', '');
   if (localStorage.getItem('standin-nohearts')) g = g.replace('&collection=cafe.thunderbird.tile.like', '');
   if (localStorage.getItem('standin-nocomments')) g = g.replace('&collection=cafe.thunderbird.tile.comment', '');
+  if (localStorage.getItem('standin-novotes')) g = g.replace('&collection=cafe.thunderbird.tile.vote', '');
   if (localStorage.getItem('standin-nogames')) g = g.replace('&collection=cafe.thunderbird.cosmicjunkyard.run', '').replace('&collection=cafe.thunderbird.prism.game', '').replace('&collection=cafe.thunderbird.contagion.game', '');
   return g;
 };

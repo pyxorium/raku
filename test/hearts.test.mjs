@@ -54,7 +54,7 @@ test('the permission set includes hearts; old sign-ins do not cover them (HT14)'
   assert.ok(rakuSet().repo.includes('cafe.thunderbird.tile.like'));
   const old = 'atproto repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*';
   assert.ok(coversPosts(old) && !coversHearts(old));
-  const now = old.replace('&collection=cafe.thunderbird.tile.post', '&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.tile.comment&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game&collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.way.signpost');
+  const now = old.replace('&collection=cafe.thunderbird.tile.post', '&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.tile.comment&collection=cafe.thunderbird.tile.vote&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game&collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.way.signpost');
   assert.ok(coversHearts(now) && coversRaku(now));
   assert.ok(coversHearts('atproto repo:cafe.thunderbird.tile.like'));
   assert.ok(!coversHearts('atproto repo:cafe.thunderbird.tile.likes'));
@@ -62,7 +62,7 @@ test('the permission set includes hearts; old sign-ins do not cover them (HT14)'
 });
 
 test("the promise names hearting tile posts (HT15; since SG5 it says only what Raku does)", () => {
-  assert.match(SIGNIN_PROMISE, /heart and comment on tile posts\.$/);
+  assert.match(SIGNIN_PROMISE, /heart and comment on tile posts, and vote in polls in articles\.$/);
   assert.doesNotMatch(SIGNIN_PROMISE, /doesn't touch|It asks once/);
   assert.match(PERMISSION_LINE, /hearting and commenting on tile posts/);
   assert.equal(HEARTS.left, '65%');

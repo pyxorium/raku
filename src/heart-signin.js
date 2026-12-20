@@ -4,6 +4,8 @@
 //   "Sign in to heart"        signed out: the sign-in form, the line on Raku's one permission, the promise
 //   "Sign in again to heart"  a sign-in from before hearts: approve "Raku" once more, as that account
 //   "Sign in to comment" / "Sign in again to comment"   the same, for comments (your words are kept)
+//   "Sign in to vote" / "Sign in again to vote"         the same, for a vote in an Article Poll (claude/webquilt-view-
+//                                                       patch-plan.md, round 3, PP5; your choice is kept)
 // Either way, once the sign-in is done the heart is given or the comment posted (onDone(did)), with no second tap.
 // Signing in in this tab instead (the small window was blocked) keeps the post (and a comment's words) for when Raku
 // comes back (keepForReturn, kind 'heart' or 'comment').
@@ -34,6 +36,15 @@ const COMMENT_WORDS = Object.freeze({
   hereNote: (post) => (post && post.text ? 'Other tabs will reload. Raku comes back to this post and posts your comment.' : 'Other tabs will reload. Raku comes back to this post.'),
 });
 
+const VOTE_WORDS = Object.freeze({
+  kind: 'vote',
+  signIn: 'Sign in to vote',
+  signInLede: 'Votes are saved in your own account, and anyone can see them. Sign in with your atproto account; your Bluesky account works.',
+  again: 'Sign in again to vote',
+  againLede: 'Raku’s permission now includes votes. Your account’s server asks you to approve it once more; it takes a moment and brings you back here, and your vote is cast.',
+  hereNote: () => 'Other tabs will reload. Raku comes back to this post and casts your vote.',
+});
+
 /** host(): where panels go. keepForReturn(info): before signing in in this tab. words: what the panels say. */
 function createSignInPanels({ auth, host, keepForReturn = () => {}, words }) {
   let dialog = null;
@@ -46,7 +57,8 @@ function createSignInPanels({ auth, host, keepForReturn = () => {}, words }) {
     return dialog;
   }
   const here = (post) => (who, scope) => {
-    keepForReturn({ kind: words.kind, uri: post.uri, cid: post.cid, ...(typeof post.text === 'string' && post.text ? { text: post.text } : {}) });
+    keepForReturn({ kind: words.kind, uri: post.uri, cid: post.cid, ...(typeof post.text === 'string' && post.text ? { text: post.text } : {}),
+      ...(post.vote && typeof post.vote === 'object' ? { vote: post.vote } : {}) });
     return auth.signInHere(who, scope, 'signin');
   };
 
@@ -89,3 +101,5 @@ function createSignInPanels({ auth, host, keepForReturn = () => {}, words }) {
 export const createHeartSignIn = (o) => createSignInPanels({ ...o, words: HEART_WORDS });
 /** The comment's panels ("Sign in to comment", "Sign in again to comment"; claude/raku-comments-plan.md). */
 export const createCommentSignIn = (o) => createSignInPanels({ ...o, words: COMMENT_WORDS });
+/** The vote's panels ("Sign in to vote", "Sign in again to vote"; PP5). post: { uri, cid: '', vote: { subject, place, fingerprint, choice } }. */
+export const createVoteSignIn = (o) => createSignInPanels({ ...o, words: VOTE_WORDS });

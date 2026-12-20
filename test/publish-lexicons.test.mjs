@@ -8,18 +8,19 @@ import { TABLES, ROOMS, GAME_SAVES, WORLDS, GATEWAY_SIGNPOSTS, rakuSet, coversRa
 import { POST_COLLECTION } from '../src/tile-posts.js';
 import { HEART_COLLECTION } from '../src/hearts.js';
 import { COMMENT_COLLECTION } from '../src/comments.js';
+import { VOTES } from '../src/config.js';
 
 const PDS = 'https://fibercap.us-west.host.bsky.network';
 const ID = 'cafe.thunderbird.authRaku';
 
-test('the set: "Raku", the wording agreed (WP6; hearts added HT15; game runs, Nov 19 2026; comments, Dec 2026; block worlds, Dec 2026; private worlds, Dec 2026; private tiles, Dec 13 2026), repo, rpc and space, no wildcard collections or methods', () => {
+test('the set: "Raku", the wording agreed (WP6; hearts added HT15; game runs, Nov 19 2026; comments, Dec 2026; block worlds, Dec 2026; private worlds, Dec 2026; private tiles, Dec 13 2026; votes in Article Polls, Dec 20 2026), repo, rpc and space, no wildcard collections or methods', () => {
   const [l, ...more] = readLexicons();
   assert.equal(more.length, 0);
   assert.equal(l.id, ID);
   const m = l.defs.main;
   assert.equal(m.type, 'permission-set');
   assert.equal(m.title, 'Raku');
-  assert.equal(m.detail, 'Lets Raku save your match results and game runs, your block worlds (public or private, and where their gateways lead) and your private tiles, open private worlds and tiles friends share with you, show you in rooms and game lounges, post tiles from your account, and heart and comment on tile posts.');
+  assert.equal(m.detail, 'Lets Raku save your match results and game runs, your block worlds (public or private, and where their gateways lead) and your private tiles, open private worlds and tiles friends share with you, show you in rooms and game lounges, post tiles from your account, heart and comment on tile posts, and vote in polls in articles.');
   assert.deepEqual(m.permissions.map((p) => p.resource), ['repo', 'rpc', 'space', 'space', 'space', 'space', 'space', 'space']);
   for (const p of m.permissions) {
     assert.equal(p.type, 'permission');
@@ -101,7 +102,7 @@ test("the set covers exactly what Raku writes and asks passes for (config.js), a
   const repo = m.permissions.find((p) => p.resource === 'repo');
   const rpc = m.permissions.find((p) => p.resource === 'rpc');
   const lounges = Object.values(TABLES).filter((t) => t.lounge);
-  assert.deepEqual([...repo.collection].sort(), [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((t) => t.lounge.collection), POST_COLLECTION, HEART_COLLECTION, COMMENT_COLLECTION,
+  assert.deepEqual([...repo.collection].sort(), [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((t) => t.lounge.collection), POST_COLLECTION, HEART_COLLECTION, COMMENT_COLLECTION, VOTES.collection,
     ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection, GATEWAY_SIGNPOSTS].sort());
   assert.deepEqual([...rpc.lxm].sort(), [...lounges.map((t) => t.lounge.enter), ROOMS.join].sort());
   // and the same lists config.js reads a grant against
@@ -198,6 +199,7 @@ test('the committed lexicons-published.json matches the set on disk: nothing due
   assert.deepEqual(r.due, [], 'the set changed since it was last published: publish it, then commit lexicons-published.json');
   assert.ok(committed.lexicons[ID].text.includes(HEART_COLLECTION), 'the published set includes hearts (HT2)');
   assert.ok(committed.lexicons[ID].text.includes(COMMENT_COLLECTION), 'the published set includes comments (CM1)');
+  assert.ok(committed.lexicons[ID].text.includes(VOTES.collection), 'the published set includes votes (PP1)');
 });
 
 test('hearts (HT2): a set published before hearts is due again', async () => {
@@ -215,6 +217,19 @@ test('comments (CM1): a set published before comments is due again', async () =>
   before.lexicons[ID].text = before.lexicons[ID].text.replace(`,"${COMMENT_COLLECTION}"`, '').replace('hearting and commenting on tile posts', 'hearting tile posts').replace('heart and comment on tile posts', 'heart tile posts');
   assert.notEqual(before.lexicons[ID].text, committed.lexicons[ID].text);
   assert.ok(!before.lexicons[ID].text.includes(COMMENT_COLLECTION));
+  const r = await runPublish({ fetchImpl: server().fetchImpl, log: () => {}, dryRun: true, env: {}, readPublished: () => before, ask: () => {}, askHidden: () => {} });
+  assert.deepEqual(r.due, [ID]);
+});
+
+test('votes (PP1): the set holds cafe.thunderbird.tile.vote and says so; a set published before votes is due again', async () => {
+  const m = readLexicons()[0].defs.main;
+  assert.ok(m.permissions.find((p) => p.resource === 'repo').collection.includes('cafe.thunderbird.tile.vote'));
+  assert.equal(VOTES.collection, 'cafe.thunderbird.tile.vote');
+  assert.ok(rakuSet().repo.includes(VOTES.collection));
+  const committed = JSON.parse(readFileSync(PUBLISHED_FILE, 'utf8'));
+  const before = structuredClone(committed);
+  before.lexicons[ID].text = before.lexicons[ID].text.replace(`,"${VOTES.collection}"`, '').replace(', and voting in polls in articles', '').replace(', and vote in polls in articles', '');
+  assert.ok(!before.lexicons[ID].text.includes(VOTES.collection));
   const r = await runPublish({ fetchImpl: server().fetchImpl, log: () => {}, dryRun: true, env: {}, readPublished: () => before, ask: () => {}, askHidden: () => {} });
   assert.deepEqual(r.due, [ID]);
 });

@@ -59,7 +59,8 @@ import { drawQuiltPage } from './quilt-page.js';
 import { viewMedia, readSize } from './webquilt.js';
 import { createPostBox } from './post-box.js';
 import { createHearts } from './hearts.js';
-import { createHeartSignIn, createCommentSignIn } from './heart-signin.js';
+import { createVotes } from './votes.js';
+import { createHeartSignIn, createCommentSignIn, createVoteSignIn } from './heart-signin.js';
 import { createComments } from './comments.js';
 import { canPostTile } from './tile-post-write.js';
 import { POSTABLE_KINDS, songOf } from './tile-posts.js';
@@ -284,13 +285,17 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // panels worded for comments ("Sign in to comment", "Sign in again to comment").
   const comments = createComments({ resolver, moderation, auth });
   const commentSignIn = createCommentSignIn({ auth, host: () => stage, keepForReturn: (info) => keep(info) });
+  // Votes in Article Polls (claude/webquilt-view-patch-plan.md, round 3): counted as hearts are, yours from your own
+  // server; "Sign in to vote" and "Sign in again to vote".
+  const votes = createVotes({ resolver, moderation, auth });
+  const voteSignIn = createVoteSignIn({ auth, host: () => stage, keepForReturn: (info) => keep(info) });
   // The Post button follows the accounts signed in here (signing in or out, another account added); so do the hearts
   // shown as yours (HT7: the current account's).
   auth.onChange(() => {
     drawChrome();
     const a = auth.current();
-    if (a && a.did) { hearts.readYours(a.did).catch(() => null); comments.readYours(a.did).catch(() => null); }
-    else { hearts.redraw(); comments.redraw(); }
+    if (a && a.did) { hearts.readYours(a.did).catch(() => null); comments.readYours(a.did).catch(() => null); votes.readYours(a.did).catch(() => null); }
+    else { hearts.redraw(); comments.redraw(); votes.redraw(); }
   });
 
   // Rooms (rooms step 1): at most one room in this window (RR6). A raku:page tab (not a room) or a first screen can
@@ -602,7 +607,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const mine = p.attempt;
     return {
       p, tab, kit, shelf, tabs, resolver, moderation, openNew, say, drawChrome, discover, linkMessage, player, autoplay, articleTiles, postBox, ways,
-      auth, hearts, heartSignIn, comments, commentSignIn, labTiles,
+      auth, hearts, heartSignIn, comments, commentSignIn, votes, voteSignIn, labTiles,
       // the Wheel (Dec 15 2026): Raku's kept files (a tile open in a tab is copied from memory), where its sheet goes,
       // and keeping the open tabs over a sign-in in this tab
       files, host: () => stage, keepForReturn: (info) => keep(info),
@@ -2141,8 +2146,14 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // data-ready (a reloaded page asks again) is answered with webquilting's own init (surface "view") and then the block's
   // pictures, one media message each, as they arrive. Nothing else it sends is answered (no setAttrs, no wishes).
   // A seamless one (round 2, SV3) also says its height: { wq: 0, type: "size", height } (pane.onSize).
+  // The Article Poll (round 3, PP5), and only it: patchView.talk(send, alive) after init (the counts), and each other
+  // message it sends goes to patchView.hear(payload) (a vote); quilt-page.js gives these only to thunderbird.cafe's poll.
   function fromPatchView(pane, d) {
-    if (pane.seam && d.action === UP) { const hgt = readSize(d.payload); if (hgt !== null) pane.onSize(hgt); return; }
+    if (d.action === UP) {
+      if (pane.seam) { const hgt = readSize(d.payload); if (hgt !== null) { pane.onSize(hgt); return; } }
+      if (pane.patchView.hear) pane.patchView.hear(d.payload);
+      return;
+    }
     if (d.action !== READY) return;
     const mine = pane.attempt;
     const alive = () => (pane.seam ? seams.has(pane) : playing === pane) && pane.attempt === mine && !!pane.frame;
@@ -2150,6 +2161,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const send = (payload) => { if (alive()) pane.frame.contentWindow.postMessage({ action: DOWN, payload }, '*'); };
     send(pane.patchView.init());
     pane.patchView.media((cid, blob) => send(viewMedia(cid, blob)), alive);
+    if (pane.patchView.talk) pane.patchView.talk(send, alive);
   }
 
   // A renderer's messages (RT1, RT5, SR6): "ready" is answered with the record (every time: a reloaded tile asks again);
@@ -3351,6 +3363,13 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (a && a.did && auth.coversHearts(a.did) && typeof r.uri === 'string' && typeof r.cid === 'string') {
       hearts.readYours(a.did).catch(() => null).finally(() => { if (!hearts.hearted(a.did, r.uri)) hearts.set(a.did, { uri: r.uri, cid: r.cid }, true).catch(() => say("Couldn't save your heart. Try again.")); });
     }
+  }
+  // Back from signing in in this tab to vote (PP5): the tab is back on the article; the vote is cast when its poll draws
+  // again (quilt-page.js claims it), if the sign-in allows votes.
+  if (pendingReturn && pendingReturn.kind === 'vote') {
+    const r = pendingReturn; pendingReturn = null;
+    const a = auth.current();
+    if (a && a.did && auth.coversVotes(a.did) && r.vote && typeof r.vote === 'object') votes.keepAfterSignIn(r.vote);
   }
   // Back from signing in in this tab to comment (CM3): the tab is back on the post's page; post the kept words, if the
   // sign-in allows comments (shown at once, as from the box).
