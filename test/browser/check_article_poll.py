@@ -299,6 +299,16 @@ try:
             click(f1, 0)
             check("a save that fails: the poll says so and puts it back", wait_for(lambda: f1.inner_text('.ap-note-line') == 'Couldn’t save your vote. Try again.' and not any(s[2] for s in shown(f1)), 10, page=page), f1.inner_text('.ap-note-line'))
             state['fail_put'] = False
+            # the look changed while the poll runs (round 3 live test): it takes the new colours, keeping its counts
+            page.click('.account-btn'); page.wait_for_selector('.account-menu:not([hidden])')
+            page.click('[data-focus-key="look-light"]')
+            page.keyboard.press('Escape')
+            light = {k: page.evaluate(PALETTE, v) for k, v in {'accent': '--glaze-btn', 'text': '--text'}.items()}
+            got = wait_for(lambda: (lambda g: g if g['accent'] == light['accent'] and g['text'] == light['text'] else None)(
+                f1.evaluate("({ accent: getComputedStyle(document.documentElement).getPropertyValue('--wq-color-accent').trim(), text: getComputedStyle(document.querySelector('.ap-q')).color })")), 10, page=page)
+            check('the look changed to Light while the poll runs: it takes the light colours at once', got and page.evaluate("document.documentElement.dataset.look") == 'light', f'{got} vs {light}')
+            check('...and keeps its counts and your vote', shown(f1)[1:] == [['Coffee', '1', False], ['Both', '0', False]] and shown(f1)[0][1] is not None, str(shown(f1)))
+            page.screenshot(path=str(OUT / 'poll-look-changed-light.png'))
             check("Raku's own page stays where it was; no errors", page.url.startswith(RAKU) and not errs, str(errs))
             ctx.close()
         for scheme in ['dark', 'light']: section(f'signed in ({scheme})', lambda: sec_signed_in(scheme))

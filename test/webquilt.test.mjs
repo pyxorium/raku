@@ -560,3 +560,13 @@ test('seamless patches run outside the one-at-a-time player, in see-through fram
   const css = source('src/style.css');
   assert.match(css, /\.wq-seam-frame \{[^}]*background: transparent;[^}]*color-scheme: light;/);
 });
+
+// Round 3 live test (Dec 20): a look changed while a patch in an article runs reaches it (init again, the new colours).
+test('a look change sends each running seamless patch, and a patch playing in its card, init again (source check)', () => {
+  const app = source('src/app.js');
+  assert.match(app, /pane\.again = \(\) => send\(pane\.patchView\.init\(\)\);/, 'the init kept for again, through the same live send');
+  const follow = app.slice(app.indexOf('const lookFollow = () => {'), app.indexOf('// PH4: the keys go to the tile'));
+  assert.match(follow, /for \(const s of seams\) if \(s\.again\) s\.again\(\);/);
+  assert.match(follow, /if \(playing && playing\.patchView && playing\.again\) playing\.again\(\);/);
+  assert.match(follow, /attributeFilter: \['data-look', 'data-light', 'data-dark'\]/, 'look.js sets these three together');
+});

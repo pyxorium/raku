@@ -1394,6 +1394,18 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     return { stop };
   }
 
+  // A look changed while patches in articles run (claude/webquilt-view-patch-plan.md, round 3 live test): each running
+  // seamless patch, and a patch playing in its card, gets init again with Raku's colours as they are now (both the
+  // badge flipper and the Article Poll redraw on a fresh init; the poll keeps its counts). Raku's look is the data-look,
+  // data-light and data-dark attributes on <html> (look.js applyLook), set together, so one call per change.
+  const lookFollow = () => {
+    for (const s of seams) if (s.again) s.again();
+    if (playing && playing.patchView && playing.again) playing.again();
+  };
+  if (typeof MutationObserver === 'function' && globalThis.document?.documentElement) {
+    new MutationObserver(lookFollow).observe(document.documentElement, { attributes: true, attributeFilter: ['data-look', 'data-light', 'data-dark'] });
+  }
+
   // PH4: the keys go to the tile unless someone is typing in one of Raku's boxes or using a menu meanwhile (as focusIfFront).
   function focusPost(pane) {
     if (!pane.frame || !pane.slot.isConnected) return;
@@ -2159,6 +2171,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const alive = () => (pane.seam ? seams.has(pane) : playing === pane) && pane.attempt === mine && !!pane.frame;
     if (pane.seam) pane.onReady();
     const send = (payload) => { if (alive()) pane.frame.contentWindow.postMessage({ action: DOWN, payload }, '*'); };
+    pane.again = () => send(pane.patchView.init());       // a look change: init again, with the new colours (lookFollow)
     send(pane.patchView.init());
     pane.patchView.media((cid, blob) => send(viewMedia(cid, blob)), alive);
     if (pane.patchView.talk) pane.patchView.talk(send, alive);
