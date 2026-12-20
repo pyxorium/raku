@@ -6,7 +6,7 @@
 // tiles (net.js: https, public hosts, size and time limits), and only as plain picture types
 // (moderation.js sniffPicture: PNG, JPEG, WebP, GIF, SVG drawn as an image).
 
-import { LIMITS, PREPARE } from './config.js';
+import { LIMITS, PREPARE, RECENT } from './config.js';
 import { blobCidOf } from './tiles.js';
 import { sniffPicture } from './moderation.js';
 import { icon } from './icons.js';
@@ -22,6 +22,11 @@ export const h = (tag, attrs = {}, ...kids) => {
   for (const k of kids.flat()) if (k != null && k !== false) e.append(k);
   return e;
 };
+
+/** appmosphe.re's stand-in for a picture it couldn't copy: drawn no larger than RECENT.standin (an SVG with no size). */
+export function looksLikeStandin(width, height, max = RECENT.standin) {
+  return (Number(width) || 0) <= max.width && (Number(height) || 0) <= max.height;
+}
 
 /** The banner (first screenshot) of a tile's manifest, as a blob reference. */
 export function bannerCid(manifest) {
@@ -68,7 +73,17 @@ export function createCardKit({ files, prefetch = null, prepareTimes = PREPARE }
       // an https address, or (baked picks, claude/raku-baked-picks-plan.md) a file on Raku's own site: "/picks/…"
       if (!/^https:\/\//.test(url) && !/^\/picks\/[a-z0-9]{1,64}\.webp$/.test(url)) return;
       const img = h('img', { src: url, alt, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
-      img.addEventListener('error', () => { img.remove(); if (fallback && fallback.cid) picture(holder, fallback); });
+      const instead = () => { img.remove(); if (fallback && fallback.cid) picture(holder, fallback); };
+      img.addEventListener('error', instead);
+      // appmosphe.re's stand-in for a picture it couldn't copy (RECENT.standin): hidden until it has loaded and isn't
+      // that, else the tile's own file instead.
+      if (fallback && fallback.cid) {
+        img.style.visibility = 'hidden';
+        img.addEventListener('load', () => {
+          if (looksLikeStandin(img.naturalWidth, img.naturalHeight)) instead();
+          else img.style.visibility = '';
+        });
+      }
       holder.append(img);
       return;
     }

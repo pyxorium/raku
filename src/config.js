@@ -750,6 +750,12 @@ export const RECENT = Object.freeze({
   // Repeats collapse (Oct 30, Q147): a page left thin by collapsing fills itself from the next pages, until it has
   // fillCards new cards, reading at most fillPages more pages each time.
   fillCards: 12, fillPages: 3,
+  // appmosphe.re's stand-in (Dec 20 2026): when it couldn't copy a picture (since about Dec 14, Bluesky's servers answer
+  // getBlob with a redirect it doesn't follow; its header says "missing (PDS answered 307)"), /img/ still answers 200
+  // with a small grey picture outline, an SVG with no size of its own, which browsers draw at their default (Chromium
+  // 240 x 150). A copy no larger than standin is taken for that, and the picture comes from the author's server instead
+  // (an extra read for a real picture that small, nothing worse).
+  standin: Object.freeze({ width: 300, height: 150 }),
 });
 // Make a tile (stage 6c, Q101/Q102, Q112 to Q118): makers of tiles, in two groups (Q113 C: "No code needed",
 // then "From your own files"; alphabetical inside each). Each card: a drawn mark (a letter in a glaze colour,

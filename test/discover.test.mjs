@@ -6,7 +6,8 @@ import { segments, readPost, moderatePost, tileRef, ago, threadKey, groupThreads
 import { tidTime, tileTime, createFollowing } from '../src/following.js';
 import { addressesFrom, localMatches, searchAppmosphere, searchWords } from '../src/search.js';
 import { createPublicReads } from '../src/bluesky.js';
-import { FEED, SEARCH, POST_APPS, postApp, postLink, feedUri, MODERATION_SERVICES, appmosphereCopy } from '../src/config.js';
+import { FEED, SEARCH, POST_APPS, postApp, postLink, feedUri, MODERATION_SERVICES, appmosphereCopy, RECENT } from '../src/config.js';
+import { looksLikeStandin } from '../src/cards.js';
 import { createTabs } from '../src/tabs.js';
 
 const DID = 'did:plc:6vxjigxrqizmbo56gojxico3';
@@ -58,6 +59,14 @@ test('config: the Web Tiles feed (step 6b), search and post apps over https, ?fe
   // appmosphe.re's copy of a picture (Q129)
   assert.equal(appmosphereCopy(PYX, 'bafkreiabc'), `https://appmosphe.re/img/${PYX}/bafkreiabc`);
   assert.equal(appmosphereCopy(PYX, null), null);
+  // appmosphe.re's stand-in for a picture it couldn't copy (Dec 20): an SVG with no size, drawn at the browser's default
+  assert.deepEqual(RECENT.standin, { width: 300, height: 150 });
+  assert.equal(looksLikeStandin(240, 150), true, 'Chromium draws it 240 x 150');
+  assert.equal(looksLikeStandin(300, 150), true);
+  assert.equal(looksLikeStandin(0, 0), true, 'a browser that gives it no size');
+  assert.equal(looksLikeStandin(1280, 720), false);
+  assert.equal(looksLikeStandin(320, 180), false);
+  assert.equal(looksLikeStandin(240, 151), false);
   const f = `at://${DID}/app.bsky.feed.generator/web-tiles`;
   assert.equal(feedUri({ hostname: '127.0.0.1', search: `?feed=${encodeURIComponent(f)}` }), f);
   assert.equal(feedUri({ hostname: 'raku.lexicographer.space', search: `?feed=${encodeURIComponent(f)}` }), FEED, 'only on this computer');

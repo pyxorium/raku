@@ -303,6 +303,12 @@ Plan and decisions: `claude/raku-launch-plan.md` (Q128 to Q130).
   appmosphe.re has no copy, the picture comes from the author's server as before. Search results that
   appmosphe.re itself gave do the same. **Your shelf, an account's tiles, Following, posts' tile cards and
   "Already in Raku" still load from the authors' servers**, so appmosphe.re never learns what you keep (Q129).
+- **appmosphe.re's stand-in (Dec 20 2026):** when appmosphe.re couldn't copy a picture (Bluesky's servers answer
+  `getBlob` with a redirect since about Dec 14), its `/img/` address still answers with a small grey picture outline
+  (an SVG with no size; header `x-appmosphere-image: missing (PDS answered 307)`). A copy that loads no larger than
+  `RECENT.standin` (300 x 150) is taken for it and the picture comes from the author's server instead; copies stay
+  hidden until checked (`looksLikeStandin` in `src/cards.js`). Check: `python3 test/browser/check_standin.py <work folder>`
+  (the real stand-in saved in `test/fixtures/appmosphere-standin.txt`).
 - **Northsky** joins "Open in" for posts (`northsky.app`).
 
 ## Baked picks (Nov 2026): the first screen at once
