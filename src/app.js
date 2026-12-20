@@ -37,7 +37,7 @@ import { WAY_UP, readWays, entranceFor, readWayMessage, statusMessage, arriveMes
   signpostGoTo, parseAtUri } from './ways.js';
 import { describeTile, sizeVerdict, createPathLoader, blobCidOf } from './tiles.js';
 import { readTileFileInWorker, filePathLoader, createOpenedFiles, draggingFiles } from './tile-file.js';
-import { buildSavedTile, savedNotes, downloadFile, TILE_COLLECTION as TILE_RECORDS } from './tile-save.js';
+import { buildSavedTile, savedNotes, downloadFile, saveFileName, withState, TILE_COLLECTION as TILE_RECORDS } from './tile-save.js';
 import { formatBytes, NetError, fetchLimited } from './net.js';
 import { sniffPicture } from './moderation.js';
 import { icon, ICON_WITH_PIP, brandPot, refreshBrandPots } from './icons.js';
@@ -71,7 +71,7 @@ import { setLeaveWarning, openDialog } from './signin-ui.js';
 import { isInstalled } from './app-shell.js';
 import { playVerdict, createOneAtATime, wayPlan, createTrail, tabFor, createAutoplaySetting } from './play-here.js';
 import { createPrefetcher } from './prefetch.js';
-import { readStateMessage, startMessage, createStateHost, SAVE_STATE_WORDS } from './save-state.js';
+import { readStateMessage, startMessage, createStateHost, SAVE_STATE_WORDS, SAVE_FILE_WORDS } from './save-state.js';
 import { readSaveMessage, gamesForTile, runningTile, runningSource, canSaveMessage, statusMessage as saveStatusMessage, resultMessage, decideWrite, decideOpen, createSaveBudget, savedBefore } from './game-saves.js';
 import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createGameSaver } from './game-save-ui.js';
@@ -181,9 +181,12 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     onclick: () => pickTileFile() }, icon('file-open', 18));
   const openedFiles = createOpenedFiles();
   // Saving a published tile as a file (part 2a, owner's D1: a second button after the open-file one), on an ordinary
-  // tile's tab only (not tables, renderer tiles or rooms); anyone's tile (D2).
+  // tile's tab (not tables, renderer tiles or rooms); anyone's tile (D2). Since rung 2, build 3 (R2-9, R2-11) also on a
+  // tab opened from a file. For a tile that said it can save its state, the button opens a small box first (R2-7, R2-14):
+  // "Just the tile" or "With your progress".
   const saveFileBtn = h('button', { class: 'nav-btn save-file-btn', type: 'button', hidden: true, title: 'Save this tile as a file', 'aria-label': 'Save this tile as a file',
-    onclick: () => saveTileFile() }, icon('file-save', 18));
+    'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'rk-save-box', onclick: () => saveTileFile() }, icon('file-save', 18));
+  const saveBox = h('div', { class: 'savefile-box', id: 'rk-save-box', role: 'dialog', 'aria-label': SAVE_FILE_WORDS.title, hidden: true });
   // Ways (RW8): a quiet mark while some signposts come from the address (this computer only).
   const testMark = h('span', { class: 'testmark', hidden: !wayOverrides.size, title: 'This computer only: some signposts come from the address (?sign=…)' }, 'test signposts');
   // Handle suggestions under the box (typeahead.js): choosing one opens that account's tiles.
@@ -262,7 +265,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // moves by the Raku label, the free space beside the tabs and this grip, which tabs never cover.
       h('div', { class: 'strip-row' }, brand, strip, newTabBtn, h('span', { class: 'wco-grip', 'aria-hidden': 'true' })),
       h('div', { class: 'bar' }, h('span', { class: 'brand brand-small' }, pot(), SITE.name, labTag()),
-        h('div', { class: 'nav' }, backBtn, fwdBtn, reloadBtn, shelfBtn, discoverBtn), form, openFileBtn, saveFileBtn, filePicker, postBtn, openIn, testMark, menu.button),
+        h('div', { class: 'nav' }, backBtn, fwdBtn, reloadBtn, shelfBtn, discoverBtn), form, openFileBtn, saveFileBtn, saveBox, filePicker, postBtn, openIn, testMark, menu.button),
       updateLine, noteLine, menu.panel),
     callSlot, stage, toolbar, sheet);
   // The bowls are drawn before they're in the page: now in place, each takes its own colours (Smoke and clay's dark bar).
@@ -517,6 +520,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.onlyReady = null;
     p.stateHello = false;
     p.saveSource = null;
+    p.saveFile = null;                 // (rung 2, build 3: the file a file tab was opened from, to save it again)
     p.saveBox = null;                  // (part E2: a file tab's "Save privately" box)
     p.spaceTile = null;                // a private tile's (part E1): where its files come from, and its note
     if (p.screen?.url) URL.revokeObjectURL(p.screen.url);
@@ -883,7 +887,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     catch { r = { ok: false, reason: "This file couldn't be read as a tile file." }; }
     finally { readingFile = false; }
     if (!r.ok) { say(`Couldn't open “${fileName}”: ${r.reason}`); return; }
-    const uri = fileUri(openedFiles.add({ fileName, name: r.name, manifest: r.manifest, files: r.files }));
+    const uri = fileUri(openedFiles.add({ fileName, name: r.name, manifest: r.manifest, files: r.files, bytes: r.bytes }));
     say('');
     // Its saved state (tile save state, rung 2): handed to the tile's first hello in this tab, once, as rung 1 hands a
     // new tab its state (fromState); a state Raku won't hand over starts the tile fresh, with the reason. No state: as before.
@@ -909,6 +913,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
     p.title = f.name;
     p.shownAddress = f.fileName;
+    p.saveFile = f.bytes ? f : null;   // saving it again (R2-9): its own bytes, kept since it was opened
     p.state = 'loading';
     status(p, 'loading', 'Opening the tile…');
     const loader = filePathLoader(f, (path, ok) => {
@@ -1025,32 +1030,103 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // Part 2a: the tile in the front tab, saved as a file. Its files come through Raku's kept files (most are there already,
   // fetched to run it), each checked against its address; the author's server is asked for the record's signed proof,
   // carried in the file unchecked (2b checks it). D3: a line says what won't work from the file, when Raku can tell.
+  // Rung 2, build 3 (claude/tile-save-state-notes.md, R2-7, R2-9, R2-11 to R2-15): a tile that said hello gets the box
+  // first; "With your progress" asks the tile (rung 1's save, about 1 s) and puts its answer in the file as the last block,
+  // naming the file's own header (withState). A tab opened from a file saves that file's tile exactly as it came (the
+  // same header, the same tile CID, its proof blocks kept), its old progress replaced or, for "Just the tile", left out.
+  // No answer, too big or not JSON: just the tile, said so (R2-15). The file is named after the tile either way (R2-13).
+  function saveTileFile() {
+    const p = paneFor(tabs.active);
+    if (!p.saveSource && !p.saveFile) return;
+    if (!saveBox.hidden) { toggleSaveBox(false); return; }
+    if (p.frame && p.stateHello) { toggleSaveBox(true); return; }
+    saveNow(p, false);
+  }
+  let saveBoxPane = null;
+  function toggleSaveBox(open) {
+    if (!open) { saveBox.hidden = true; saveBoxPane = null; saveFileBtn.setAttribute('aria-expanded', 'false'); return; }
+    const p = paneFor(tabs.active);
+    const choose = (withProgress) => {
+      const same = saveBoxPane === p && paneFor(tabs.active) === p;
+      toggleSaveBox(false);
+      saveFileBtn.focus();
+      if (same) saveNow(p, withProgress);
+    };
+    saveBox.replaceChildren(
+      h('p', { class: 'savefile-title' }, SAVE_FILE_WORDS.title),
+      h('button', { type: 'button', class: 'savefile-choice', 'data-choice': 'plain', onclick: () => choose(false) }, SAVE_FILE_WORDS.plain),
+      h('button', { type: 'button', class: 'savefile-choice', 'data-choice': 'progress', 'aria-describedby': 'rk-save-box-line', onclick: () => choose(true) }, SAVE_FILE_WORDS.progress),
+      h('p', { class: 'savefile-line', id: 'rk-save-box-line' }, SAVE_FILE_WORDS.line));
+    // Pinned to the screen under the button, within the width you can see (as the check mark's panel).
+    const vw = document.documentElement.clientWidth || innerWidth;
+    const at = saveFileBtn.getBoundingClientRect();
+    const width = Math.min(300, vw - 16);
+    saveBox.style.width = `${width}px`;
+    saveBox.style.left = `${Math.round(Math.max(8, Math.min(at.right - width, vw - 8 - width)))}px`;
+    saveBox.style.top = `${Math.round(at.bottom + 6)}px`;
+    saveBoxPane = p;
+    saveBox.hidden = false;
+    saveFileBtn.setAttribute('aria-expanded', 'true');
+    saveBox.querySelector('.savefile-choice')?.focus();
+  }
+  document.addEventListener('pointerdown', (e) => { if (!saveBox.hidden && !saveFileBtn.contains(e.target) && !saveBox.contains(e.target)) toggleSaveBox(false); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !saveBox.hidden) { toggleSaveBox(false); saveFileBtn.focus(); } });
+  // a click into a tile never reaches Raku's page, but Raku's window loses the focus: close it then too, and on a resize
+  addEventListener('blur', () => { if (!saveBox.hidden) toggleSaveBox(false); });
+  addEventListener('resize', () => { if (!saveBox.hidden) toggleSaveBox(false); });
+
   let savingFile = false;
-  async function saveTileFile() {
-    const tab = tabs.active;
-    const p = paneFor(tab);
-    const src = p.saveSource;
-    if (!src) return;
+  async function saveNow(p, withProgress) {
+    const src = p.saveSource, f = p.saveFile;
+    if (!src && !f) return;
     if (savingFile) { say('Still saving the last tile…'); return; }
     savingFile = true;
     saveFileBtn.disabled = true;
-    const name = src.name;
+    const name = src ? src.name : f.name;
     try {
-      const r = await buildSavedTile({
-        source: src,
-        getFile: (cid, budget) => files.get(src.pds, src.did, cid, budget),
-        fetchProof: async () => {
-          const url = `${src.pds}/xrpc/com.atproto.sync.getRecord?did=${encodeURIComponent(src.did)}&collection=${TILE_RECORDS}&rkey=${encodeURIComponent(src.rkey)}`;
-          const got = await fetchLimited(url, { timeoutMs: LIMITS.lookupMs, maxBytes: 256 * 1024 });
-          return got.ok ? got.bytes : null;
-        },
-        onProgress: (n, total) => { if (total > 3) say(`Saving “${name}”… ${n} of ${total} files`); },
-      });
-      if (!r.ok) { say(`Couldn't save “${name}”: ${r.reason}`); return; }
-      downloadFile(r.bytes, r.fileName);
-      const by = p.keep && p.keep.by ? `@${p.keep.by}` : src.did;
-      const notes = savedNotes(src.tile, { did: src.did, rkey: src.rkey, games: gamesForTile });
-      say([`Saved “${r.fileName}”. It's ${by}'s tile; it records where it came from.`, ...notes].join(' '));
+      // The progress first, so it's what it was at the click (the tile asked is the tile in this tab, R2-7).
+      let got = null;
+      if (withProgress) {
+        const frame = p.frame;
+        got = frame && p.stateHello ? await stateHost.ask((m) => frame.contentWindow.postMessage(m, '*'), p) : { ok: false, why: 'no-answer' };
+      }
+      let bytes, fileName;
+      if (f) {
+        bytes = f.bytes;
+        fileName = saveFileName(f.name);
+      } else {
+        const r = await buildSavedTile({
+          source: src,
+          getFile: (cid, budget) => files.get(src.pds, src.did, cid, budget),
+          fetchProof: async () => {
+            const url = `${src.pds}/xrpc/com.atproto.sync.getRecord?did=${encodeURIComponent(src.did)}&collection=${TILE_RECORDS}&rkey=${encodeURIComponent(src.rkey)}`;
+            const got = await fetchLimited(url, { timeoutMs: LIMITS.lookupMs, maxBytes: 256 * 1024 });
+            return got.ok ? got.bytes : null;
+          },
+          onProgress: (n, total) => { if (total > 3) say(`Saving “${name}”… ${n} of ${total} files`); },
+        });
+        if (!r.ok) { say(`Couldn't save “${name}”: ${r.reason}`); return; }
+        bytes = r.bytes;
+        fileName = r.fileName;
+      }
+      let inside = false;
+      if (got && got.ok) {
+        const w = await withState(bytes, got.data);
+        if (w.ok) { bytes = w.bytes; inside = true; }
+      }
+      // A file's old progress never goes along when this save doesn't carry new progress.
+      if (!inside && f) {
+        const w = await withState(bytes, null);
+        if (!w.ok) { say(`Couldn't save “${name}” just now. Try again in a moment.`); return; }
+        bytes = w.bytes;
+      }
+      downloadFile(bytes, fileName);
+      const lines = [withProgress && !inside ? SAVE_FILE_WORDS.without(fileName) : `Saved “${fileName}”.${inside ? ` ${SAVE_FILE_WORDS.inside}` : ''}`];
+      if (src) {
+        const by = p.keep && p.keep.by ? `@${p.keep.by}` : src.did;
+        lines.push(`It's ${by}'s tile; it records where it came from.`, ...savedNotes(src.tile, { did: src.did, rkey: src.rkey, games: gamesForTile }));
+      }
+      say(lines.join(' '));
     } catch {
       say(`Couldn't save “${name}” just now. Try again in a moment.`);
     } finally {
@@ -3290,7 +3366,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const postWhat = wo ? 'this world' : song && !k ? (song.video ? 'this video' : 'this song') : 'this tile';
     postBtn.title = postBtn.ariaLabel = `Post ${postWhat} to Tile posts`;
     postBtn.setAttribute('aria-label', `Post ${postWhat} to Tile posts`);
-    saveFileBtn.hidden = !p.saveSource;
+    saveFileBtn.hidden = !p.saveSource && !p.saveFile;
+    if (!saveBox.hidden && (saveFileBtn.hidden || saveBoxPane !== p)) toggleSaveBox(false);
     const words = badgeWords(p.badge);
     checkBtn.hidden = !words;
     form.classList.toggle('has-check', !!words);

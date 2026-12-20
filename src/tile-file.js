@@ -455,7 +455,7 @@ function readState(st) {
 
 /**
  * Reads a picked or dropped File in a worker (tile-file-worker.js). → the same answer as readTileFile, with `files` as a
- * Map again. makeWorker() returns a new Worker; each file gets its own, ended afterwards.
+ * Map again (each a view into `bytes`, the whole file, kept by a file tab for saving it again). makeWorker() returns a new Worker; each file gets its own, ended afterwards.
  */
 export async function readTileFileInWorker(file, { makeWorker, limits = TILE_FILE_LIMITS, timeoutMs = 60000 } = {}) {
   if (!file || typeof file.arrayBuffer !== 'function') return { ok: false, reason: "That isn't a file Raku can open." };
@@ -471,7 +471,16 @@ export async function readTileFileInWorker(file, { makeWorker, limits = TILE_FIL
       worker.postMessage({ id: 1, bytes }, [bytes]);
     });
     if (!answer.ok) return { ok: false, reason: String(answer.reason || "This file couldn't be read as a tile file.") };
-    return { ok: true, name: answer.name, manifest: answer.manifest, files: new Map(answer.files.map(([p, d]) => [p, new Uint8Array(d)])), totalBytes: answer.totalBytes, savedFrom: answer.savedFrom || null, state: readState(answer.state) };
+    // The file's bytes, and each of the tile's files as a view into them (build 3: a file tab keeps the bytes).
+    if (!(answer.bytes instanceof ArrayBuffer) || !Array.isArray(answer.files)) return { ok: false, reason: "This file couldn't be read as a tile file." };
+    const whole = new Uint8Array(answer.bytes);
+    const files = new Map();
+    for (const f of answer.files) {
+      const [path, at, len] = Array.isArray(f) ? f : [];
+      if (typeof path !== 'string' || !Number.isSafeInteger(at) || !Number.isSafeInteger(len) || at < 0 || len < 0 || at + len > whole.length) return { ok: false, reason: "This file couldn't be read as a tile file." };
+      files.set(path, whole.subarray(at, at + len));
+    }
+    return { ok: true, name: answer.name, manifest: answer.manifest, bytes: whole, files, totalBytes: answer.totalBytes, savedFrom: answer.savedFrom || null, state: readState(answer.state) };
   } finally {
     worker.terminate();
   }

@@ -376,6 +376,7 @@
 :root[data-look="light"][data-light="smoke"] .chrome .update-line,
 :root[data-look="light"][data-light="smoke"] .chrome .openin-menu,
 :root[data-look="light"][data-light="smoke"] .chrome .check-panel,
+:root[data-look="light"][data-light="smoke"] .chrome .savefile-box,
 :root[data-look="light"][data-light="smoke"] .chrome .rk-ta-list {   /* Smoke and clay: the pages, and the menus in the top bar */
   color-scheme: light;
   --kiln: #e4ded7;
@@ -985,6 +986,16 @@ a { color: var(--glaze-light); }
 .check-panel p { margin: 0 0 6px; }
 .check-panel p:last-child { margin-bottom: 0; color: var(--muted); }
 .check-head { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--glaze) !important; }
+/* Saving a tile as a file with its progress (rung 2, build 3; R2-7, R2-14): a small box under the save button */
+.savefile-box { position: fixed; left: 8px; top: 56px; z-index: 30; width: min(300px, calc(100vw - 16px)); box-sizing: border-box; padding: 10px 12px 12px;
+  border-radius: 9px; background: var(--raised); border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(var(--shadow-rgb),.55);
+  color: var(--text); font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 6px; }
+.savefile-box[hidden] { display: none; }
+.savefile-title { margin: 0 0 2px; font-weight: 600; }
+.savefile-choice { min-height: 38px; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); background: none; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer; }
+.savefile-choice:hover, .savefile-choice:focus-visible { border-color: var(--glaze); background: rgba(var(--tint-rgb),.07); }
+.savefile-line { margin: -2px 2px 0; font-size: 12px; color: var(--muted); }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
 .card { position: relative; display: flex; background: var(--card); border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; }

@@ -28,7 +28,7 @@ OUT = W / 'shots'; OUT.mkdir(exist_ok=True)
 RAKU = 'http://127.0.0.1:5180/'
 LOADER = 'http://load.tiles.lex.localhost/.well-known/web-tiles/'
 WORDS = {
-    'file': 'Opened with the progress saved in this file. Your progress isn’t saved when you close this.',
+    'file': 'Opened with the progress saved in this file. Your progress isn’t saved when you close this. To keep it, save the tile as a file.',   # R2-12
     'file-other-tile': 'The progress saved in this file is for a different tile, so this tile started over.',
     'file-too-big': 'The progress saved in this file is too large (over 1 MB), so this tile started over.',
     'file-not-json': 'The progress saved in this file couldn’t be read, so this tile started over.',

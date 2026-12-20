@@ -10,7 +10,7 @@
 //
 // Pure apart from what's passed in (getFile, fetchProof), so the tests run it in Node.
 
-import { base32Lower, decodeDagCbor, TILE_FILE_LIMITS } from './tile-file.js';
+import { base32Lower, decodeDagCbor, headerCidOf, isStateBlock, TILE_FILE_LIMITS, TILE_STATE } from './tile-file.js';
 
 export const TILE_COLLECTION = 'ing.dasl.masl';
 const CODEC_RAW = 0x55, CODEC_DAG_CBOR = 0x71, HASH_SHA256 = 0x12, SHA256_LEN = 32;
@@ -234,4 +234,94 @@ export function downloadFile(bytes, fileName, doc = globalThis.document) {
   a.href = url; a.download = fileName; a.rel = 'noopener';
   doc.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// ---- A tile file with its state (tile save state, rung 2, build 3: claude/tile-save-state-notes.md, R2-7, R2-9) ----
+// The reference's writer (pyxorium/state-counter-tile, scripts/lib/tile-state-file.js: makeStateBlock, addState,
+// removeState): the file's header and its other blocks byte for byte as they were, so the tile's CID (the header's) is
+// the same with or without state; every tile-state block left out; the new one, if any, last:
+// { $type: "tile-state", version: 1, tile: <link to the header's CID>, data }. `data` is the tile's own plain JSON, written
+// as plain DAG-CBOR: a `{ $link }` inside it stays an ordinary map (Raku's enc() above would make it a link).
+
+function encJson(v, out, depth) {
+  if (depth > TILE_STATE.maxJsonDepth) throw new Error('The state nests too deep.');
+  if (v === null) return out.push(0xf6);
+  if (v === true) return out.push(0xf5);
+  if (v === false) return out.push(0xf4);
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) throw new Error('A number in the state can\'t be written.');
+    if (Number.isSafeInteger(v)) return v >= 0 ? head(0, v, out) : head(1, -1 - v, out);
+    const b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, v); out.push(0xfb, ...b); return undefined;
+  }
+  if (typeof v === 'string') { const b = te.encode(v); head(3, b.length, out); for (const x of b) out.push(x); return undefined; }
+  if (Array.isArray(v)) { head(4, v.length, out); for (let i = 0; i < v.length; i++) { if (!(i in v)) throw new Error('A list in the state has a gap.'); encJson(v[i], out, depth + 1); } return undefined; }
+  if (typeof v === 'object') {
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null) throw new Error('The state holds something that isn\'t plain JSON.');
+    const entries = Object.keys(v).map((k) => [te.encode(k), v[k]]).sort((a, b) => a[0].length - b[0].length || cmp(a[0], b[0]));
+    head(5, entries.length, out);
+    for (const [k, x] of entries) { head(3, k.length, out); for (const c of k) out.push(c); encJson(x, out, depth + 1); }
+    return undefined;
+  }
+  throw new Error('The state holds something that isn\'t plain JSON.');
+}
+
+/** The state block's bytes (its DAG-CBOR value) for a tile's header CID and the tile's data. Throws if data isn't plain JSON. */
+export function stateBlockValue(tileCid, data) {
+  const out = [];
+  head(5, 4, out);                                  // keys in DAG-CBOR's order: data, tile, $type, version
+  for (const [k, put] of [
+    ['data', () => encJson(data, out, 0)],
+    ['tile', () => enc({ $link: tileCid }, out)],
+    ['$type', () => enc(TILE_STATE.type, out)],
+    ['version', () => enc(TILE_STATE.version, out)],
+  ]) { const kb = te.encode(k); head(3, kb.length, out); for (const c of kb) out.push(c); put(); }
+  return new Uint8Array(out);
+}
+
+function readLen(buf, at) {
+  let n = 0, mul = 1;
+  for (let i = 0; i < 8 && at < buf.length; i++) {
+    const b = buf[at++];
+    n += (b & 0x7f) * mul;
+    if (b < 0x80) return [n, at];
+    mul *= 0x80;
+  }
+  throw new Error('Not a tile file Raku made or read.');
+}
+
+/**
+ * The same tile file with `data` as its saved state (replacing any it had), or with no state when data is null
+ * ("Just the tile"). fileBytes: a file Raku just made (buildSavedTile) or one it read when it was opened.
+ * → { ok: true, bytes, headerCid, withState } or { ok: false, why: 'not-json' | 'too-big' | 'unreadable' }.
+ */
+export async function withState(fileBytes, data = null) {
+  const buf = fileBytes instanceof Uint8Array ? fileBytes : new Uint8Array(fileBytes);
+  let parts, headerCid;
+  try {
+    const [hlen, hs] = readLen(buf, 0);
+    if (hs + hlen > buf.length) throw new Error('cut short');
+    headerCid = await headerCidOf(buf.subarray(hs, hs + hlen));
+    parts = [buf.subarray(0, hs + hlen)];
+    let at = hs + hlen;
+    while (at < buf.length) {
+      const [len, s] = readLen(buf, at);
+      const end = s + len;
+      if (end > buf.length || len < 4 + SHA256_LEN || buf[s] !== 0x01 || buf[s + 2] !== HASH_SHA256 || buf[s + 3] !== SHA256_LEN) throw new Error('odd block');
+      if (!(buf[s + 1] === CODEC_DAG_CBOR && isStateBlock(buf.subarray(s + 4 + SHA256_LEN, end)))) parts.push(buf.subarray(at, end));
+      at = end;
+    }
+  } catch { return { ok: false, why: 'unreadable' }; }
+  if (data !== null && data !== undefined) {
+    let body;
+    try { body = stateBlockValue(headerCid, data); } catch { return { ok: false, why: 'not-json' }; }
+    if (body.length > TILE_STATE.maxBytes) return { ok: false, why: 'too-big' };
+    const cid = new Uint8Array([0x01, CODEC_DAG_CBOR, HASH_SHA256, SHA256_LEN, ...new Uint8Array(await crypto.subtle.digest('SHA-256', body))]);
+    parts.push(varint(cid.length + body.length), cid, body);
+  }
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return { ok: true, bytes: out, headerCid, withState: data !== null && data !== undefined };
 }

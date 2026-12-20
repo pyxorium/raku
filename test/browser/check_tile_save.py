@@ -234,7 +234,8 @@ try:
         time.sleep(1)
         check('...but never "can-save" (saving waits for 2b)', 'can-save' not in (probe() or ''), str(probe()))
         check('...it says "author not verified"', 'author not verified' in (page.inner_text('.pane.front .file-hint') if page.query_selector('.pane.front .file-hint') else ''))
-        check('...and there\'s no save button on a file\'s tab', not save().is_visible())
+        # (rung 2, build 3, R2-11: a file's tab has the save button too, to save the file's tile again)
+        check('...and the save button is on a file\'s tab too (R2-11)', save().is_visible())
 
         # 5. a tile with ways: the note says so
         page.click('.newtab'); page.fill('.addr', f'at://{A}/{TILE}/3mzwaystile'); page.press('.addr', 'Enter')

@@ -227,7 +227,7 @@ test('reading in a worker: the file is handed over, read there, and the worker e
       onmessage: null, onerror: null,
       postMessage: async ({ id, bytes: b }) => {
         const r = await readTileFile(b);
-        w.onmessage({ data: r.ok ? { id, ok: true, name: r.name, manifest: r.manifest, files: [...r.files].map(([p, d]) => [p, d.slice().buffer]), totalBytes: r.totalBytes } : { id, ok: false, reason: r.reason } });
+        w.onmessage({ data: r.ok ? { id, ok: true, name: r.name, manifest: r.manifest, bytes: b, files: [...r.files].map(([p, d]) => [p, d.byteOffset, d.length]), totalBytes: r.totalBytes } : { id, ok: false, reason: r.reason } });
       },
       terminate: () => { ended++; },
     };

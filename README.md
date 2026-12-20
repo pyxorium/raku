@@ -1665,7 +1665,7 @@ asks `{ type: "save", id }` and the tile answers `{ type: "state", id, data }` w
 - **Both arrows** on a playing tile post (the card's corner and the expanded view's New tab, SS14): Raku asks the
   post's tile, waits about a second, and takes up to 1 MB of plain JSON. Then the post's copy stops (a move, not a copy;
   Autoplay won't start it again by itself), the new tab opens, and its tile's hello is answered with the state:
-  "Your progress isn’t saved when you close this." Nothing flows back to the post.
+  "Your progress isn’t saved when you close this. To keep it, save the tile as a file." Nothing flows back to the post.
 - **When the move fails** (no answer in time, too big, not plain JSON, `null`): the new tab opens fresh, its tile gets
   `start` with `null` and the tab says "This tile started over."; the post plays on. **A tile that never says hello** is
   untouched: the arrow works as it always has, with no question, no line. After a trip through a way, the arrow opens the
@@ -1695,13 +1695,39 @@ data }`. Readers that know nothing of it open the file as a plain tile. Raku now
   `pyxorium/state-counter-tile`.
 - **The file's tab** hands `data` to its tile's first hello, once, as rung 1 hands a new tab its state (Back, Forward or a
   second hello start fresh). The file's bar stays at the top; a note at the bottom says "Opened with the progress saved
-  in this file. Your progress isn’t saved when you close this." When Raku won't hand it over, the tile starts fresh and
+  in this file. Your progress isn’t saved when you close this. To keep it, save the tile as a file." When Raku won't hand it over, the tile starts fresh and
   the note says why ("The progress saved in this file is for a different tile / too large (over 1 MB) / couldn’t be read /
   in a newer format, so this tile started over."). A file without state, or a tile that never says hello: as before, no
-  note. Saving a tile with its state is the next step (build 3).
+  note. Saving a tile with its state: below (build 3).
 - Fixtures: the two real samples in `test/fixtures/tile-state/` (from `state-counter-tile` `df74f64`; tile CID
   `bafyreie5vtukjaeqhpzzabxf66hp7yec53dlw4ivjwcttmic5pkgfw72au`). Unit tests: `test/tile-file-state.test.mjs`. Browser
   check: `test/browser/check_file_state.py` (29 checks).
+
+### Rung 2: saving a tile file with its state (build 3)
+
+"Save this tile as a file" can now put the tile's progress in the file (`claude/tile-save-state-notes.md`, R2-7, R2-9,
+R2-11 to R2-15):
+- **Where:** the save button after the open-file button, on an ordinary tile's tab as before and now also on a tab
+  opened from a file (R2-11). After a reload a file's tab has no file, so no button.
+- **The box:** for a tile that said hello (rung 1's protocol), the button opens a small box under it: "Save this tile as
+  a file", **Just the tile**, **With your progress**, and under the second, "Includes what you did in this tile. Anyone you
+  send the file to can see it." Escape, a click elsewhere, the button again or another tab closes it. A tile that never
+  said hello saves at one click, as before.
+- **With your progress:** Raku asks the tile (`save`, about a second, up to 1 MB of plain JSON, as rung 1) at the click,
+  then writes the file with the answer as its one last block, `{ $type: "tile-state", version: 1, tile: <the header's
+  CID>, data }` (`withState` in `src/tile-save.js`, the reference's `addState` byte for byte). No answer, too big (also
+  over 1 MB once written as DAG-CBOR) or not plain JSON: the plain tile is saved and Raku says "Saved “x.tile” without
+  your progress: the tile didn’t hand it over. The file holds just the tile." (R2-15).
+- **From a file's tab** (R2-9): the file's tile exactly as it came (its header untouched, so the same tile CID; a saved
+  tile's proof blocks kept; "author not verified" stays), any old state block left out, the new progress last. **Just
+  the tile** from a file with state gives the file without it. The file tab keeps the opened file's bytes for this: the
+  reader's worker hands the whole file back once, and the tile's files are views into it (no second copy).
+- **The name** is the tile's (`saveFileName`), with or without progress, from either kind of tab (R2-13). Raku's line:
+  "Saved “x.tile”. Your progress is inside." (and, for a published tile, whose tile it is, as before).
+- `src/tile-save.js`: `stateBlockValue`, `withState`. `src/app.js`: `saveTileFile` (the box or one click), `toggleSaveBox`,
+  `saveNow`; a file tab's `p.saveFile`. `src/save-state.js`: `SAVE_FILE_WORDS`. Unit tests:
+  `test/tile-save-state.test.mjs` (against the reference writer, copied unchanged from `state-counter-tile` `df74f64` into
+  `test/fixtures/tile-state/reference/`). Browser check: `test/browser/check_save_file_state.py` (46 checks).
 
 ## Try it
 
@@ -1779,7 +1805,7 @@ and open http://127.0.0.1:5181/.
 | `lexicons/`, `scripts/publish-lexicons.mjs`, `lexicons-published.json` | Raku's one permission set, "Raku", and its publish script (Nov 2026) |
 | `src/tile-post-write.js`, `src/post-box.js` | writing tile posts: the record and writing it (no DOM), the post box and Write a post |
 | `src/tile-file.js`, `src/tile-file-worker.js` | tile files (Nov 2026): reading a `.tile` file (checked file by file, in a worker), the files for its tile, the files opened this visit; a file's saved state (Dec 2026, rung 2) |
-| `src/tile-save.js` | saving a published tile as a `.tile` (Nov 2026): its files, where it came from, the signed proof carried unchecked |
+| `src/tile-save.js` | saving a published tile as a `.tile` (Nov 2026): its files, where it came from, the signed proof carried unchecked; a tile file with its state (Dec 2026, rung 2, build 3) |
 
 ## Browser checks (in the chat sandbox)
 
@@ -1892,13 +1918,23 @@ reference's `madeFile`: state for another tile, too big, not JSON, another versi
 file refused with no tab; the note's ×; the phone. `--break=carry`, `--break=once` or `--break=tile` builds a copy with
 one piece taken out, to show the check catches it.
 
+`check_save_file_state.py` (46 checks, Dec 2026: saving a tile file with its state) sets itself up as
+`check_file_state.py` does, with the same two arguments, stand-in tiles opened from files and a stand-in account server
+for the counter at its address: on a file's tab and a tile's tab, the save button and its box (title, both choices, the
+line under "With your progress"; Escape, a click elsewhere, the button again, another tab); with progress, the file's
+tile exactly as it came plus one state block (byte for byte against the samples), read back by Raku's reader and the
+reference's; just the tile, no state block; saving again, one block; a file with another tile's state; tiles that don't
+hand their state over (no answer, too big, not JSON, too big as DAG-CBOR) saving the plain tile with Raku's line; a tile
+with no hello saving at one click; the phone. `--break=box`, `--break=state`, `--break=old` or `--break=filetab` builds
+a copy with one piece taken out, to show the check catches it.
+
 `check_tile_save.py` (28 checks, Nov 2026: saving a tile as a file) sets itself up as `check_tile_files.py` does, with
 two arguments (the work folder and the loading server folder) and a stand-in account server (records, files, and the
 proof as a CAR): a probe game at Cosmic Junkyard's address (it says the sprite games' hello and shows Raku's answers); the
 button only on a tile's tab, after "Open a tile file"; the download and its name; the note line (the author, the game's
 note, the ways note); no file fetched twice; the proof asked once; the file read back by Raku's reader (its files, where
 it came from, the proof) and by Robin's `CARTileLoader` (when `/home/claude/interop/robin-reads.mjs` is there); the file
-opened again (running, the hello answered, never "can-save", "author not verified", no save button there); a file that
+opened again (running, the hello answered, never "can-save", "author not verified", and since build 3 of rung 2 the save button there too); a file that
 doesn't match its address (nothing saved); no proof from the server (saved without it); the phone. `--break=hash` builds
 a copy that skips checking each file against its address, to show the check catches it.
 

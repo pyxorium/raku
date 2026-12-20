@@ -19,15 +19,26 @@ export const STATE_UP = 'tiles-protocol-up-state-payload';
 export const STATE_DOWN = 'tiles-protocol-down-state-payload';
 export const SAVE_STATE = Object.freeze({ version: 1, waitMs: 1000, maxBytes: 1024 * 1024, maxDepth: 64 });
 export const SAVE_STATE_WORDS = Object.freeze({
-  moved: 'Your progress isn’t saved when you close this.',
+  // R2-12 (build 3): now that a tile can be saved with its progress, the note says how.
+  moved: 'Your progress isn’t saved when you close this. To keep it, save the tile as a file.',
   over: 'This tile started over.',
   // Rung 2: a tile opened from a file with its saved state (tile-file.js, the reader's statuses). Raku's own wording of
   // the reference's STATE_WORDS; a file with no state says nothing.
-  file: 'Opened with the progress saved in this file. Your progress isn’t saved when you close this.',
+  file: 'Opened with the progress saved in this file. Your progress isn’t saved when you close this. To keep it, save the tile as a file.',
   'file-other-tile': 'The progress saved in this file is for a different tile, so this tile started over.',
   'file-too-big': 'The progress saved in this file is too large (over 1 MB), so this tile started over.',
   'file-not-json': 'The progress saved in this file couldn’t be read, so this tile started over.',
   'file-other-version': 'The progress saved in this file is in a newer format, so this tile started over.',
+});
+
+// Saving a tile as a file with its progress (rung 2, build 3; claude/tile-save-state-notes.md, R2-7, R2-14, R2-15).
+export const SAVE_FILE_WORDS = Object.freeze({
+  title: 'Save this tile as a file',
+  plain: 'Just the tile',
+  progress: 'With your progress',
+  line: 'Includes what you did in this tile. Anyone you send the file to can see it.',
+  inside: 'Your progress is inside.',
+  without: (name) => `Saved “${name}” without your progress: the tile didn’t hand it over. The file holds just the tile.`,
 });
 
 const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)

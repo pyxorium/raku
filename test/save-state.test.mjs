@@ -25,7 +25,7 @@ test('the names, the shapes and the words (SS12, SS4, SS7)', () => {
   assert.deepEqual(saveMessage('s1'), { action: STATE_DOWN, payload: { type: 'save', id: 's1' } });
   assert.equal(SAVE_STATE.waitMs, 1000);
   assert.equal(SAVE_STATE.maxBytes, 1024 * 1024);
-  assert.equal(SAVE_STATE_WORDS.moved, 'Your progress isn’t saved when you close this.');
+  assert.equal(SAVE_STATE_WORDS.moved, 'Your progress isn’t saved when you close this. To keep it, save the tile as a file.');   // R2-12
   assert.equal(SAVE_STATE_WORDS.over, 'This tile started over.');
 });
 

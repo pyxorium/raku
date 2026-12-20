@@ -236,12 +236,15 @@ test("through Raku's own worker (tile-file-worker.js): the state comes back besi
   assert.equal(r.ok, true, r.reason);
   assert.deepEqual(r.state, { status: 'ok', data: { v: 1, count: 42 } });
   assert.equal(r.files.size, 6);
+  // build 3: the whole file comes back once, the files as views into it (a file tab keeps it to save the tile again)
+  assert.deepEqual(r.bytes, FIX('state-counter-42.tile'));
+  for (const d of r.files.values()) assert.equal(d.buffer, r.bytes.buffer);
   r = await readTileFileInWorker(asFile(FIX('state-counter.tile')), { makeWorker });
   assert.deepEqual(r.state, { status: 'none' });
   r = await readTileFileInWorker(asFile(withState({ version: 2 })), { makeWorker });
   assert.deepEqual(r.state, { status: 'other-version' });
   // a worker answer with an unknown status, or ok without data: none
-  const fake = (state) => () => { const w = { onmessage: null, postMessage: () => w.onmessage({ data: { ok: true, name: 'x', manifest: {}, files: [], totalBytes: 0, state } }), terminate() {} }; return w; };
+  const fake = (state) => () => { const w = { onmessage: null, postMessage: () => w.onmessage({ data: { ok: true, name: 'x', manifest: {}, bytes: new ArrayBuffer(8), files: [], totalBytes: 0, state } }), terminate() {} }; return w; };
   assert.deepEqual((await readTileFileInWorker(asFile(new Uint8Array(8)), { makeWorker: fake({ status: 'hacked', data: 1 }) })).state, { status: 'none' });
   assert.deepEqual((await readTileFileInWorker(asFile(new Uint8Array(8)), { makeWorker: fake({ status: 'ok' }) })).state, { status: 'none' });
   assert.deepEqual((await readTileFileInWorker(asFile(new Uint8Array(8)), { makeWorker: fake({ status: 'too-big', data: 1 }) })).state, { status: 'too-big' });

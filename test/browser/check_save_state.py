@@ -187,7 +187,7 @@ with sync_playwright() as pw:
     check('...at the tile\'s address', page.input_value('.addr') in (COUNTER_URI, COUNTER_URI.replace(P, P_H)), page.input_value('.addr'))
     st = wait_for(lambda: (lambda s: s if s and s['count'] == '3' else None)(counter_state('tab')), 20, page=page)
     check('...the new tab\'s counter picks up the count: 3, "picked up from the post" (SS11)', st == {'count': '3', 'picked': 'yes'}, str(counter_state('tab')))
-    check('...and says "Your progress isn’t saved when you close this." (SS4)', wait_for(lambda: hint() == ('moved', 'Your progress isn’t saved when you close this.'), page=page), str(hint()))
+    check('...and says "Your progress isn’t saved when you close this. To keep it, save the tile as a file." (SS4, R2-12)', wait_for(lambda: hint() == ('moved', 'Your progress isn’t saved when you close this. To keep it, save the tile as a file.'), page=page), str(hint()))
     check("...nothing of it on the Messages pill", page.is_hidden('.pane.front .panel-pill'))
     page.screenshot(path=str(OUT / 'save-state-moved.png'))
     to_posts()
