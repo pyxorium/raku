@@ -21,6 +21,13 @@ export const SAVE_STATE = Object.freeze({ version: 1, waitMs: 1000, maxBytes: 10
 export const SAVE_STATE_WORDS = Object.freeze({
   moved: 'Your progress isn’t saved when you close this.',
   over: 'This tile started over.',
+  // Rung 2: a tile opened from a file with its saved state (tile-file.js, the reader's statuses). Raku's own wording of
+  // the reference's STATE_WORDS; a file with no state says nothing.
+  file: 'Opened with the progress saved in this file. Your progress isn’t saved when you close this.',
+  'file-other-tile': 'The progress saved in this file is for a different tile, so this tile started over.',
+  'file-too-big': 'The progress saved in this file is too large (over 1 MB), so this tile started over.',
+  'file-not-json': 'The progress saved in this file couldn’t be read, so this tile started over.',
+  'file-other-version': 'The progress saved in this file is in a newer format, so this tile started over.',
 });
 
 const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)

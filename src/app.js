@@ -885,9 +885,14 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (!r.ok) { say(`Couldn't open “${fileName}”: ${r.reason}`); return; }
     const uri = fileUri(openedFiles.add({ fileName, name: r.name, manifest: r.manifest, files: r.files }));
     say('');
+    // Its saved state (tile save state, rung 2): handed to the tile's first hello in this tab, once, as rung 1 hands a
+    // new tab its state (fromState); a state Raku won't hand over starts the tile fresh, with the reason. No state: as before.
+    const st = r.state || { status: 'none' };
+    const entry = st.status === 'ok' ? { uri, data: st.data, note: 'file' }
+      : st.status !== 'none' ? { uri, over: true, note: `file-${st.status}` } : null;
     const tab = tabs.active;
-    if (!current(tab) && !rooms.isRoomTab(tab.id)) tabs.go(tab.id, uri);
-    else openNew(uri);
+    if (!current(tab) && !rooms.isRoomTab(tab.id)) { if (entry) stateHost.carry(tab.id, entry); tabs.go(tab.id, uri); }
+    else { const t = openNew(uri); if (t && entry) stateHost.carry(t.id, entry); }
   }
   function openFileTile(p, tab, target) {
     const mine = p.attempt;
@@ -2996,7 +3001,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
 
   // Saving a tile's state (save-state.js): every hello is answered with a start, carrying the state only to the first
   // hello in a tab that was opened with some (for that same address), null otherwise; a tile whose move failed gets null
-  // and the tab says "This tile started over." The answer to Raku's question settles it (only from the tile asked).
+  // and the tab says "This tile started over." A tile file's saved state (rung 2) comes the same way, with its own line
+  // (the entry's note). The answer to Raku's question settles it (only from the tile asked).
   function fromState(pane, st, tabId = null) {
     if (!pane.frame) return;
     if (st.type === 'hello') {
@@ -3005,7 +3011,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       let entry = tab ? stateHost.take(tabId) : null;
       if (entry && entry.uri !== current(tab)) entry = null;
       pane.frame.contentWindow.postMessage(startMessage(entry && entry.data !== undefined ? entry.data : null), '*');
-      if (entry) stateNote(pane, entry.over ? 'over' : 'moved');
+      if (entry) stateNote(pane, entry.note || (entry.over ? 'over' : 'moved'));
       return;
     }
     if (st.type === 'state') stateHost.answer(st, pane);

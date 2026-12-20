@@ -1680,6 +1680,29 @@ asks `{ type: "save", id }` and the tile answers `{ type: "state", id, data }` w
   pyxarium.com; its files in `test/fixtures/state-counter/`). Unit tests: `test/save-state.test.mjs`. Browser check:
   `test/browser/check_save_state.py` (35 checks).
 
+### Rung 2: a tile file with its state inside (opening)
+
+A `.tile` file may carry the tile's saved state (the "sandwich", `claude/tile-save-state-notes.md`, R2-1 to R2-10): the
+plain file, then one last DAG-CBOR block `{ $type: "tile-state", version: 1, tile: <CID link of the header's bytes>,
+data }`. Readers that know nothing of it open the file as a plain tile. Raku now opens it with its state:
+- **The reader** (`src/tile-file.js`, in its worker) works out the header's CID (a DAG-CBOR CIDv1, sha-256 of the header's
+  bytes) and takes the **first** block of that type: the tile is handed `data` only if `tile` is this file's header CID,
+  the block is at most 1 MB, `version` is 1 and `data` is plain JSON (depth up to 64). It answers `state`:
+  `{ status: 'ok', data }`, or `none`, `other-tile`, `too-big`, `not-json`, `other-version`. A block whose hash is wrong
+  refuses the whole file, as before. Other DAG-CBOR blocks (a saved tile's proof) are passed over, also ones that don't
+  decode; a state block doesn't count as a proof. The state block is read with the reference's rules, not the header's
+  limits; one over 1 MB is read only far enough to see its type. Copied from `scripts/lib/tile-state-file.js` in
+  `pyxorium/state-counter-tile`.
+- **The file's tab** hands `data` to its tile's first hello, once, as rung 1 hands a new tab its state (Back, Forward or a
+  second hello start fresh). The file's bar stays at the top; a note at the bottom says "Opened with the progress saved
+  in this file. Your progress isn’t saved when you close this." When Raku won't hand it over, the tile starts fresh and
+  the note says why ("The progress saved in this file is for a different tile / too large (over 1 MB) / couldn’t be read /
+  in a newer format, so this tile started over."). A file without state, or a tile that never says hello: as before, no
+  note. Saving a tile with its state is the next step (build 3).
+- Fixtures: the two real samples in `test/fixtures/tile-state/` (from `state-counter-tile` `df74f64`; tile CID
+  `bafyreie5vtukjaeqhpzzabxf66hp7yec53dlw4ivjwcttmic5pkgfw72au`). Unit tests: `test/tile-file-state.test.mjs`. Browser
+  check: `test/browser/check_file_state.py` (29 checks).
+
 ## Try it
 
 ```
@@ -1755,7 +1778,7 @@ and open http://127.0.0.1:5181/.
 | `.github/workflows/deploy.yml` | test, build, check the policy is on the page and the sign-in file (`client-metadata.json`) names Raku's address, publish to GitHub Pages |
 | `lexicons/`, `scripts/publish-lexicons.mjs`, `lexicons-published.json` | Raku's one permission set, "Raku", and its publish script (Nov 2026) |
 | `src/tile-post-write.js`, `src/post-box.js` | writing tile posts: the record and writing it (no DOM), the post box and Write a post |
-| `src/tile-file.js`, `src/tile-file-worker.js` | tile files (Nov 2026): reading a `.tile` file (checked file by file, in a worker), the files for its tile, the files opened this visit |
+| `src/tile-file.js`, `src/tile-file-worker.js` | tile files (Nov 2026): reading a `.tile` file (checked file by file, in a worker), the files for its tile, the files opened this visit; a file's saved state (Dec 2026, rung 2) |
 | `src/tile-save.js` | saving a published tile as a `.tile` (Nov 2026): its files, where it came from, the signed proof carried unchecked |
 
 ## Browser checks (in the chat sandbox)
@@ -1859,6 +1882,15 @@ the file, nothing fetched from any account server; the tab's name, icon, address
 worker used; a changed file and a text file refused with a note and no tab; after a reload, the tab's "open the file
 again" and its button; the phone (the button after the address box). `--break=hash` or `--break=drop` builds a copy
 with one safeguard removed, to show the check catches it.
+
+`check_file_state.py` (29 checks, Dec 2026: tile files with their saved state) sets itself up as `check_tile_files.py`
+does, with two arguments (the work folder and the loading server folder): the real State Counter samples
+(`test/fixtures/tile-state/`), the file with count 42 opening at 42 with the counter's "picked up where you left off" and
+Raku's note at the bottom (the file's bar at the top); a tap counting on; Back starting fresh; the plain sample with no
+note; a file with state dropped while another tab is in front; the broken kinds made from the plain sample (as the
+reference's `madeFile`: state for another tile, too big, not JSON, another version), each at 0 with its reason; a damaged
+file refused with no tab; the note's ×; the phone. `--break=carry`, `--break=once` or `--break=tile` builds a copy with
+one piece taken out, to show the check catches it.
 
 `check_tile_save.py` (28 checks, Nov 2026: saving a tile as a file) sets itself up as `check_tile_files.py` does, with
 two arguments (the work folder and the loading server folder) and a stand-in account server (records, files, and the
