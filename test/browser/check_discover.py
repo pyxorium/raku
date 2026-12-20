@@ -117,13 +117,17 @@ from datetime import datetime, timezone, timedelta
 def iso(dt): return dt.strftime('%Y-%m-%dT%H:%M:%S.000Z')
 NOW = datetime.now(timezone.utc)
 IMG = lambda did, cid: f'https://appmosphe.re/img/{did}/{cid}'
+# A picture appmosphe.re couldn't copy (Dec 20 2026): its /img/ answers with its stand-in (the real one, saved), and Raku
+# takes the tile's own file from its author's server instead (RECENT.standin, discover.js copyFallback).
+STANDIN_CID = 'bafkreipebblepebblepebblepebblepebble'
+STANDIN_SVG = (Path(__file__).resolve().parents[1] / 'fixtures' / 'appmosphere-standin.txt').read_bytes()
 def rt(did, rkey, name, created, shots=(), icon=None, desc=None, handle='stale.example'):
     return {'uri': f'at://{did}/ing.dasl.masl/{rkey}', 'shortId': f'@{handle}/{rkey}', 'url': f'https://appmosphe.re/@{handle}/{rkey}', 'did': did, 'handle': handle,
             'rkey': rkey, 'name': name, 'description': desc, 'categories': [], 'icon': icon, 'screenshots': [{'url': u, 'type': 'image/png'} for u in shots],
             'sizing': None, 'recordCid': 'bafyreirecent' + rkey, 'createdAt': created, 'createdAtDerived': False, 'indexedAt': created,
             'author': {'did': did, 'handle': handle, 'displayName': 'X', 'avatar': None}}
 RECENT_PAGES = {
-    1: [rt(MK, 'rc1', 'Pebble Garden', iso(NOW - timedelta(hours=3)), shots=[IMG(MK, 'bafkreipebble')], desc='A garden of pebbles'),
+    1: [rt(MK, 'rc1', 'Pebble Garden', iso(NOW - timedelta(hours=3)), shots=[IMG(MK, STANDIN_CID)], desc='A garden of pebbles'),
         rt(A, 'hidden1', 'Hidden coaster', iso(NOW - timedelta(hours=4))),
         rt(B, 'bad2', 'From a hidden account', iso(NOW - timedelta(hours=5))),
         rt(AD, 'ad1', 'Late Night Tile', iso(NOW - timedelta(hours=6)), shots=[IMG(AD, 'bafkreilate')]),
@@ -190,6 +194,8 @@ def route(r):
         if u.path.startswith('/img/'):
             # like the real appmosphe.re (Oct 22): /img/ answers carry no CORS header, so a page can't download
             # them, only show them as pictures (Q122)
+            if u.path.endswith(STANDIN_CID):
+                return r.fulfill(status=200, headers={'content-type': 'image/svg+xml; charset=utf-8', 'x-appmosphere-image': 'missing (PDS answered 307)'}, body=STANDIN_SVG)
             return r.fulfill(status=200, headers={'content-type': 'image/png'}, body=png((214, 160, 90), (320, 180)))
         return js(SEARCH_ANSWER)
     if u.hostname == 'typeahead.waow.tech':
@@ -208,7 +214,7 @@ def route(r):
             keys = sorted([k for (d, k) in records if d == repo], key=lambda k: records[(repo, k)]['createdAt'], reverse=True)[:limit]
             return js({'records': [{'uri': f'at://{repo}/ing.dasl.masl/{k}', 'cid': 'bafyreirecord', 'value': records[(repo, k)]} for k in keys]})
         if u.path.endswith('getBlob'):
-            b = blobs.get(q.get('cid'))
+            b = blobs.get(q.get('cid')) or (png((150, 140, 120), (640, 360)) if q.get('cid') == STANDIN_CID else None)
             return r.fulfill(status=200 if b else 404, headers={**cors, 'content-type': 'application/octet-stream'}, body=b or b'')
     if u.hostname in ('bsky.app', 'example.org', 'mu.social', 'atmochi.pet', 'atmosynth.at', 'treeline.world', 'foundry.thunderbird.cafe', 'dasl.ing', 'szzt.app', 'pdsls.dev', 'atproto.at') or (u.hostname == 'appmosphe.re' and u.path == '/publish'):
         return r.fulfill(status=200, headers={'content-type': 'text/html'}, body='<!doctype html><title>outside</title>')
@@ -415,7 +421,9 @@ with sync_playwright() as pw:
     check("...an account whose handle couldn't be checked shows its DID", bys[2] == f'by {NH} · 2d ago', str(bys))
     check('...the description when there is one', texts(page, '.dv-centre .card-desc')[0] == 'A garden of pebbles')
     check("...pictures from appmosphe.re's /img/ copies, drawn as ordinary pictures (no CORS there), no referrer", wait_for(lambda: page.eval_on_selector_all('.dv-centre .card-pic img',
-          'is => is.length === 3 && is.every(i => i.src.startsWith("https://appmosphe.re/img/") && i.referrerPolicy === "no-referrer" && i.complete && i.naturalWidth > 0)'), page=page))
+          'is => is.length === 3 && is.slice(1).every(i => i.src.startsWith("https://appmosphe.re/img/") && i.referrerPolicy === "no-referrer" && i.complete && i.naturalWidth > 0)'), page=page))
+    check("...a picture appmosphe.re couldn't copy (its stand-in): never shown, the tile's own file from its author's server instead", wait_for(lambda: page.eval_on_selector('.card:nth-child(1) .card-pic',
+          'p => { const i = p.querySelector("img"); return !!i && i.src.startsWith("blob:") && i.complete && i.naturalWidth === 640 && getComputedStyle(i).visibility !== "hidden" && p.querySelectorAll("img").length === 1; }'), page=page))
     check('...a picture from anywhere else is left out (the plain background)', page.eval_on_selector('.card:nth-child(4) .card-pic', 'p => !p.querySelector("img")'))
     check('...an icon-only tile shows its icon whole', page.eval_on_selector('.card:nth-child(3) .card-pic', 'p => p.classList.contains("is-icon")'))
     check('...an account labelled adult: its picture blurred', page.eval_on_selector('.card:nth-child(2) .card-pic', 'p => p.classList.contains("blurred") && getComputedStyle(p.querySelector("img")).filter.includes("blur")'))
@@ -423,7 +431,8 @@ with sync_playwright() as pw:
     check('...one request for the list, page 1', [c for c in recent_calls if '/api/tiles' in c] == ['https://appmosphe.re/api/tiles?page=1'], str([c for c in recent_calls if '/api/tiles' in c]))
     # (Tile posts' preview on the right asks Bluesky about its own authors: only the requests naming Recent's are counted)
     check('...authors checked in one Bluesky request', len([c for c in recent_calls if 'getProfiles' in c and quote(MK, safe='') in c]) == 1, str([c for c in recent_calls if 'getProfiles' in c]))
-    check("...nothing fetched from the tiles' own servers or elsewhere", not [c for c in recent_calls if 'evil.example' in c or ('getBlob' in c and any(quote(d, safe='') in c for d in (MK, AD, NH)))])   # (Following's preview on the right fetches its own banners)
+    stray = [c for c in recent_calls if 'evil.example' in c or ('getBlob' in c and STANDIN_CID not in c and any(quote(d, safe='') in c for d in (MK, AD, NH)))]
+    check("...nothing else fetched from the tiles' own servers or elsewhere", not stray, str(stray))   # (Following's preview on the right fetches its own banners)
     check('...a first visit marks nothing new', page.query_selector('.dv-centre .card-badge') is None)
     check('...More for the next page', page.is_visible('.dv-centre > .more') and page.inner_text('.dv-centre > .more') == 'More')
     check('..."Listed by appmosphe.re"', page.inner_text('.dv-foot') == 'Listed by appmosphe.re.')

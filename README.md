@@ -307,8 +307,10 @@ Plan and decisions: `claude/raku-launch-plan.md` (Q128 to Q130).
   `getBlob` with a redirect since about Dec 14), its `/img/` address still answers with a small grey picture outline
   (an SVG with no size; header `x-appmosphere-image: missing (PDS answered 307)`). A copy that loads no larger than
   `RECENT.standin` (300 x 150) is taken for it and the picture comes from the author's server instead; copies stay
-  hidden until checked (`looksLikeStandin` in `src/cards.js`). Check: `python3 test/browser/check_standin.py <work folder>`
-  (the real stand-in saved in `test/fixtures/appmosphere-standin.txt`).
+  hidden until checked (`looksLikeStandin` in `src/cards.js`). Recent tiles' cards and Discover's Recent preview, which
+  take their pictures straight from appmosphe.re's list, find the author's server from the copy's address only then
+  (`copyFallback` in `src/discover.js`). Checks: `python3 test/browser/check_standin.py <work folder>` (the real stand-in
+  saved in `test/fixtures/appmosphere-standin.txt`), and `check_discover.py` (Pebble Garden's copy is the stand-in).
 - **Northsky** joins "Open in" for posts (`northsky.app`).
 
 ## Baked picks (Nov 2026): the first screen at once

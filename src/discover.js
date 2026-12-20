@@ -344,13 +344,20 @@ function drawMake(ctx, into) {
 }
 
 // ---------- Recent tiles (stage 6c) ----------
+// A picture appmosphe.re couldn't copy (its stand-in, RECENT.standin, Dec 20 2026): the tile's own file from its author's
+// server, looked up only then (the copy's address holds the DID and the CID). null for any other address.
+export function copyFallback(ctx, url) {
+  const m = typeof url === 'string' ? COPY_AT.exec(url) : null;
+  return m ? async () => ({ pds: (await ctx.resolver.account(m[1])).pds, did: m[1], cid: m[2] }) : null;
+}
+const COPY_AT = new RegExp(`^${RECENT.imgPrefix.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(did:[a-z0-9]+:[a-zA-Z0-9._:%-]+)/(b[a-z2-7]{20,})$`);
 // Repeats collapse (Oct 30, claude/raku-recent-repeats.md): one card for the same account, name and description,
 // the newest, with a quiet "+23 earlier versions" line that opens the account's page (recent.js createCollapser).
 function recentCard(ctx, t, { badge = '', earlier = 0 } = {}) {
   const { kit, tabs, tab, openNew } = ctx;
   const card = kit.tileCard({ name: t.name, description: t.description, by: t.handle || t.did, when: whenText(t.createdAt), badge,
     onOpen: () => tabs.go(tab.id, t.uri), onOpenNew: () => openNew(t.uri), prepare: t.uri });
-  if (t.picture) card.picture({ url: t.picture }, { look: `${t.pictureIsIcon ? 'icon' : ''} ${t.blur ? 'blur' : ''}` });
+  if (t.picture) card.picture({ url: t.picture, fallback: copyFallback(ctx, t.picture) }, { look: `${t.pictureIsIcon ? 'icon' : ''} ${t.blur ? 'blur' : ''}` });
   card.el.dataset.uri = t.uri;
   const line = h('button', { type: 'button', class: 'card-earlier', hidden: true,
     title: `Every tile by ${t.handle ? `@${t.handle}` : 'this account'}`, onclick: () => tabs.go(tab.id, accountPageUri(t.handle || t.did)) });
@@ -1214,7 +1221,7 @@ function preview(ctx, source, uri) {
       const n = shown.filter((t) => discover.recent.isNew(t)).length;
       count.textContent = n ? `${n} new` : '';
       fill(shown.slice(0, 3).map((t) => row(t.name, t.handle ? `@${t.handle}` : whenText(t.createdAt),
-        t.picture ? { url: t.picture, look: [t.pictureIsIcon ? 'is-icon' : '', t.blur ? 'blurred' : ''].filter(Boolean).join(' ') } : null)), 'No tiles yet.');
+        t.picture ? { url: t.picture, fallback: copyFallback(ctx, t.picture), look: [t.pictureIsIcon ? 'is-icon' : '', t.blur ? 'blurred' : ''].filter(Boolean).join(' ') } : null)), 'No tiles yet.');
     } else if (source === 'posts') {
       const r = await discover.tilePosts.load();
       if (!alive()) return;

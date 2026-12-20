@@ -4,7 +4,7 @@
 # header x-appmosphere-image: missing (PDS answered 307)). Checked, in a browser, with Raku's own card kit (src/cards.js,
 # bundled alone): the stand-in is never shown, and the tile's own file comes from its author's server instead; a real
 # copy is shown as before (and the author's server isn't asked); a copy that fails to load still falls back; a picture
-# with no fallback (baked picks) is left as it is.
+# with no fallback (baked picks) is left as it is; Recent tiles' cards look up the author's server only for a stand-in.
 #
 # Usage: python3 test/browser/check_standin.py <work folder>   (needs Playwright with Chromium and esbuild)
 import io, os, shutil, subprocess, sys
@@ -31,6 +31,9 @@ for (const [id, url, fallback] of [
   ['real', 'https://appmosphe.re/img/did:plc:x/bafkreireal', {{ pds: 'https://pds.fakepds.net', did: 'did:plc:x', cid: 'bafkreiownreal' }}],
   ['broken', 'https://appmosphe.re/img/did:plc:x/bafkreibroken', {{ pds: 'https://pds.fakepds.net', did: 'did:plc:x', cid: 'bafkreiownbroken' }}],
   ['nofallback', 'https://appmosphe.re/img/did:plc:x/bafkreistandin', null],
+  // Recent tiles: the author's server looked up only when the copy turns out to be the stand-in (discover.js copyFallback)
+  ['lazy', 'https://appmosphe.re/img/did:plc:x/bafkreistandin', async () => {{ window.lookedUp = (window.lookedUp || 0) + 1; return {{ pds: 'https://pds.fakepds.net', did: 'did:plc:x', cid: 'bafkreiownlazy' }}; }}],
+  ['lazyreal', 'https://appmosphe.re/img/did:plc:x/bafkreireal', async () => {{ window.lookedUpReal = 1; return {{ pds: 'https://pds.fakepds.net', did: 'did:plc:x', cid: 'bafkreiownlazyreal' }}; }}],
 ]) {{
   const holder = document.createElement('div'); holder.id = id; holder.style.cssText = 'width:320px;height:180px';
   document.body.append(holder);
@@ -67,17 +70,21 @@ with sync_playwright() as pw:
     page.goto('https://raku.test/')
     shown = lambda id: page.evaluate(f"""(() => {{ const i = document.querySelector('#{id} img'); if (!i || !i.complete || !i.naturalWidth) return null;
       return {{ src: i.src.slice(0, 40), visible: getComputedStyle(i).visibility !== 'hidden', w: i.naturalWidth }}; }})()""")
-    page.wait_for_function("document.querySelectorAll('img').length >= 4 && [...document.querySelectorAll('img')].every((i) => i.complete)", timeout=10000)
+    page.wait_for_function("document.querySelectorAll('img').length >= 6 && [...document.querySelectorAll('img')].every((i) => i.complete)", timeout=10000)
     page.wait_for_timeout(500)
     s = shown('standin')
     check("appmosphe.re's stand-in is never shown: the tile's own file from its author's server instead", s and s['src'].startswith('blob:') and s['visible'] and s['w'] == 1280, str(s))
-    check('...asked of the author\'s server once, for that tile\'s picture only', page.evaluate('window.asked') == ['bafkreiownstandin', 'bafkreiownbroken'], str(page.evaluate('window.asked')))
+    check('...asked of the author\'s server once, for that tile\'s picture only', sorted(page.evaluate('window.asked')) == ['bafkreiownbroken', 'bafkreiownlazy', 'bafkreiownstandin'], str(page.evaluate('window.asked')))
     s = shown('real')
     check("a real copy from appmosphe.re is shown as before", s and s['src'].startswith('https://appmosphe.re/img/') and s['visible'] and s['w'] == 1280, str(s))
     s = shown('broken')
     check('a copy that fails to load still falls back to the author\'s server', s and s['src'].startswith('blob:'), str(s))
     s = shown('nofallback')
     check('with no fallback (baked picks), the picture is left as it is', s and s['src'].startswith('https://appmosphe.re/img/') and s['visible'], str(s))
+    s = shown('lazy')
+    check("Recent tiles: the stand-in swapped for the author's file, its server looked up only then", s and s['src'].startswith('blob:') and page.evaluate('window.lookedUp') == 1, str(s))
+    s = shown('lazyreal')
+    check('...a real copy: shown, nothing looked up', s and s['src'].startswith('https://appmosphe.re/img/') and s['visible'] and not page.evaluate('window.lookedUpReal'), str(s))
     check('no errors on the page', not errs, str(errs))
     b.close()
 

@@ -73,11 +73,17 @@ export function createCardKit({ files, prefetch = null, prepareTimes = PREPARE }
       // an https address, or (baked picks, claude/raku-baked-picks-plan.md) a file on Raku's own site: "/picks/…"
       if (!/^https:\/\//.test(url) && !/^\/picks\/[a-z0-9]{1,64}\.webp$/.test(url)) return;
       const img = h('img', { src: url, alt, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
-      const instead = () => { img.remove(); if (fallback && fallback.cid) picture(holder, fallback); };
+      // fallback may also be a function giving it (Recent tiles: the author's server is looked up only when needed).
+      const instead = async () => {
+        img.remove();
+        let fb = fallback;
+        if (typeof fb === 'function') { try { fb = await fb(); } catch { fb = null; } }
+        if (fb && fb.cid && fb.pds && holder.isConnected) picture(holder, fb);
+      };
       img.addEventListener('error', instead);
       // appmosphe.re's stand-in for a picture it couldn't copy (RECENT.standin): hidden until it has loaded and isn't
       // that, else the tile's own file instead.
-      if (fallback && fallback.cid) {
+      if (fallback && (typeof fallback === 'function' || fallback.cid)) {
         img.style.visibility = 'hidden';
         img.addEventListener('load', () => {
           if (looksLikeStandin(img.naturalWidth, img.naturalHeight)) instead();

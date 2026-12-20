@@ -8,6 +8,7 @@ import { addressesFrom, localMatches, searchAppmosphere, searchWords } from '../
 import { createPublicReads } from '../src/bluesky.js';
 import { FEED, SEARCH, POST_APPS, postApp, postLink, feedUri, MODERATION_SERVICES, appmosphereCopy, RECENT } from '../src/config.js';
 import { looksLikeStandin } from '../src/cards.js';
+import { copyFallback } from '../src/discover.js';
 import { createTabs } from '../src/tabs.js';
 
 const DID = 'did:plc:6vxjigxrqizmbo56gojxico3';
@@ -343,4 +344,14 @@ test("Discover's lines tell Tile news and Tile posts apart: what each is first, 
   assert.equal(SOURCES.posts.blurb, "Tiles shared as posts: each one is a live tile you can play right here. Posted from people's own accounts with Raku or the Foundry.");
   assert.equal(SOURCES.news.blurb, 'What people are saying about web tiles across the Atmosphere: talk, links and news. From the Web Tiles feed.');
   assert.deepEqual([SOURCES.news.label, SOURCES.posts.label], ['Tile news', 'Tile posts']);
+});
+
+test("Recent tiles: a picture appmosphe.re couldn't copy comes from the author's server, found from the copy's address", async () => {
+  const ctx = { resolver: { account: async (did) => ({ pds: `https://pds.for.${did.slice(8, 12)}.net` }) } };
+  const fb = copyFallback(ctx, `https://appmosphe.re/img/did:plc:ro563p5faldqu44apudq44k4/bafkreia73ptm3tajebuomc43oyxnycdjhrpci5egq7wferejxorkfndalq`);
+  assert.deepEqual(await fb(), { pds: 'https://pds.for.ro56.net', did: 'did:plc:ro563p5faldqu44apudq44k4', cid: 'bafkreia73ptm3tajebuomc43oyxnycdjhrpci5egq7wferejxorkfndalq' });
+  assert.equal(copyFallback(ctx, 'https://evil.example/img/did:plc:x/bafkreia73ptm3tajebuomc43oyxnycdjh'), null);
+  assert.equal(copyFallback(ctx, '/picks/abc.webp'), null);
+  assert.equal(copyFallback(ctx, `https://appmosphe.re/img/did:plc:x/not-a-cid`), null);
+  assert.equal(copyFallback(ctx, null), null);
 });
