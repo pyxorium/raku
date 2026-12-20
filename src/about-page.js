@@ -42,6 +42,8 @@ export const GAMES_LINE = 'A tile you play learns which account is playing (its 
 /** Play here (Nov 2026): when a tile runs on Discover. */
 // "You don't need an account" (since WP11, Nov 2026: one sign-in, tile posts; the promise word for word).
 export const NO_ACCOUNT_LINE = `Browsing, searching, joining a room with a typed name, and playing the tables against the bot need no sign-in. ${SIGNIN_PROMISE}`;
+// SV7 (claude/webquilt-view-patch-plan.md): the one kind of tile that starts without being asked, and how to stop it.
+export const ARTICLE_LINE = 'The exception: in posts made of tiles (articles, such as webquilt posts), a tile that says it only draws itself starts as you scroll to it, without a card, in its own walled-off frame; at most four at once, each stopped when you scroll away. "Start tiles in articles" in the account menu turns this off, and then each waits for Play here. Whether a tile only draws itself is its author\u2019s word.';
 export const PLAY_LINE = 'A tile runs only when you open it, or press Play here on a tile post (or, if you turn on Autoplay, when a tile post has been on screen a moment: it is off unless you turn it on, a tile that starts by itself gets the keys only when you click it, and browsers hold back its sound until then); one plays in a post at a time, and it stops when you scroll away from it.';
 
 export const EXCEPTION = 'a tile can open a link in a new tab when you click it, and that link could carry information about what you did in the tile. It’s the same as clicking a link on any web page, so use the same care.';
@@ -92,6 +94,7 @@ export function drawAbout(ctx) {
         h('li', {}, SAVES_LINE),
         h('li', {}, 'Large tiles ask before they load.'),
         h('li', {}, PLAY_LINE),
+        h('li', {}, ARTICLE_LINE),
         h('li', {}, 'Raku asks for your microphone only when you unmute in a room, and for your screen only when you choose to share it.')),
       h('div', { class: 'ab-exception' }, h('b', {}, 'One exception:'), ` ${EXCEPTION}`)),
     sect('Install Raku',

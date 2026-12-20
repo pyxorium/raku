@@ -238,7 +238,9 @@ export function quiltPatch(node, tileRecord, author = WEBQUILT.author) {
   // A patch with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5): any author's patch tile whose manifest says
   // it can show itself (ing.webquilt.patch.surfaces holds "view"; a working name, Chuck's to change) and has a page.
   if (canShowItself(tile)) {
-    return { kind: 'view', name, icon: patchIconCid(tileRecord), attrs: a, schema: viewSchema(tile), pictures: viewPictures(a) };
+    const ext = tile['ing.webquilt.patch'];
+    return { kind: 'view', name, icon: patchIconCid(tileRecord), attrs: a, schema: viewSchema(tile), pictures: viewPictures(a),
+      tier: typeof ext.tier === 'string' ? ext.tier : '', height: manifestHeight(tile) };
   }
   return { kind: 'unknown', name, icon: patchIconCid(tileRecord) };
 }
@@ -278,10 +280,87 @@ export function viewPictures(attrs, limits = WEBQUILT) {
   return out;
 }
 
-/** VP4: the messages a view patch is sent, in webquilting's own shapes (@webquilting/patch-kit 0.4.0, wq: 0). */
-export function viewInit(attrs, schema, scheme) {
-  return { wq: 0, type: 'init', attrs: attrs && typeof attrs === 'object' ? attrs : {}, schema, surface: WEBQUILT.viewSurface,
+/**
+ * VP4: the messages a view patch is sent, in webquilting's own shapes (@webquilting/patch-kit 0.4.0, wq: 0). theme
+ * (round 2, SV2; a working name): Raku's colours under webquilting's theme names, only when the patch sits in the
+ * article itself (seamless); a patch in a card gets none, as before.
+ */
+export function viewInit(attrs, schema, scheme, theme = null) {
+  const m = { wq: 0, type: 'init', attrs: attrs && typeof attrs === 'object' ? attrs : {}, schema, surface: WEBQUILT.viewSurface,
     ui: { colorScheme: scheme === 'dark' ? 'dark' : 'light' } };
+  if (theme && typeof theme === 'object' && Object.keys(theme).length) m.theme = theme;
+  return m;
+}
+
+// ---------- seamless view patches (claude/webquilt-view-patch-plan.md, round 2, SV1 to SV7) ----------
+
+/** The height a patch's manifest gives (wq publish writes sizing: { fit, height }), within embedHeight, or 0. */
+export function manifestHeight(tile, limits = WEBQUILT.embedHeight) {
+  const v = tile && tile.sizing && typeof tile.sizing === 'object' ? tile.sizing.height : null;
+  return Number.isFinite(v) && v > 0 ? Math.round(Math.min(limits.max, Math.max(limits.min, v))) : 0;
+}
+
+/** SV4, SV7: does this view patch sit in the article with no card? (tier static, the switch on) */
+export function seamless(v, on, limits = WEBQUILT) {
+  return !!on && !!v && v.kind === 'view' && v.tier === limits.seamTier;
+}
+
+/** SV3: a patch's size message ({ wq: 0, type: "size", height }; a working name) → its height in whole pixels, or null. */
+export function readSize(payload) {
+  if (!payload || typeof payload !== 'object' || payload.wq !== 0 || payload.type !== 'size') return null;
+  const v = payload.height;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.ceil(v) : null;
+}
+
+/** The frame's height for a reported one, within embedHeight (160 to 1200). */
+export function seamHeight(reported, limits = WEBQUILT.embedHeight) {
+  return Math.round(Math.min(limits.max, Math.max(limits.min, Number(reported) || 0)));
+}
+
+/**
+ * SV2: Raku's colours as a theme. read(name) gives the colour a name in Raku's palette has now (e.g. "rgb(23, 20, 17)");
+ * each of webquilting's names takes the one WEBQUILT.theme maps it to; a name with nothing to give is left out.
+ */
+export function rakuTheme(read, map = WEBQUILT.theme) {
+  const out = {};
+  for (const [wq, ours] of Object.entries(map)) {
+    let v = '';
+    try { v = String(read(ours) || '').trim(); } catch { v = ''; }
+    if (v && v.length <= 64 && !/[;{}<>]|url\(|var\(/i.test(v)) out[wq] = v;
+  }
+  return out;
+}
+
+/**
+ * SV6: at most `max` seamless patches running on a page. ask(id, start) runs start() now when there's room (true), or
+ * keeps it waiting (false); done(id) frees its place (or drops it from the waiting), and the longest waiting one still
+ * wanted starts. Waiting ones can say they're no longer wanted with done(id).
+ */
+export function createSeamPool({ max = WEBQUILT.seamMax } = {}) {
+  const running = new Set();
+  const waiting = new Map();          // id → start, in the order asked
+  const next = () => {
+    for (const [id, start] of waiting) {
+      if (running.size >= max) return;
+      waiting.delete(id);
+      running.add(id);
+      start();
+    }
+  };
+  return {
+    ask(id, start) {
+      if (running.has(id)) return true;
+      if (running.size < max) { waiting.delete(id); running.add(id); start(); return true; }
+      waiting.set(id, start);
+      return false;
+    },
+    done(id) {
+      waiting.delete(id);
+      if (running.delete(id)) next();
+    },
+    get running() { return running.size; },
+    get waiting() { return waiting.size; },
+  };
 }
 export function viewMedia(cid, blob) {
   return { wq: 0, type: 'media', blobs: { [cid]: blob } };

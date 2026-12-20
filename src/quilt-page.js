@@ -27,7 +27,8 @@ import { WEBQUILT, TAKEDOWNS_PAGE } from './config.js';
 import { accountPageUri, parseTarget, opensHere, opensOutside, atUri } from './address.js';
 import { playCard } from './discover.js';
 import { describeTile } from './tiles.js';
-import { readQuilt, quiltBlocks, quiltPatch, photoChoice, findByPath, siteAddress, quiltDate, quiltTabTitle, splitAtUri, viewInit } from './webquilt.js';
+import { readQuilt, quiltBlocks, quiltPatch, photoChoice, findByPath, siteAddress, quiltDate, quiltTabTitle, splitAtUri, viewInit,
+  seamless, seamHeight, rakuTheme, createSeamPool } from './webquilt.js';
 
 const KIND_WORD = { document: 'Webquilt post', note: 'Webquilt note', reply: 'Webquilt reply' };
 
@@ -56,10 +57,11 @@ export function drawQuiltPage(ctx, target) {
   p.state = 'loading';
   drawChrome();
   const urls = [];
+  const cleanups = [];            // (seamless patches: their frames and the switch's listeners, SV6)
   const before = p.dispose;
   // (a Web Tile block playing here stops when the page goes, as on a tile post's page; no Autoplay here)
   ctx.auto = null;
-  p.dispose = () => { ctx.player?.stop(); for (const u of urls.splice(0)) URL.revokeObjectURL(u); if (before) before(); };
+  p.dispose = () => { ctx.player?.stop(); for (const f of cleanups.splice(0)) { try { f(); } catch { /* fine */ } } for (const u of urls.splice(0)) URL.revokeObjectURL(u); if (before) before(); };
   const status = h('p', { class: 'dv-status', role: 'status' }, 'Finding this post…');
   const page = h('div', { class: 'tp-page wq-page' }, status);
   p.el.append(page);
@@ -102,7 +104,7 @@ export function drawQuiltPage(ctx, target) {
     const handle = prof.handle || (await resolver.checkedHandle(did).catch(() => null)) || '';
     if (!alive()) return;
     const who = { did, handle, displayName: prof.displayName || '', avatar: prof.avatar || null };
-    const view = { ctx, q, who, site, urls, blur: !!prof.blur || q.adult, patchReads: new Map() };
+    const view = { ctx, q, who, site, urls, blur: !!prof.blur || q.adult, patchReads: new Map(), cleanups, seams: createSeamPool() };
     page.replaceChildren(q.webquilt ? drawPost(view) : drawOther(view));
     p.title = q.webquilt ? quiltTabTitle(q, handle) : (q.title || 'Not a webquilt post');
     p.state = 'ready';
@@ -350,25 +352,137 @@ function drawWebTile(view, w) {
 // exact version the post pins (a patch that has changed since keeps the card). Once its page says it's ready, it is
 // handed the block's settings (init, surface "view", Raku's light or dark) and then each picture the settings name,
 // fetched from the post author's own server and checked against its CID (media). Nothing it sends is answered.
+// Round 2 (SV1 to SV7): a static one, while "Start tiles in articles" is on (ctx.articleTiles), sits in the article with
+// no card instead (drawSeam); the switch turned either way redraws the block.
 function drawViewPatch(view, v, n, rec) {
   const { ctx } = view;
   const d = describeTile(rec);
   if (!d.ok || !n.patch.cid || rec.cid !== n.patch.cid) return drawUnknown(view, v, n);
   const box = h('div', { class: 'wq-tile wq-view' });
-  (async () => {
-    const acct = await ctx.resolver.account(n.patch.did);
-    const t = { uri: atUri(n.patch.did, n.patch.rkey), did: n.patch.did, rkey: n.patch.rkey };
-    const patchView = {
-      init: () => viewInit(v.attrs, v.schema, globalThis.document?.documentElement?.getAttribute('data-look') === 'dark' ? 'dark' : 'light'),
-      media: (send, alive) => sendPictures(view, v.pictures, send, alive),
-    };
-    const c = playCard(ctx, t, { patchView });
-    box.replaceChildren(c.el);
-    c.ready({ d, pds: acct.pds, alt: d.description || d.name || '' });
-    ctx.resolver.checkedHandle(n.patch.did).then((hd) => c.set({ by: hd || '' }));
-  })().catch(() => box.replaceChildren(drawUnknown(view, v, n)));
-  box.append(h('p', { class: 'post-note' }, 'Loading this block…'));
+  const t = { uri: atUri(n.patch.did, n.patch.rkey), did: n.patch.did, rkey: n.patch.rkey };
+  const media = (send, alive) => sendPictures(view, v.pictures, send, alive);
+  const showCard = () => {
+    box.className = 'wq-tile wq-view';
+    box.replaceChildren(h('p', { class: 'post-note' }, 'Loading this block…'));
+    (async () => {
+      const acct = await ctx.resolver.account(n.patch.did);
+      const patchView = { init: () => viewInit(v.attrs, v.schema, lookNow()), media };
+      const c = playCard(ctx, t, { patchView });
+      box.replaceChildren(c.el);
+      c.ready({ d, pds: acct.pds, alt: d.description || d.name || '' });
+      ctx.resolver.checkedHandle(n.patch.did).then((hd) => c.set({ by: hd || '' }));
+    })().catch(() => box.replaceChildren(drawUnknown(view, v, n)));
+  };
+  let seam = null;
+  const draw = () => {
+    if (seam) { seam.end(); seam = null; }
+    const slot = ctx.player?.current;
+    if (slot && box.contains(slot)) ctx.player.stop(slot);
+    const small = !ctx.player?.verdict || ctx.player.verdict(d.declaredBytes, t.uri) === 'start';
+    if (seamless(v, ctx.articleTiles?.on) && small && typeof IntersectionObserver === 'function' && ctx.player?.seam) seam = drawSeam(view, { v, n, d, t, box, showCard, media });
+    else showCard();
+  };
+  draw();
+  if (ctx.articleTiles && seamless(v, true)) {
+    const off = ctx.articleTiles.onChange(() => draw());
+    if (typeof off === 'function') view.cleanups.push(off);
+  }
+  view.cleanups.push(() => { if (seam) seam.end(); });
   return box;
+}
+const lookNow = () => (globalThis.document?.documentElement?.getAttribute('data-look') === 'dark' ? 'dark' : 'light');
+
+// SV2: Raku's colours now, each name in its palette resolved to a plain colour by the browser (a probe on the page).
+function themeNow() {
+  const probe = h('span', { hidden: true });
+  document.body.append(probe);
+  try {
+    return rakuTheme((name) => { probe.style.color = ''; probe.style.color = `var(${name})`; return probe.style.color ? getComputedStyle(probe).color : ''; });
+  } finally { probe.remove(); }
+}
+
+// A seamless view patch (round 2, SV1 to SV6): no card; a see-through frame of its own (ctx.player.seam, outside the
+// one-at-a-time player), started when the block comes into view and stopped once it has been fully out of view
+// WEBQUILT.seamAwayMs (its height kept, so the page doesn't move; back in view, it starts again). At most
+// WEBQUILT.seamMax at once on the page (view.seams): one with no room shows the card meanwhile, and goes seamless when
+// room comes, unless its card is playing. Its frame follows the height it reports (within 160 to 1200); none within
+// WEBQUILT.seamWaitMs: the manifest's height, else 420. A page that won't load: the card. init carries Raku's colours.
+function drawSeam(view, { v, n, d, t, box, showCard, media }) {
+  const { ctx } = view;
+  const id = Symbol(t.uri);
+  const holder = h('div', { class: 'wq-seam', 'data-tile': t.uri });
+  holder.style.height = `${WEBQUILT.embedHeight.min}px`;
+  let state = 'idle';             // idle | running | waiting (no room: the card) | paused | failed | ended
+  let run = null;                 // the frame's { stop }
+  let wait = null, away = null, inView = false;
+  const setHeight = (px) => { holder.style.height = `${seamHeight(px)}px`; holder.dataset.height = String(seamHeight(px)); };
+  const showHolder = () => { box.className = 'wq-tile wq-view wq-seam-box'; if (holder.parentNode !== box) box.replaceChildren(holder); };
+  const stopFrame = () => {
+    clearTimeout(wait);
+    if (run) { run.stop(); run = null; }
+    holder.classList.remove('wq-seam-on');
+  };
+  const start = async () => {
+    if (state === 'ended' || state === 'failed') { view.seams.done(id); return; }
+    // room came while the card was showing: not if someone pressed its Play here meanwhile
+    if (state === 'waiting') {
+      const slot = ctx.player.current;
+      if ((slot && box.contains(slot)) || !inView) { view.seams.done(id); return; }
+    }
+    state = 'running';
+    showHolder();
+    let pds;
+    try { ({ pds } = await ctx.resolver.account(n.patch.did)); } catch { fail(); return; }
+    if (state !== 'running') return;
+    let sized = false;
+    const reveal = () => holder.classList.add('wq-seam-on');
+    wait = setTimeout(() => { if (state === 'running' && !sized) { setHeight(v.height || WEBQUILT.embedHeight.fallback); reveal(); } }, WEBQUILT.seamWaitMs);
+    run = ctx.player.seam({
+      holder, uri: t.uri, did: t.did, pds, d,
+      patchView: { init: () => viewInit(v.attrs, v.schema, lookNow(), themeNow()), media },
+      onSize: (px) => { if (state !== 'running') return; sized = true; setHeight(px); reveal(); },
+      onFail: () => fail(),
+    });
+  };
+  const fail = () => {
+    stopFrame();
+    view.seams.done(id);
+    state = 'failed';
+    observer.disconnect();
+    showCard();                   // (a failed load: today's card back)
+  };
+  const want = () => {
+    if (state !== 'idle' && state !== 'paused' && state !== 'waiting') return;
+    if (!view.seams.ask(id, () => start())) { if (state !== 'waiting') { state = 'waiting'; showCard(); } }
+  };
+  const observer = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      inView = en.isIntersecting;
+      if (inView) {
+        clearTimeout(away); away = null;
+        want();
+      } else if (!away) {
+        away = setTimeout(() => {
+          away = null;
+          if (inView) return;
+          if (state === 'running') { stopFrame(); view.seams.done(id); state = 'paused'; }
+          else if (state === 'waiting') view.seams.done(id);      // (no longer asking; its card stays until it's back)
+        }, WEBQUILT.seamAwayMs);
+      }
+    }
+  }, { rootMargin: '120px 0px' });
+  showHolder();
+  observer.observe(box);
+  return {
+    end() {
+      if (state === 'ended') return;
+      state = 'ended';
+      clearTimeout(away);
+      observer.disconnect();
+      stopFrame();
+      view.seams.done(id);
+    },
+  };
 }
 
 // The pictures for a view patch, one at a time in the block's order: from the post author's server, a picture kind

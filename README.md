@@ -861,18 +861,31 @@ Decisions: `claude/raku-write-posts-plan.md` (WP1 to WP13; the mockup `claude/ra
   bytes checked against its CID (`WEBQUILT.viewPictures`, `viewBytes`). Nothing it sends is answered. The patch draws
   itself in its own frame; nothing of its HTML reaches Raku's page. Patches without the word keep the card.
   First one: the badge flipper (`C:\thunderbird-cafe\badge-flipper-patch`).
+- **Seamless patches, tiles in articles (Dec 20, round 2, claude/webquilt-view-patch-plan.md, SV1 to SV7):** a view
+  patch whose `ing.webquilt.patch.tier` is `static` sits in the article with no card: a see-through frame of its own
+  (`runSeam` in `app.js`, outside the one-at-a-time player), started when the block scrolls into view and stopped once
+  it has been fully out of view a few seconds (its height kept; back in view it starts again), at most four at once on a
+  page (a fifth shows its card meanwhile). Its `init` also carries `theme`: Raku's colours under webquilting's theme
+  names (`--wq-color-bg`, `-text`, `-accent`, `-accent-fg`, `-muted`, `-border`, `-surface`, from `WEBQUILT.theme`,
+  read as the current look has them). The frame follows the height the patch reports, `{ wq: 0, type: "size", height }`,
+  within 160 to 1200; none within 4 s: the manifest's `sizing.height`, else 420. A page that won't load: the card. The
+  frame's colour scheme is `light` in both looks (the loader's page and the patch name none; a mismatch makes browsers
+  paint the frame opaque). `theme` and `size` are working names, Chuck's to name. **"Start tiles in articles"** (the
+  account menu, under Autoplay; `ARTICLE_TILES`, on unless turned off) switches it off: then each waits for Play here in
+  its card. Interactive (`frame`) view patches and Web Tile blocks keep the card. The About page and Discover say these
+  are the exception to "nothing runs until you ask".
 - **Around it (WQ4, WQ8, WQ9):** Raku's own look; the title, author, the date in the reader's own time zone, "See it on
   its site"; the tab named by the title, or "Note by @handle" / "Reply by @handle"; a reply's "Open what it answers". A
   hidden author hides the post; adult labels (the account's or the post's own) blur its photos; a patch tile on the
   hide list turns only its block into "This block isn't shown."; a content warning veils the post.
-- **Later:** reactions and replies under a post, read only (round 2, WQ10); the site's icon in the tab; view patches
-  starting by themselves (perhaps static ones); a source tile's `query` mode (`data` for patches like the Photo wave).
+- **Later:** reactions and replies under a post, read only (round 2, WQ10); the site's icon in the tab; a source tile's `query` mode (`data` for patches like the Photo wave).
 - Code: `src/webquilt.js` (reading records, blocks, facets, patches, the address rule; no DOM), `src/quilt-page.js` (the
   page), `src/address.js` (`quilt-post`, `quilt-link`), `src/config.js` (`WEBQUILT`), `src/app.js` (the tab), `src/style.css`
   (`.wq-*`). Unit tests: `test/webquilt.test.mjs`, from the real records in `test/fixtures/webquilt/`. Browser:
   `python3 test/browser/check_webquilt.py <work folder>` (bundles Raku itself; stand-in servers; screens only);
   `python3 test/browser/check_view_patch.py <work folder> <tiles-loading-server folder>` (the badge flipper's own files
-  from `test/fixtures/badge-flipper/` played in a post through the loader replica, port 80).
+  from `test/fixtures/badge-flipper/`, version 3, played in a post through the loader replica, port 80: seamless, the
+  fallbacks, four at once, the switch, and the card when it's off).
 
 ## Named colours (light-mode groundwork, Nov 2026)
 

@@ -9,7 +9,8 @@
 # in its text drawn as text, "Open what it answers" opening the post) and a note (its tab title); a photo over 5 MB behind
 # "Show photo", one that doesn't match its CID refused, a hidden patch tile's block, a hidden author, a content warning,
 # an adult-labelled account's blurred photo, a Leaflet document's card, a post that isn't there; the light look and a
-# phone. A patch with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5): the tile's card with Play here and the
+# phone. A patch with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5; "Start tiles in articles" off here, so
+# not seamless: check_view_patch.py plays those): the tile's card with Play here and the
 # new-tab arrow; pinned to a version that has changed, or without the manifest word, today's card; hidden, its block not
 # shown. Tiles don't run here (screens only).
 #
@@ -208,6 +209,9 @@ try:
         b = pw.chromium.launch()
         def new_ctx(**kw):
             c = b.new_context(**({'viewport': {'width': 1280, 'height': 900}, 'color_scheme': 'dark'} | kw))
+            # Screens only, with no loader: "Start tiles in articles" off, so view patches show their card (round 1).
+            # The seamless ones (round 2) are played end to end in check_view_patch.py.
+            c.add_init_script("try { localStorage.setItem('raku-article-tiles', 'off'); } catch {}")
             for host in ['https://plc.directory/**', 'https://public.api.bsky.app/**', 'https://pds.fakepds.net/**', 'https://lexicographer.space/**',
                          'https://cdn.bsky.app/**', 'https://appmosphe.re/**', 'https://typeahead.waow.tech/**', 'https://relay1.us-east.bsky.network/**', 'https://thunderbird.cafe/**']:
                 c.route(host, route)

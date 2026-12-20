@@ -128,10 +128,12 @@ export function tabFor(trail, wayUri) {
 /**
  * The "Autoplay tiles" choice (AU1: off by default; remembered in this browser, as the post-app choice is; AU5: the
  * switch is in Tile posts' header and the account menu, both reading and writing this). { on, set(on), onChange(fn) }.
+ * Also "Start tiles in articles" (claude/webquilt-view-patch-plan.md, SV7): its own key, and on until turned off
+ * (fallback: what it is when this browser has never chosen).
  */
-export function createAutoplaySetting({ storage = null, key = AUTOPLAY.key } = {}) {
-  let on = false;
-  try { on = storage?.getItem(key) === 'on'; } catch { on = false; }
+export function createAutoplaySetting({ storage = null, key = AUTOPLAY.key, fallback = false } = {}) {
+  let on = !!fallback;
+  try { const v = storage?.getItem(key); on = v === 'on' || (v !== 'off' && !!fallback); } catch { on = !!fallback; }
   const listeners = new Set();
   return {
     get on() { return on; },

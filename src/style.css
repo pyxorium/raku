@@ -1575,6 +1575,15 @@ h2.wq-h { font-size: 22px; } h3.wq-h { font-size: 19px; } h4.wq-h, h5.wq-h, h6.w
 .wq-patch-icon { flex: none; width: 40px; height: 40px; border-radius: 8px; overflow: hidden; background: var(--pic); }
 .wq-patch-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .wq-tile .tp-card { margin: 0; }
+/* Seamless view patches (claude/webquilt-view-patch-plan.md, round 2): no card, a see-through frame as tall as the patch
+   says (quilt-page.js sets the height), growing and shrinking smoothly; shown once it has said its height. The frame's
+   colour scheme is light, as the loader's page and the patch's are (they name none), in both looks: a frame whose
+   colour scheme differs from its page's is painted opaque by browsers, and Raku's page names "light dark" (index.html),
+   so "normal" here would be dark in the dark look. */
+.wq-seam { position: relative; transition: height .22s ease; }
+.wq-seam-frame { display: block; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: light; opacity: 0; transition: opacity .2s ease; }
+.wq-seam.wq-seam-on .wq-seam-frame { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .wq-seam, .wq-seam-frame { transition: none; } }
 .wq-tile-caption { margin-top: 6px; }
 .wq-card-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .wq-play { border-color: var(--glaze-btn); }
@@ -1754,6 +1763,7 @@ h2.wq-h { font-size: 22px; } h3.wq-h { font-size: 19px; } h4.wq-h, h5.wq-h, h6.w
 .acct-autoplay { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 10px 0 0; border-top: 1px solid var(--edge); }
 .acct-autoplay-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .acct-autoplay + .acct-install, .acct-autoplay + .acct-about { margin-top: 8px; padding-top: 8px; border-top: 0; }
+.acct-autoplay + .acct-article-tiles { margin-top: 8px; padding-top: 8px; border-top: 0; }
 /* Character in tiles (claude/raku-atmochi-sprites-plan.md, AS1, AS3): the Look row's joined choice (rpg.actor · Atmochi ·
    Off), then a line saying what the chosen one gives, then the small line. The choice goes under its label when the
    menu is too narrow for both. */

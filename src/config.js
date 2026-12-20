@@ -588,7 +588,22 @@ export const WEBQUILT = Object.freeze({
   // pictures handed over in media: at most viewPictures of them, found up to viewDepth deep in the block's settings,
   // each up to photoBytes, viewBytes in all (each fetched from the post author's server and checked against its CID).
   viewSurface: 'view', viewPictures: 40, viewDepth: 8, viewBytes: 30 * 1024 * 1024,
+  // Seamless (claude/webquilt-view-patch-plan.md, round 2, SV1 to SV7): a view patch whose tier is seamTier sits in the
+  // article with no card, in a see-through frame, started when it scrolls into view (while "Start tiles in articles" is
+  // on, ARTICLE_TILES), stopped once seamAwayMs fully out of view (its height kept), seamMax at once on a page (the
+  // others show the card until one stops). Its height is the one it reports (the size message), within embedHeight;
+  // none within seamWaitMs: the manifest's sizing.height, else embedHeight.fallback. theme: Raku's colours handed over in
+  // init, under webquilting's theme names (each read from the name in Raku's own palette, as the current look has it).
+  seamTier: 'static', seamMax: 4, seamWaitMs: 4000, seamAwayMs: 3000,
+  theme: Object.freeze({
+    '--wq-color-bg': '--stage', '--wq-color-text': '--text', '--wq-color-accent': '--glaze-btn', '--wq-color-accent-fg': '--glaze-ink',
+    '--wq-color-muted': '--muted', '--wq-color-border': '--line', '--wq-color-surface': '--card',
+  }),
 });
+// "Start tiles in articles" (claude/webquilt-view-patch-plan.md, SV7): tiles in articles (posts made of tiles, such as
+// webquilt posts) that only draw themselves start by themselves, without a card. On unless turned off, remembered in
+// this browser under key; a switch of its own in the account menu, under Autoplay (which is for tile posts only).
+export const ARTICLE_TILES = Object.freeze({ key: 'raku-article-tiles' });
 // Hearts on tile posts (claude/raku-hearts-plan.md, HT1 to HT15): cafe.thunderbird.tile.like records (the lexicon in
 // pyxorium/tile-posts) in each hearting account's own repo. Counted Raku's own way (HT1): the relay says which accounts
 // hold hearts, each one's hearts are read from its own server (pageSize at a time, at most pages pages), a few accounts

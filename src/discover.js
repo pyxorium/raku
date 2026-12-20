@@ -237,6 +237,7 @@ export function drawDiscover(ctx, { source = null, query = '' } = {}) {
   right.append(h('div', { class: 'dv-about' },
     h('p', {}, `Search looks at your shelf first, here in this browser, then asks ${SEARCH.name}.`),
     h('p', {}, 'Nothing on this page runs until you ask: a tile starts when you open its card or press Play here, or, if you turn on Autoplay, when its post has been on screen a moment.'),
+    h('p', {}, 'In articles (posts made of tiles), a tile that only draws itself starts as you scroll to it, unless you turn off \u201cStart tiles in articles\u201d in the account menu.'),
     h('p', {}, h('button', { type: 'button', class: 'linkish', onclick: () => tabs.go(tab.id, ABOUT_URI) }, 'About Raku \u2192'))));
 }
 

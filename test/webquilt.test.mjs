@@ -5,8 +5,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseTarget, opensHere } from '../src/address.js';
 import { createTabs } from '../src/tabs.js';
-import { WEBQUILT, pageCsp } from '../src/config.js';
-import { readQuilt, quiltBlocks, quiltSegments, quiltPatch, photoChoice, sitesLink, findByPath, siteAddress, quiltDate, quiltTabTitle, blobOf, canPlayHere, embedHeight, webTileOf, patchIconCid, canShowItself, viewPictures, viewInit, viewMedia } from '../src/webquilt.js';
+import { WEBQUILT, ARTICLE_TILES, pageCsp } from '../src/config.js';
+import { createAutoplaySetting } from '../src/play-here.js';
+import { ARTICLE_LINE } from '../src/about-page.js';
+import { readQuilt, quiltBlocks, quiltSegments, quiltPatch, photoChoice, sitesLink, findByPath, siteAddress, quiltDate, quiltTabTitle, blobOf, canPlayHere, embedHeight, webTileOf, patchIconCid, canShowItself, viewPictures, viewInit, viewMedia,
+  seamless, readSize, seamHeight, rakuTheme, manifestHeight, createSeamPool } from '../src/webquilt.js';
 import { findDocument, sendPictures } from '../src/quilt-page.js';
 import { rawCid } from '../src/tables/pinned.js';
 
@@ -443,8 +446,115 @@ test("a view patch's pictures come from the post author's server, checked agains
 test('a view patch plays through the post player, answered with init and media on each ready (source check)', () => {
   const app = source('src/app.js');
   assert.match(app, /if \(pane\.patchView\) \{ fromPatchView\(pane, d\); return; \}/, "the playing post's frame goes to fromPatchView first");
-  assert.match(app, /function fromPatchView\(pane, d\) \{\n\s+if \(d\.action !== READY\) return;/, 'only data-ready is answered');
+  assert.match(app, /function fromPatchView\(pane, d\) \{\n\s+if \(pane\.seam && d\.action === UP\) \{[^\n]*readSize\(d\.payload\)[^\n]*return; \}\n\s+if \(d\.action !== READY\) return;/,
+    'only data-ready is answered (and, from a seamless patch, its size)');
   const page = source('src/quilt-page.js');
   assert.match(page, /rec\.cid !== n\.patch\.cid\) return drawUnknown/, 'only the exact version the post pins plays');
   assert.match(source('src/discover.js'), /player\.play\(\{[^}]*patchView \}\)/);
+});
+
+// ---------- round 2: seamless view patches (claude/webquilt-view-patch-plan.md, SV1 to SV7) ----------
+
+test('only a static view patch goes seamless, and only while "Start tiles in articles" is on (SV4, SV7)', () => {
+  const v = quiltPatch(flipperBlock({}), flipperRecord());
+  assert.equal(v.tier, 'static');
+  assert.equal(seamless(v, true), true);
+  assert.equal(seamless(v, false), false, 'switched off: the card');
+  const framed = flipperRecord(['view']);
+  framed.value.tile['ing.webquilt.patch'].tier = 'frame';
+  assert.equal(seamless(quiltPatch(flipperBlock({}), framed), true), false, 'an interactive (frame) patch keeps the card');
+  const untiered = flipperRecord(['view']);
+  delete untiered.value.tile['ing.webquilt.patch'].tier;
+  assert.equal(seamless(quiltPatch(flipperBlock({}), untiered), true), false);
+  assert.equal(seamless(quiltPatch(flipperBlock({}), flipperRecord([])), true), false, 'no view word: the unknown card');
+  assert.equal(seamless({ kind: 'tile', tier: 'static' }, true), false, 'a Web Tile block (Pong) keeps the card');
+});
+
+test('"Start tiles in articles" is on until this browser turns it off; Autoplay stays off until turned on', () => {
+  const store = new Map();
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) };
+  const articles = createAutoplaySetting({ storage, key: ARTICLE_TILES.key, fallback: true });
+  const autoplay = createAutoplaySetting({ storage });
+  assert.equal(articles.on, true);
+  assert.equal(autoplay.on, false);
+  articles.set(false);
+  assert.equal(store.get('raku-article-tiles'), 'off');
+  assert.equal(createAutoplaySetting({ storage, key: ARTICLE_TILES.key, fallback: true }).on, false, 'remembered');
+  assert.equal(createAutoplaySetting({ storage: { getItem: () => { throw new Error('no'); } }, key: ARTICLE_TILES.key, fallback: true }).on, true);
+  // the menu and the About page say so
+  const menu = source('src/account-menu.js');
+  assert.match(menu, /'Start tiles in articles'/);
+  assert.match(menu, /parts\.push\(lookRows\(\), autoplayRow\(\), articleRow\(\)/, 'under Autoplay');
+  assert.match(source('src/app.js'), /createAutoplaySetting\(\{ storage, key: ARTICLE_TILES\.key, fallback: true \}\)/);
+  assert.match(ARTICLE_LINE, /Start tiles in articles/);
+  assert.match(source('src/discover.js'), /Start tiles in articles/);
+});
+
+test("the init carries Raku's colours as a theme only when given; the size message is read loosely (SV2, SV3)", () => {
+  const schema = { type: 'object', properties: {} };
+  const theme = { '--wq-color-bg': 'rgb(23, 20, 17)' };
+  assert.deepEqual(viewInit({}, schema, 'dark', theme).theme, theme);
+  assert.equal('theme' in viewInit({}, schema, 'dark'), false, 'a card gets none, as before');
+  assert.equal('theme' in viewInit({}, schema, 'dark', {}), false);
+  assert.equal(readSize({ wq: 0, type: 'size', height: 212.4 }), 213);
+  for (const bad of [null, {}, { wq: 1, type: 'size', height: 10 }, { wq: 0, type: 'size', height: '10' }, { wq: 0, type: 'size', height: -1 },
+    { wq: 0, type: 'size', height: Infinity }, { wq: 0, type: 'init' }]) assert.equal(readSize(bad), null, JSON.stringify(bad));
+  assert.deepEqual([seamHeight(20), seamHeight(212), seamHeight(5000), seamHeight('x')], [160, 212, 1200, 160]);
+});
+
+test("Raku's theme: each of webquilting's names from its own palette name; bad or empty values left out", () => {
+  const palette = { '--stage': 'rgb(23, 20, 17)', '--text': 'rgb(239, 230, 216)', '--glaze-btn': 'rgb(47, 165, 150)', '--glaze-ink': 'rgb(6, 32, 28)',
+    '--muted': 'rgb(185, 173, 156)', '--line': 'rgb(82, 70, 59)', '--card': 'rgb(34, 29, 25)' };
+  const t = rakuTheme((n) => palette[n]);
+  assert.deepEqual(Object.keys(t), ['--wq-color-bg', '--wq-color-text', '--wq-color-accent', '--wq-color-accent-fg', '--wq-color-muted', '--wq-color-border', '--wq-color-surface']);
+  assert.equal(t['--wq-color-accent'], 'rgb(47, 165, 150)');
+  const bad = rakuTheme((n) => (n === '--text' ? 'red; background: url(x)' : n === '--card' ? '' : n === '--muted' ? (() => { throw new Error('x'); })() : 'rgb(1, 2, 3)'));
+  assert.equal('--wq-color-text' in bad, false);
+  assert.equal('--wq-color-surface' in bad, false);
+  assert.equal('--wq-color-muted' in bad, false);
+  // every name it reads is one of Raku's own (src/style.css :root)
+  const css = source('src/style.css');
+  for (const ours of Object.values(WEBQUILT.theme)) assert.match(css, new RegExp(`\\n\\s+${ours}: `), ours);
+});
+
+test("no height from the patch: the manifest's, else 420 (SV6)", () => {
+  const v = quiltPatch(flipperBlock({}), flipperRecord(['view'], { sizing: { fit: 'height', height: 420 } }));
+  assert.equal(v.height, 420);
+  assert.equal(manifestHeight({ sizing: { height: 9000 } }), 1200);
+  assert.equal(manifestHeight({ sizing: { height: 'tall' } }), 0);
+  assert.equal(manifestHeight({}), 0);
+  assert.equal(WEBQUILT.embedHeight.fallback, 420);
+  assert.equal(WEBQUILT.seamMax, 4);
+});
+
+test('at most four at once on a page; the next waiting one starts when one stops (SV6)', () => {
+  const pool = createSeamPool({ max: 4 });
+  const started = [];
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const results = ids.map((id) => pool.ask(id, () => started.push(id)));
+  assert.deepEqual(results, [true, true, true, true, false, false]);
+  assert.deepEqual(started, ['a', 'b', 'c', 'd']);
+  assert.equal(pool.ask('a', () => started.push('a again')), true, 'asking again while running starts nothing');
+  pool.done('f');                            // no longer wanted (scrolled away while waiting)
+  pool.done('b');
+  assert.deepEqual(started, ['a', 'b', 'c', 'd', 'e']);
+  assert.equal(pool.running, 4);
+  pool.done('zzz');
+  assert.equal(pool.running, 4);
+  pool.done('a'); pool.done('c');
+  assert.equal(pool.running, 2);
+  assert.equal(pool.waiting, 0);
+});
+
+test('seamless patches run outside the one-at-a-time player, in see-through frames (source check)', () => {
+  const app = source('src/app.js');
+  assert.match(app, /for \(const s of seams\) if \(s\.frame && s\.frame\.contentWindow === e\.source\) \{ fromPatchView\(s, d\); return; \}/);
+  assert.match(app, /seam: runSeam,/);
+  assert.doesNotMatch(app.slice(app.indexOf('function runSeam('), app.indexOf('// PH4: the keys go to the tile')), /postSlots|playing =/, 'not the post player');
+  const page = source('src/quilt-page.js');
+  assert.match(page, /seamless\(v, ctx\.articleTiles\?\.on\)/);
+  assert.match(page, /onFail: \(\) => fail\(\)/);
+  assert.match(page, /showCard\(\);\s+\/\/ \(a failed load: today's card back\)/);
+  const css = source('src/style.css');
+  assert.match(css, /\.wq-seam-frame \{[^}]*background: transparent;[^}]*color-scheme: light;/);
 });

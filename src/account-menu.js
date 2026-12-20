@@ -24,7 +24,7 @@ export const MENU_REASONS = Object.freeze({
 /** The line under the choices (AS8: general words). */
 export const CHARACTER_SMALL = 'Tiles you play learn which account is playing (its handle) and get your character. Off: they hear that no one is signed in.';
 
-export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbout = null, install = null, autoplay = null, look = null, character = null,
+export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbout = null, install = null, autoplay = null, articleTiles = null, look = null, character = null,
   characterNotes = null, noteFor = null, onWorlds = null, onTiles = null }) {
   const button = h('button', { type: 'button', class: 'account-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => toggle() });
   const panel = h('div', { class: 'account-menu', hidden: true, role: 'dialog', 'aria-label': 'Your accounts' });
@@ -76,6 +76,11 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
     h('span', { class: 'acct-autoplay-words' }, h('span', {}, 'Autoplay tile posts'),
       h('span', { class: 'small' }, 'A post\u2019s tile starts once it\u2019s been on screen a moment; silent and without the keys until you click it.')),
     switchButton(autoplay, 'Autoplay tile posts')) : null);
+  // SV7 (claude/webquilt-view-patch-plan.md): tiles in articles that only draw themselves; on unless turned off.
+  const articleRow = () => (articleTiles ? h('div', { class: 'acct-autoplay acct-article-tiles' },
+    h('span', { class: 'acct-autoplay-words' }, h('span', {}, 'Start tiles in articles'),
+      h('span', { class: 'small' }, ARTICLE_TILES_SMALL)),
+    switchButton(articleTiles, 'Start tiles in articles')) : null);
   // LM7: Match device · Light · Dark, the current one filled. LM14: the six light styles as round swatches (each its
   // style's strip with a dot of its turquoise). LM18: two lines that never move ("Light style:", a palette bar, the name;
   // the swatches always on the line below); pointing at a swatch with the mouse, or tabbing to it, shows its name
@@ -153,7 +158,7 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
       const f = form({ label: 'Sign in' });
       parts.push(h('p', { class: 'small' }, 'Browsing never needs a sign-in.'), f.el,
         h('p', { class: 'rk-promise' }, SIGNIN_PROMISE), installRow(), aboutRow());
-      parts.splice(parts.length - 2, 0, lookRows(), autoplayRow());
+      parts.splice(parts.length - 2, 0, lookRows(), autoplayRow(), articleRow());
       panel.replaceChildren(...parts.filter(Boolean));
       return f;
     }
@@ -182,7 +187,7 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
     parts.push(characterRow(cur));
     parts.push(h('p', { class: 'rk-promise' }, SIGNIN_PROMISE));
     if (cur) parts.push(h('button', { type: 'button', class: 'acct-out', onclick: async () => { const hd = cur.handle; await auth.signOut(cur.did); draw(); say(`Signed out @${hd}.`); } }, `Sign out @${cur.handle}`));
-    parts.push(lookRows(), autoplayRow(), installRow(), aboutRow());
+    parts.push(lookRows(), autoplayRow(), articleRow(), installRow(), aboutRow());
     panel.replaceChildren(...parts.filter(Boolean));
     return f;
   }
@@ -215,6 +220,7 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
   auth.onChange(() => draw());
   if (install) install.onChange(() => draw());
   if (autoplay) autoplay.onChange(() => draw());
+  if (articleTiles) articleTiles.onChange(() => draw());
   // A new look, or another character, draws the menu again; the button just pressed keeps the focus (keyboard, screen
   // readers).
   const drawKeepingFocus = () => {
@@ -228,6 +234,9 @@ export function createAccountMenu({ auth, moderation, keepForReturn, say, onAbou
   draw();
   return { button, panel, toggle, draw, openFor, whenClosed };
 }
+
+/** What the "Start tiles in articles" switch does (SV7), under its name in the account menu. */
+export const ARTICLE_TILES_SMALL = 'In posts made of tiles, a tile that only draws itself starts as you scroll to it, without a card. Off: each waits for Play here.';
 
 /** An on/off switch for the Autoplay choice (AU5), drawn the same in the account menu and Tile posts' header. */
 export function switchButton(autoplay, label) {

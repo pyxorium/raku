@@ -1,5 +1,10 @@
-/* Badge flipper: the view page only (not part of the post). Light by default; dark when the host says so
-   (ui.colorScheme -> html[data-scheme="dark"]) or, with no word from the host, when the system prefers it. */
+/* Badge flipper: the view page only (not part of the post). Its colours are webquilting's theme names (--wq-color-*).
+   - In a host's own page (seamless: the host sent a theme, html[data-host="seamless"]): the host's colours, set on <html>
+     by view.js, and no background at all, so the host's page shows through; no colour-scheme of its own either, since a
+     frame whose colour scheme differs from its host's gets an opaque backdrop in browsers. The page is as tall as what
+     it draws, and tells the host (the size message).
+   - In a card (no theme): its own background, light by default, dark when the host says so (ui.colorScheme ->
+     html[data-scheme="dark"]) or, with no word from the host, when the system prefers it; centred in the frame. */
 
 :root {
   --wq-color-bg: #ffffff;
@@ -33,6 +38,8 @@
   --wq-color-surface: #23252b;
   color-scheme: dark;
 }
+/* Seamless: after the rules above, so it wins over them. */
+:root[data-host="seamless"] { color-scheme: normal; }
 
 html, body {
   margin: 0;
@@ -40,6 +47,10 @@ html, body {
   color: var(--wq-color-text);
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+:root[data-host="seamless"],
+:root[data-host="seamless"] body { background: transparent; }
+:root[data-host="seamless"] body { overflow: hidden; }
+
 #bf-root {
   min-height: 100vh;
   display: grid;
@@ -47,69 +58,75 @@ html, body {
   box-sizing: border-box;
   padding: 12px;
 }
+:root[data-host="seamless"] #bf-root {
+  min-height: 0;
+  display: block;
+  padding: 0;
+}
 
 /* Waiting or no-host note. */
 .bf-note { max-width: 28rem; text-align: center; }
 .bf-note p { margin: 0.25rem 0; color: var(--wq-color-muted); }
 .bf-note .bf-note-title { color: var(--wq-color-text); font-weight: 600; font-size: 1.05rem; }
+:root[data-host="seamless"] .bf-note { margin: 0 auto; padding: 1rem 0; }
 
-/* Live: one badge at a time, the others faded out beneath it. */
-.bf-live {
-  --bf-cap: 300px;
-  --bf-live: min(var(--bf-cap), calc(100vw - 48px), calc(100vh - 110px));
-  padding: 0;
+/* The fan, as in the post (style.css); here each badge can be clicked. */
+.bf .bf-card { cursor: pointer; }
+.bf .bf-card:focus-visible { outline: none; }
+.bf .bf-card:focus-visible img { outline: 2px solid var(--wq-color-accent); outline-offset: 3px; }
+.bf.bf-away { display: none; }
+/* A picture whose bytes haven't come (or never will: the host checks each against its CID): the badge's blank card,
+   not the browser's alt text. */
+.bf-card img:not([src]), .bf-big:not([src]) { visibility: hidden; }
+.bf-card:has(> img:not([src])), .bf-big-box:has(> .bf-big:not([src])) { background: var(--wq-color-surface); border-radius: var(--wq-radius, 10px); }
+
+/* Forward: one badge large, the arrows and dots under it. */
+.bf-front {
+  --bf-cap: 360px;
+  --bf-big: min(var(--bf-cap), calc(100vw - 48px), calc(100vh - 110px));
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 10px;
+  padding: 14px 12px 16px;
   outline: none;
 }
-.bf-live.bf-small { --bf-cap: 220px; }
-.bf-live.bf-large { --bf-cap: 420px; }
-.bf-live:focus-visible { outline: 2px solid var(--wq-color-accent); outline-offset: 6px; border-radius: 6px; }
+.bf-front[hidden] { display: none; }
+:root[data-host="seamless"] .bf-front { --bf-big: min(var(--bf-cap), calc(100vw - 48px)); }
+.bf-small ~ .bf-front { --bf-cap: 260px; }
+.bf-large ~ .bf-front { --bf-cap: 460px; }
 
-/* A wide, short frame (Raku's 16:9 slot, a phone in a post): the badge on the left, the controls beside it. */
+/* In a card's wide, short frame (Raku's 16:9 slot, before round 2): the badge on the left, the controls beside it. */
 @media (min-aspect-ratio: 5/4) {
-  .bf-live {
-    --bf-live: min(var(--bf-cap), calc(100vh - 24px), calc(100vw - 190px));
+  :root:not([data-host="seamless"]) .bf-front {
+    --bf-big: min(var(--bf-cap), calc(100vh - 24px), calc(100vw - 190px));
     grid-template-columns: auto minmax(0, 220px);
     grid-template-rows: auto auto;
     align-items: center;
     column-gap: 18px;
     row-gap: 8px;
+    padding: 0;
   }
-  .bf-live .bf-cards { grid-row: 1 / span 2; }
-  .bf-live .bf-controls { grid-column: 2; grid-row: 1; align-self: end; flex-wrap: wrap; justify-content: center; row-gap: 8px; }
-  .bf-live .bf-dots { order: 3; flex-basis: 100%; max-width: 136px; }
-  .bf-live .bf-counter { grid-column: 2; grid-row: 2; align-self: start; white-space: normal; max-width: 220px; }
+  :root:not([data-host="seamless"]) .bf-front .bf-big-box { grid-row: 1 / span 2; }
+  :root:not([data-host="seamless"]) .bf-front .bf-controls { grid-column: 2; grid-row: 1; align-self: end; flex-wrap: wrap; justify-content: center; row-gap: 8px; }
+  :root:not([data-host="seamless"]) .bf-front .bf-dots { order: 3; flex-basis: 100%; max-width: 136px; }
+  :root:not([data-host="seamless"]) .bf-front .bf-counter { grid-column: 2; grid-row: 2; align-self: start; white-space: normal; max-width: 220px; }
+  :root:not([data-host="seamless"]) .bf-front .bf-close { top: 0; right: 0; }
 }
 
-.bf-live .bf-cards {
-  display: grid;
-  width: var(--bf-live);
-  height: var(--bf-live);
+.bf-big-box { width: var(--bf-big); height: var(--bf-big); cursor: pointer; transform-origin: center; }
+.bf-big {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: var(--wq-radius, 12px);
+  background: var(--wq-color-surface);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 12px 32px rgba(0, 0, 0, 0.22);
 }
-/* Stronger than the post's fan (rotations, overlaps) so every card sits flat in one place. */
-.bf.bf-live .bf-cards .bf-card {
-  grid-area: 1 / 1;
-  width: var(--bf-live);
-  margin: 0;
-  transform: none;
-  opacity: 0;
-  cursor: pointer;
-  transition: opacity 320ms ease, transform 320ms ease;
-  pointer-events: none;
-}
-.bf.bf-live .bf-cards .bf-card.bf-on {
-  opacity: 1;
-  pointer-events: auto;
-  z-index: 1;
-}
-.bf.bf-live .bf-cards .bf-card:hover { transform: scale(1.02); }
-.bf.bf-live.bf-calm .bf-cards .bf-card { transition: none; }
-.bf.bf-live.bf-calm .bf-cards .bf-card:hover { transform: none; }
 
 .bf-controls { display: flex; align-items: center; gap: 10px; }
-.bf-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: calc(var(--bf-live) - 70px); }
+.bf-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: calc(var(--bf-big) - 70px); }
 .bf-dot {
   width: 10px;
   height: 10px;
@@ -133,9 +150,10 @@ html, body {
 }
 .bf-step:hover, .bf-dot:hover { border-color: var(--wq-color-accent); }
 .bf-dot:focus-visible, .bf-step:focus-visible { outline: 2px solid var(--wq-color-accent); outline-offset: 2px; }
+.bf-close { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; font-size: 17px; }
 .bf-counter {
   margin: 0;
-  max-width: var(--bf-live);
+  max-width: var(--bf-big);
   text-align: center;
   font-size: 0.85rem;
   color: var(--wq-color-muted);
@@ -145,6 +163,5 @@ html, body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bf.bf-live .bf-cards .bf-card { transition: none; }
-  .bf.bf-live .bf-cards .bf-card:hover { transform: none; }
+  .bf-big-box { animation: none; }
 }

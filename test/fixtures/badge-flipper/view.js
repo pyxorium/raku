@@ -48,6 +48,16 @@ var WQ = 0;
 var DATA_JS = "/.well-known/web-tiles/data.js";
 var RAW_CID2 = /^[a-z0-9]+$/i;
 var BLOB_REF = /^blob-ref:([a-z0-9]+)$/i;
+var THEME_KEYS = Object.freeze([
+  "--wq-color-bg",
+  "--wq-color-text",
+  "--wq-color-accent",
+  "--wq-color-accent-fg",
+  "--wq-color-muted",
+  "--wq-color-border",
+  "--wq-color-surface"
+]);
+var COLOUR = /^[#a-z0-9(),.%\s/+-]{1,64}$/i;
 function stepper(n) {
   const size = Math.max(0, n | 0);
   return {
@@ -56,19 +66,33 @@ function stepper(n) {
     clamp: (i) => size ? Math.min(Math.max(0, i | 0), size - 1) : 0
   };
 }
-function readMessage(raw) {
+function okColour(v, supports = globalThis.CSS && typeof globalThis.CSS.supports === "function" ? (x) => globalThis.CSS.supports("color", x) : null) {
+  if (typeof v !== "string" || !COLOUR.test(v.trim()) || /url|var|expression/i.test(v)) return false;
+  return supports ? !!supports(v.trim()) : true;
+}
+function readTheme(raw, supports) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  for (const k of THEME_KEYS) if (okColour(raw[k], supports)) out[k] = raw[k].trim();
+  return Object.keys(out).length ? out : null;
+}
+function readMessage(raw, supports) {
   if (!raw || typeof raw !== "object" || raw.wq !== WQ || typeof raw.type !== "string") return null;
   if (raw.type === "init") {
     return {
       type: "init",
       surface: typeof raw.surface === "string" ? raw.surface : "",
       attrs: raw.attrs && typeof raw.attrs === "object" ? raw.attrs : {},
-      scheme: raw.ui && (raw.ui.colorScheme === "dark" || raw.ui.colorScheme === "light") ? raw.ui.colorScheme : null
+      scheme: raw.ui && (raw.ui.colorScheme === "dark" || raw.ui.colorScheme === "light") ? raw.ui.colorScheme : null,
+      theme: readTheme(raw.theme, supports)
     };
   }
   if (raw.type === "attrs") return { type: "attrs", attrs: raw.attrs && typeof raw.attrs === "object" ? raw.attrs : {} };
   if (raw.type === "media") return { type: "media", blobs: raw.blobs && typeof raw.blobs === "object" ? raw.blobs : {} };
   return null;
+}
+function sizeMessage(height) {
+  return { wq: WQ, type: "size", height: Math.max(0, Math.ceil(height)) };
 }
 function asBlob(v) {
   if (typeof Blob !== "undefined" && v instanceof Blob) return v;
@@ -77,11 +101,28 @@ function asBlob(v) {
   if (ArrayBuffer.isView(v)) return new Blob([v]);
   return null;
 }
-function createView({ doc, root, urls = globalThis.URL, reducedMotion = () => false }) {
-  const state = { started: false, attrs: null, index: 0, count: 0, urls: /* @__PURE__ */ new Map() };
+function createView({ doc, root, urls = globalThis.URL, reducedMotion = () => false, send = () => {
+} }) {
+  const state = { started: false, attrs: null, index: 0, count: 0, open: false, keys: false, urls: /* @__PURE__ */ new Map(), seamless: false, lastHeight: -1 };
   let live = null;
   function setScheme(scheme) {
     if (scheme) doc.documentElement.dataset.scheme = scheme;
+  }
+  function setTheme(theme) {
+    const s = doc.documentElement.style;
+    for (const k of THEME_KEYS) s.removeProperty(k);
+    state.seamless = !!theme;
+    if (theme) {
+      doc.documentElement.dataset.host = "seamless";
+      for (const [k, v] of Object.entries(theme)) s.setProperty(k, v);
+    } else delete doc.documentElement.dataset.host;
+  }
+  function measure() {
+    if (!state.started) return;
+    const h = Math.ceil(root.getBoundingClientRect().height);
+    if (h === state.lastHeight) return;
+    state.lastHeight = h;
+    send(sizeMessage(h));
   }
   function note(title, words) {
     const box = doc.createElement("div");
@@ -94,6 +135,7 @@ function createView({ doc, root, urls = globalThis.URL, reducedMotion = () => fa
     box.append(h, p);
     root.replaceChildren(box);
     live = null;
+    state.open = false;
   }
   function waiting() {
     if (state.started) return;
@@ -112,11 +154,14 @@ function createView({ doc, root, urls = globalThis.URL, reducedMotion = () => fa
     for (const img of t.content.querySelectorAll("img")) {
       const m = BLOB_REF.exec(img.getAttribute("src") || "");
       img.removeAttribute("src");
+      img.removeAttribute("loading");
       if (m) img.dataset.bfCid = m[1];
     }
     root.replaceChildren(t.content);
-    swapPictures();
+    state.open = false;
     enliven();
+    swapPictures();
+    measure();
   }
   function enliven() {
     const bf = root.querySelector(".bf");
@@ -127,10 +172,39 @@ function createView({ doc, root, urls = globalThis.URL, reducedMotion = () => fa
       note("Badge flipper", "No badges in this block yet.");
       return;
     }
-    bf.classList.add("bf-live");
-    bf.classList.toggle("bf-calm", !!reducedMotion());
     const steps = stepper(cards2.length);
     state.index = steps.clamp(state.index);
+    const altOf = (i) => cards2[i].querySelector("img")?.getAttribute("alt") || "";
+    cards2.forEach((c, i) => {
+      c.tabIndex = 0;
+      c.setAttribute("role", "button");
+      c.setAttribute("aria-label", `Show badge ${i + 1} of ${cards2.length}${altOf(i) ? `: ${altOf(i)}` : ""}`);
+      c.addEventListener("click", (e) => {
+        e.stopPropagation();
+        open(i);
+      });
+      c.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        open(i, { keys: true });
+      });
+    });
+    const front = doc.createElement("div");
+    front.className = "bf-front";
+    front.hidden = true;
+    front.tabIndex = -1;
+    front.setAttribute("role", "group");
+    front.setAttribute("aria-roledescription", "badge flipper");
+    const pic = doc.createElement("img");
+    pic.className = "bf-big";
+    pic.alt = "";
+    const picBox = doc.createElement("div");
+    picBox.className = "bf-big-box";
+    picBox.append(pic);
+    picBox.addEventListener("click", (e) => {
+      e.stopPropagation();
+      show(steps.next(state.index));
+    });
     const counter = doc.createElement("p");
     counter.className = "bf-counter";
     counter.setAttribute("aria-live", "polite");
@@ -139,7 +213,10 @@ function createView({ doc, root, urls = globalThis.URL, reducedMotion = () => fa
       b.type = "button";
       b.className = "bf-dot";
       b.setAttribute("aria-label", `Badge ${i + 1} of ${cards2.length}`);
-      b.addEventListener("click", () => show(i));
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        show(i);
+      });
       return b;
     });
     const button = (cls, label, text, go) => {
@@ -148,7 +225,10 @@ function createView({ doc, root, urls = globalThis.URL, reducedMotion = () => fa
       b.className = `bf-step ${cls}`;
       b.setAttribute("aria-label", label);
       b.textContent = text;
-      b.addEventListener("click", go);
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        go();
+      });
       return b;
     };
     const controls = doc.createElement("div");
@@ -163,40 +243,95 @@ function createView({ doc, root, urls = globalThis.URL, reducedMotion = () => fa
         button("bf-next", "Next badge", "\u203A", () => show(steps.next(state.index)))
       );
     }
-    bf.append(controls, counter);
-    for (const c of cards2) {
-      c.addEventListener("click", () => show(steps.next(state.index)));
-    }
-    bf.tabIndex = 0;
-    bf.setAttribute("role", "group");
-    bf.setAttribute("aria-roledescription", "badge flipper");
-    bf.addEventListener("keydown", (e) => {
-      const to = e.key === "ArrowRight" || e.key === " " ? steps.next(state.index) : e.key === "ArrowLeft" ? steps.prev(state.index) : e.key === "Home" ? 0 : e.key === "End" ? cards2.length - 1 : null;
-      if (to === null) return;
-      e.preventDefault();
-      show(to);
-    });
+    const close = button("bf-close", "Back to all the badges", "\xD7", () => settle());
+    front.append(picBox, controls, counter, close);
+    root.append(front);
     function show(i) {
       state.index = steps.clamp(i);
-      cards2.forEach((c, k) => {
-        const on = k === state.index;
-        c.classList.toggle("bf-on", on);
-        c.setAttribute("aria-hidden", on ? "false" : "true");
-      });
+      const src = cards2[state.index].querySelector("img");
+      const cid = src?.dataset.bfCid || "";
+      pic.dataset.bfCid = cid;
+      const url = state.urls.get(cid);
+      if (url) pic.setAttribute("src", url);
+      else pic.removeAttribute("src");
+      pic.alt = altOf(state.index);
       dots.forEach((d, k) => d.setAttribute("aria-current", k === state.index ? "true" : "false"));
-      const alt = cards2[state.index].querySelector("img")?.getAttribute("alt") || "";
-      counter.textContent = `${state.index + 1} of ${cards2.length}${alt ? `: ${alt}` : ""}`;
+      counter.textContent = `${state.index + 1} of ${cards2.length}${altOf(state.index) ? `: ${altOf(state.index)}` : ""}`;
     }
-    live = { cards: cards2, dots, counter, show };
+    function open(i, { keys = false } = {}) {
+      const from = cards2[steps.clamp(i)].getBoundingClientRect();
+      show(i);
+      state.open = true;
+      bf.classList.add("bf-away");
+      bf.setAttribute("aria-hidden", "true");
+      front.hidden = false;
+      root.classList.add("bf-is-open");
+      if (!reducedMotion() && typeof pic.animate === "function" && from.width) {
+        const to = picBox.getBoundingClientRect();
+        if (to.width) {
+          const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+          const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+          picBox.animate(
+            [{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: "none" }],
+            { duration: 260, easing: "cubic-bezier(.2,.7,.2,1)" }
+          );
+        }
+      }
+      state.keys = keys;
+      try {
+        front.focus({ preventScroll: true });
+      } catch {
+      }
+      measure();
+    }
+    function settle() {
+      if (!state.open) return;
+      state.open = false;
+      front.hidden = true;
+      bf.classList.remove("bf-away");
+      bf.removeAttribute("aria-hidden");
+      root.classList.remove("bf-is-open");
+      if (state.keys) {
+        try {
+          cards2[state.index].focus({ preventScroll: true });
+        } catch {
+        }
+      }
+      measure();
+    }
+    live = { cards: cards2, dots, counter, front, pic, show, open, settle };
     show(state.index);
   }
+  doc.addEventListener("keydown", (e) => {
+    if (!live || !state.open) return;
+    const steps = stepper(state.count);
+    const to = e.key === "ArrowRight" || e.key === " " && !e.target.closest?.("button") ? steps.next(state.index) : e.key === "ArrowLeft" ? steps.prev(state.index) : e.key === "Home" ? 0 : e.key === "End" ? state.count - 1 : null;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      live.settle();
+      return;
+    }
+    if (to === null) return;
+    e.preventDefault();
+    live.show(to);
+  });
+  doc.addEventListener("click", (e) => {
+    if (!live || !state.open) return;
+    if (live.front.contains(e.target) && e.target.closest?.("button, .bf-big-box")) return;
+    live.settle();
+  });
+  doc.defaultView?.addEventListener("blur", () => {
+    if (live && state.open) live.settle();
+  });
   function handle(msg) {
     if (!msg) return;
     if (msg.type === "init") {
       setScheme(msg.scheme);
+      setTheme(msg.theme);
       if (msg.surface !== "view") {
         state.started = true;
         note("Badge flipper", "Its settings are edited in webquilting\u2019s own panel.");
+        measure();
         return;
       }
       state.started = true;
@@ -216,7 +351,7 @@ function createView({ doc, root, urls = globalThis.URL, reducedMotion = () => fa
       swapPictures();
     }
   }
-  return { handle, waiting, state, get live() {
+  return { handle, waiting, measure, state, get live() {
     return live;
   } };
 }
@@ -226,9 +361,15 @@ async function start({ doc = document, win = window, waitMs = 1500, importData =
 ) } = {}) {
   const root = doc.getElementById("bf-root");
   const reduce = win.matchMedia ? win.matchMedia("(prefers-reduced-motion: reduce)") : null;
-  const view = createView({ doc, root, urls: win.URL, reducedMotion: () => !!(reduce && reduce.matches) });
-  const timer = win.setTimeout(() => view.waiting(), waitMs);
   let tp = null;
+  const send = (m) => {
+    try {
+      tp?.sendData(m);
+    } catch {
+    }
+  };
+  const view = createView({ doc, root, urls: win.URL, reducedMotion: () => !!(reduce && reduce.matches), send });
+  const timer = win.setTimeout(() => view.waiting(), waitMs);
   try {
     tp = await importData(DATA_JS);
   } catch {
@@ -236,6 +377,7 @@ async function start({ doc = document, win = window, waitMs = 1500, importData =
     view.waiting();
     return view;
   }
+  if (typeof win.ResizeObserver === "function") new win.ResizeObserver(() => view.measure()).observe(root);
   tp.addDataHandler((raw) => {
     const msg = readMessage(raw);
     if (msg && msg.type === "init") win.clearTimeout(timer);
@@ -248,10 +390,14 @@ if (typeof document !== "undefined" && document.getElementById && document.getEl
   start();
 }
 export {
+  THEME_KEYS,
   WQ,
   asBlob,
   createView,
+  okColour,
   readMessage,
+  readTheme,
+  sizeMessage,
   start,
   stepper
 };

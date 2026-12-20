@@ -29,7 +29,7 @@
 
 import { Tile } from '@dasl/tile-loader';
 import { SITE, LIMITS, TIMES, PICKS, TAKEDOWNS_PAGE, TILE_POPUPS, TABLES, ROOMS, tableForTile, isRoomHouse, appmosphereCopy,
-  rendererFor, pinnedRenderers, RENDER, HOST_NAME, LAB_PIECES, PRIVATE_TILES, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE } from './config.js';
+  rendererFor, pinnedRenderers, RENDER, HOST_NAME, LAB_PIECES, PRIVATE_TILES, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE, ARTICLE_TILES } from './config.js';
 import { bakedPick, bakedPictureUrl } from './picks.js';
 import { parseAddress, parseTarget, atUri, SHELF_URI, ABOUT_URI, ROOM_URI, roomInHash, tableUri, DISCOVER_URI, discoverUri, wayUri, WAY_PREFIX, FILE_PREFIX, fileUri, worldsPageUri, accountPageUri } from './address.js';
 import { createTabs, current, stateAt } from './tabs.js';
@@ -56,7 +56,7 @@ import { createAccountMenu } from './account-menu.js';
 import { createLinkMessage } from './link-message.js';
 import { createDiscover, drawDiscover, drawTilePostPage } from './discover.js';
 import { drawQuiltPage } from './quilt-page.js';
-import { viewMedia } from './webquilt.js';
+import { viewMedia, readSize } from './webquilt.js';
 import { createPostBox } from './post-box.js';
 import { createHearts } from './hearts.js';
 import { createHeartSignIn, createCommentSignIn } from './heart-signin.js';
@@ -218,6 +218,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   const keep = (info) => keepForReturn({ ...info, hash: tabs.toHash() });
   // Autoplay (AU1, AU5): one choice for this browser, shown in the account menu and Tile posts' header.
   const autoplay = createAutoplaySetting({ storage });
+  // "Start tiles in articles" (claude/webquilt-view-patch-plan.md, SV7): its own choice, on until turned off, in the
+  // account menu under Autoplay; read by webquilt posts' seamless patches (quilt-page.js).
+  const articleTiles = createAutoplaySetting({ storage, key: ARTICLE_TILES.key, fallback: true });
   // The look (claude/raku-light-mode-plan.md): Match device / Light / Dark and the light style, in the account menu;
   // public/look.js put the saved choice on the page before the first paint, this keeps it (and follows the device).
   const look = createLookSetting({ storage, doc: root.ownerDocument });
@@ -237,7 +240,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     peekPet({ resolver, did }).then((p) => characterNotes.set(did, choice, p ? { kind: 'found', name: p.name } : { kind: 'none' }),
       () => characterNotes.set(did, choice, { kind: 'error' }));
   };
-  const menu = createAccountMenu({ auth, moderation, keepForReturn: keep, say: (t) => say(t), onAbout: () => goAbout(), install, autoplay, look,
+  const menu = createAccountMenu({ auth, moderation, keepForReturn: keep, say: (t) => say(t), onAbout: () => goAbout(), install, autoplay, articleTiles, look,
     character, characterNotes, noteFor, onWorlds: (a) => goWorlds(a), onTiles: (a) => goTiles(a) });
   let pendingReturn = returned && returned.pending ? returned.pending : null;
   const stage = h('main', { class: 'stage' });
@@ -598,7 +601,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   function pageContext(p, tab) {
     const mine = p.attempt;
     return {
-      p, tab, kit, shelf, tabs, resolver, moderation, openNew, say, drawChrome, discover, linkMessage, player, autoplay, postBox, ways,
+      p, tab, kit, shelf, tabs, resolver, moderation, openNew, say, drawChrome, discover, linkMessage, player, autoplay, articleTiles, postBox, ways,
       auth, hearts, heartSignIn, comments, commentSignIn, labTiles,
       // the Wheel (Dec 15 2026): Raku's kept files (a tile open in a tab is copied from memory), where its sheet goes,
       // and keeping the open tabs over a sign-in in this tab
@@ -1354,6 +1357,38 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     removeScreen(pane);
     pane.onState(pane.failed ? 'error' : 'stopped', pane.failed || undefined);
   }
+  // ---------- Seamless patches in articles (claude/webquilt-view-patch-plan.md, round 2, SV1 to SV7) ----------
+  // A webquilt patch that only draws itself, in a see-through frame of its own in the article, outside the one-at-a-time
+  // player (quilt-page.js decides when, and keeps at most WEBQUILT.seamMax running). Built as Play here builds a frame
+  // (the same loader, sandbox and policy), held by `holder`. Its data-ready is answered as a played patch's is
+  // (fromPatchView: init, then the pictures); its size messages go to onSize; onReady when it first asks; onFail(words)
+  // if its page won't load. → { stop() }.
+  const seams = new Set();
+  function runSeam({ holder, uri, did, pds, d, patchView, onSize = () => {}, onReady = () => {}, onFail = () => {} }) {
+    const pane = { seam: true, frame: null, attempt: 1, patchView, onSize, onReady };
+    const stop = () => { seams.delete(pane); if (pane.frame) { pane.frame.remove(); pane.frame = null; } };
+    const loader = createPathLoader({
+      files, pds, did, manifest: d.manifest,
+      onFile(path, ok, err) {
+        if (!seams.has(pane) || (path !== '/' && path !== '/index.html') || ok) return;
+        stop();
+        onFail(err?.message || "Couldn't load this tile.");
+      },
+    });
+    const tile = new Tile(mothership, uri, d.manifest, loader);
+    const frame = tile.renderContent(600);
+    frame.className = 'wq-seam-frame';
+    frame.removeAttribute('style');
+    frame.title = d.name;
+    frame.setAttribute('allow', '');
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    if (!TILE_POPUPS) frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads');
+    pane.frame = frame;
+    seams.add(pane);
+    holder.append(frame);
+    return { stop };
+  }
+
   // PH4: the keys go to the tile unless someone is typing in one of Raku's boxes or using a menu meanwhile (as focusIfFront).
   function focusPost(pane) {
     if (!pane.frame || !pane.slot.isConnected) return;
@@ -1519,6 +1554,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     verdict: (bytes, key) => playVerdict(bytes, key, new Set([...largeOk, ...playOk])),
     allow: (key) => { playOk.add(key); largeOk.add(key); },
     play: playInPost,
+    seam: runSeam,
     playRecord: playRecordInPost,
     playWorld: playWorldInPost,
     stop: (slot) => (slot ? postSlots.stop(slot) : postSlots.stop()),
@@ -2104,10 +2140,13 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // A webquilt patch with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5), playing in a webquilt post: each
   // data-ready (a reloaded page asks again) is answered with webquilting's own init (surface "view") and then the block's
   // pictures, one media message each, as they arrive. Nothing else it sends is answered (no setAttrs, no wishes).
+  // A seamless one (round 2, SV3) also says its height: { wq: 0, type: "size", height } (pane.onSize).
   function fromPatchView(pane, d) {
+    if (pane.seam && d.action === UP) { const hgt = readSize(d.payload); if (hgt !== null) pane.onSize(hgt); return; }
     if (d.action !== READY) return;
     const mine = pane.attempt;
-    const alive = () => playing === pane && pane.attempt === mine && !!pane.frame;
+    const alive = () => (pane.seam ? seams.has(pane) : playing === pane) && pane.attempt === mine && !!pane.frame;
+    if (pane.seam) pane.onReady();
     const send = (payload) => { if (alive()) pane.frame.contentWindow.postMessage({ action: DOWN, payload }, '*'); };
     send(pane.patchView.init());
     pane.patchView.media((cid, blob) => send(viewMedia(cid, blob)), alive);
@@ -2963,6 +3002,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (!d || typeof d.action !== 'string' || !d.action.startsWith('tiles-protocol-up-')) return;
     // The tile playing in a tile post (Play here): its way messages, and a game's, as a tab's (PG1: the character and,
     // for a game at its own address, saving); nothing logged (a post has no Messages panel).
+    // A seamless patch in an article (round 2): its ready and its height, nothing else.
+    for (const s of seams) if (s.frame && s.frame.contentWindow === e.source) { fromPatchView(s, d); return; }
     if (playing && playing.frame && playing.frame.contentWindow === e.source) {
       const pane = playing;
       if (pane.patchView) { fromPatchView(pane, d); return; }   // a webquilt patch showing itself (VP5)
