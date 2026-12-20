@@ -888,6 +888,13 @@ a { color: var(--glaze-light); }
   border: 2px solid var(--glaze); color: var(--ink-count); font-weight: 650; font-size: 13px;
 }
 .note { padding: 7px 14px; background: var(--shelf); color: var(--warn); border-top: 1px solid var(--edge-soft); font-size: 13px; }
+/* R2-16: a save's result stays, with × at its end */
+.note.kept { display: flex; align-items: center; gap: 10px; padding-right: 6px; }
+.note.kept[hidden] { display: none; }
+.note-text { flex: 1; min-width: 0; }
+.note-x { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; border: 1px solid transparent;
+  background: none; color: var(--muted); cursor: pointer; }
+.note-x:hover, .note-x:focus-visible { border-color: var(--line); color: var(--text); }
 /* Stage 9 (S2): a new version of Raku is ready; stays until Reload or × */
 .update-line { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 6px 10px 6px 14px; background: var(--update-bg);
   border-top: 1px solid var(--update-edge); color: var(--text); font-size: 13px; }

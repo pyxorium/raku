@@ -357,11 +357,17 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (inNew) openNew(ROOM_URI); else tabs.go(tab.id, ROOM_URI);
   }
 
-  function say(text) {
+  // Raku's line under the bar: gone after 6 s, or, with keep (R2-16: a save's result), until its × or the next line.
+  function say(text, { keep = false } = {}) {
     clearTimeout(notice);
-    noteLine.textContent = text || '';
+    const kept = !!(text && keep);
+    noteLine.classList.toggle('kept', kept);
+    if (kept) {
+      noteLine.replaceChildren(h('span', { class: 'note-text' }, text),
+        h('button', { type: 'button', class: 'note-x', 'aria-label': 'Hide this message', title: 'Hide this message', onclick: () => say('') }, icon('close', 14)));
+    } else noteLine.textContent = text || '';
     noteLine.hidden = !text;
-    if (text) notice = setTimeout(() => { noteLine.hidden = true; }, 6000);
+    if (text && !kept) notice = setTimeout(() => { noteLine.hidden = true; }, 6000);
   }
 
   function openNew(uri = null, state = null) {
@@ -1105,7 +1111,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
           },
           onProgress: (n, total) => { if (total > 3) say(`Saving “${name}”… ${n} of ${total} files`); },
         });
-        if (!r.ok) { say(`Couldn't save “${name}”: ${r.reason}`); return; }
+        if (!r.ok) { say(`Couldn't save “${name}”: ${r.reason}`, { keep: true }); return; }
         bytes = r.bytes;
         fileName = r.fileName;
       }
@@ -1117,7 +1123,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // A file's old progress never goes along when this save doesn't carry new progress.
       if (!inside && f) {
         const w = await withState(bytes, null);
-        if (!w.ok) { say(`Couldn't save “${name}” just now. Try again in a moment.`); return; }
+        if (!w.ok) { say(`Couldn't save “${name}” just now. Try again in a moment.`, { keep: true }); return; }
         bytes = w.bytes;
       }
       downloadFile(bytes, fileName);
@@ -1126,9 +1132,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         const by = p.keep && p.keep.by ? `@${p.keep.by}` : src.did;
         lines.push(`It's ${by}'s tile; it records where it came from.`, ...savedNotes(src.tile, { did: src.did, rkey: src.rkey, games: gamesForTile }));
       }
-      say(lines.join(' '));
+      say(lines.join(' '), { keep: true });   // R2-16: a save's result stays until its × or the next line
     } catch {
-      say(`Couldn't save “${name}” just now. Try again in a moment.`);
+      say(`Couldn't save “${name}” just now. Try again in a moment.`, { keep: true });
     } finally {
       savingFile = false;
       saveFileBtn.disabled = false;

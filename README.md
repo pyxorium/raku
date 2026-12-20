@@ -1723,11 +1723,13 @@ R2-11 to R2-15):
   the tile** from a file with state gives the file without it. The file tab keeps the opened file's bytes for this: the
   reader's worker hands the whole file back once, and the tile's files are views into it (no second copy).
 - **The name** is the tile's (`saveFileName`), with or without progress, from either kind of tab (R2-13). Raku's line:
-  "Saved “x.tile”. Your progress is inside." (and, for a published tile, whose tile it is, as before).
+  "Saved “x.tile”. Your progress is inside." (and, for a published tile, whose tile it is, as before). A save's result
+  (and "Couldn't save …") stays in Raku's line until its × or the next line (R2-16; `say(text, { keep: true })`); every
+  other line still goes after 6 seconds.
 - `src/tile-save.js`: `stateBlockValue`, `withState`. `src/app.js`: `saveTileFile` (the box or one click), `toggleSaveBox`,
   `saveNow`; a file tab's `p.saveFile`. `src/save-state.js`: `SAVE_FILE_WORDS`. Unit tests:
   `test/tile-save-state.test.mjs` (against the reference writer, copied unchanged from `state-counter-tile` `df74f64` into
-  `test/fixtures/tile-state/reference/`). Browser check: `test/browser/check_save_file_state.py` (46 checks).
+  `test/fixtures/tile-state/reference/`). Browser check: `test/browser/check_save_file_state.py` (50 checks).
 
 ## Try it
 
@@ -1918,14 +1920,15 @@ reference's `madeFile`: state for another tile, too big, not JSON, another versi
 file refused with no tab; the note's ×; the phone. `--break=carry`, `--break=once` or `--break=tile` builds a copy with
 one piece taken out, to show the check catches it.
 
-`check_save_file_state.py` (46 checks, Dec 2026: saving a tile file with its state) sets itself up as
+`check_save_file_state.py` (50 checks, Dec 2026: saving a tile file with its state) sets itself up as
 `check_file_state.py` does, with the same two arguments, stand-in tiles opened from files and a stand-in account server
 for the counter at its address: on a file's tab and a tile's tab, the save button and its box (title, both choices, the
 line under "With your progress"; Escape, a click elsewhere, the button again, another tab); with progress, the file's
 tile exactly as it came plus one state block (byte for byte against the samples), read back by Raku's reader and the
 reference's; just the tile, no state block; saving again, one block; a file with another tile's state; tiles that don't
 hand their state over (no answer, too big, not JSON, too big as DAG-CBOR) saving the plain tile with Raku's line; a tile
-with no hello saving at one click; the phone. `--break=box`, `--break=state`, `--break=old` or `--break=filetab` builds
+with no hello saving at one click; the save line staying past 6 s with its ×, replaced by the next line; the phone.
+`--break=box`, `--break=state`, `--break=old`, `--break=filetab` or `--break=keep` builds
 a copy with one piece taken out, to show the check catches it.
 
 `check_tile_save.py` (28 checks, Nov 2026: saving a tile as a file) sets itself up as `check_tile_files.py` does, with

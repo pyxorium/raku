@@ -11,15 +11,17 @@
 #   - a tile's tab (the counter at its address, from a stand-in PDS): the box; with progress, the saved tile (savedFrom in
 #     its header) plus one state block naming that header, read back by Raku's reader and the reference's (status ok);
 #     just the tile, no state block; the saved file opens at its count;
+#   - a save's result stays in Raku's line past its 6 s, with a × that hides it; the next line replaces it, and other
+#     lines still go after 6 s (R2-16);
 #   - the phone: the save button on a file tab, the box inside the screen, the address box still roomy;
 #   - every download read back with Raku's own reader (src/tile-file.js) and the reference's readTileFile; no errors.
 #
 # It sets everything up itself, as check_file_state.py: a copy of this Raku folder bundled with esbuild and the stand-in
 # sign-in (and the reader's worker beside it), then servers.mjs and loader-replica.mjs.
-# Usage: python3 test/browser/check_save_file_state.py <work folder> <tiles-loading-server folder> [--break=box|state|old|filetab]
+# Usage: python3 test/browser/check_save_file_state.py <work folder> <tiles-loading-server folder> [--break=box|state|old|filetab|keep]
 #   (--break builds a copy with one piece taken out, to show the check catches it: box = the save button never opens the
 #   box; state = the tile's answer never written into the file; old = a file's old state kept when saving without new
-#   progress; filetab = no save button on a file tab)
+#   progress; filetab = no save button on a file tab; keep = a save's result going after 6 s like any other line)
 #   (needs Playwright with Chromium, esbuild (on the PATH, in node_modules or /opt/npm-tools), node_modules with
 #   @dasl/tile-loader and rooms-lab, and port 80 free for the loader replica)
 import base64, hashlib, json, os, shutil, subprocess, sys, time
@@ -128,6 +130,7 @@ FILES = {
     'plain.tile': stand('Plain stand-in', 'plain'),
 }
 for name, b in FILES.items(): (W / name).write_bytes(b)
+(W / 'not-a-tile.txt').write_text('just some words, not a tile')
 
 # ---- a stand-in PDS for the counter at its address (a tile's tab) ----
 P = 'did:plc:rqbqpaaluty5v47jwciowpik'; P_H = 'pyxorium.com'
@@ -176,6 +179,8 @@ if BREAK == 'state':
     breaks('src/app.js', 'const w = await withState(bytes, got.data);', 'const w = { ok: false };')
 if BREAK == 'old':
     breaks('src/app.js', 'const w = await withState(bytes, null);', 'const w = { ok: true, bytes };')
+if BREAK == 'keep':
+    breaks('src/app.js', 'const kept = !!(text && keep);', 'const kept = false;')
 if BREAK == 'filetab':
     breaks('src/app.js', 'saveFileBtn.hidden = !p.saveSource && !p.saveFile;', 'saveFileBtn.hidden = !p.saveSource;')
 site = W / 'site' / 'assets'
@@ -321,10 +326,21 @@ try:
               and rb['ref'].get('tile') == cid_str(TILE), str(rb)[:300])
         check('...Raku says so: "Saved “state-counter.tile”. Your progress is inside."', wait_for(lambda: said() == 'Saved “state-counter.tile”. Your progress is inside.', 3), said())
         check('...the counter still at 43 (asking took nothing from it)', counter()['count'] == '43')
+        time.sleep(6.5)
+        check('the save line stays past 6 s, with a × at its end (R2-16)', said() == 'Saved “state-counter.tile”. Your progress is inside.' and shown('.note .note-x'), said())
+        page.screenshot(path=str(OUT / 'save-line-kept.png'))
+        if shown('.note .note-x'): page.click('.note .note-x')
+        check('...its × hides it', wait_for(lambda: not shown('.note'), 3))
 
         name, got, _ = save('plain')
         check('"Just the tile" from the 42 file: the plain sample, byte for byte (the old progress left out)', got == PLAIN, f'{len(got)} bytes, {len(state_blocks(got))} state blocks')
         check('...said plainly: "Saved “state-counter.tile”."', wait_for(lambda: said() == 'Saved “state-counter.tile”.', 3), said())
+        n = tabs()
+        open_file(W / 'not-a-tile.txt')
+        check("the next line replaces a kept one (a file that isn't a tile: no × on it)", wait_for(lambda: (said() or '').startswith('Couldn’t open “not-a-tile.txt”') or (said() or '').startswith("Couldn't open “not-a-tile.txt”"), 5)
+              and not shown('.note .note-x') and tabs() == n, said())
+        time.sleep(6.5)
+        check('...and, as every other line, is gone after 6 s', not shown('.note'), said())
 
         # the saved file opens at 43, plays on, saves again with one state block
         n = tabs()
