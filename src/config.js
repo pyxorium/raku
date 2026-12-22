@@ -111,6 +111,11 @@ export const TABLES = Object.freeze({
     page: 'https://thunderbird.cafe/webtiles/daisy/',
     scope: 'include:cafe.thunderbird.daisy.authPlay',      // "Play Daisy" (daisy-tiles lexicons/)
     collection: 'cafe.thunderbird.daisy.match',
+    // A saved match (Dec 2026, claude/ship-captain-crew-plan.md DS13): one note per match in the saver's account; and the
+    // earlier houses whose saves still open, each under its own house (DS14): when the house is republished, move the one
+    // it replaces here, if it could save.
+    checkpoint: Object.freeze({ collection: 'cafe.thunderbird.daisy.checkpoint' }),
+    earlier: Object.freeze([]),
     // Two computers (stage 5): Daisy's own relay (C:\thunderbird-cafe\daisy-relay, Fly app thunderbird-daisy-relay),
     // the same one the Daisy page uses, so a table opened in Raku or on the Daisy page can be joined from either.
     relay: 'wss://relay.daisy.thunderbird.cafe/',
@@ -234,9 +239,9 @@ export const SIGNIN = Object.freeze({
 // Since Dec 12 2026 (private worlds, claude/blocks-private-worlds-notes.md, stage 1's wording): "(public or private)" and
 // private worlds friends share with you, as the "Raku" set's own line says. Since part E1 (Dec 13 2026, E-12): private
 // tiles, and private worlds and tiles friends share with you.
-export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results and game runs, your block worlds (public or private) and your private tiles, open private worlds and tiles friends share with you, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, heart and comment on tile posts, and vote in polls in articles.';
+export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results, paused matches and game runs, your block worlds (public or private) and your private tiles, open private worlds and tiles friends share with you, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, heart and comment on tile posts, and vote in polls in articles.';
 // The line under a sign-in form naming the one permission (post box, hearts, comments, tables; HT15).
-export const PERMISSION_LINE = 'saving your match results and game runs, your block worlds (public or private) and your private tiles, opening private worlds and tiles friends share with you, showing you in rooms and game lounges, posting tiles from your account, hearting and commenting on tile posts, and voting in polls in articles';
+export const PERMISSION_LINE = 'saving your match results, paused matches and game runs, your block worlds (public or private) and your private tiles, opening private worlds and tiles friends share with you, showing you in rooms and game lounges, posting tiles from your account, hearting and commenting on tile posts, and voting in polls in articles';
 export const recordLink = (uri) => `https://pdsls.dev/${uri}`;
 
 /** Everything Raku asks for at an ordinary sign-in: the one set, "Raku". */
@@ -252,7 +257,7 @@ export const declaredScope = () => copyScope();
 export function rakuSet() {
   const lounges = Object.values(TABLES).filter((t) => t.lounge).map((t) => t.lounge);
   return {
-    repo: [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((L) => L.collection), TILE_POSTS.collection, HEARTS.collection,
+    repo: [...Object.values(TABLES).flatMap((t) => (t.checkpoint ? [t.collection, t.checkpoint.collection] : [t.collection])), ...lounges.map((L) => L.collection), TILE_POSTS.collection, HEARTS.collection,
       COMMENTS.collection, VOTES.collection, ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection, GATEWAY_SIGNPOSTS],
     rpc: [...lounges.map((L) => L.enter), ROOMS.join],
     // Private worlds (stage 1, PW10 to PW13): the set's three space entries, as the lexicon writes them.
@@ -339,6 +344,8 @@ export function spaceAllows(grant, need, did = null) {
 const has = (g, kind, nsid) => g[kind] === '*' || g[kind].has(nsid);
 /** Does a sign-in's permissions cover saving at this table? */
 export function coversTable(scope, table) { return !!table && has(readGrant(scope), 'repo', table.collection); }
+/** Does a sign-in's permissions cover noting a saved, unfinished match? A sign-in from before Dec 2026 doesn't. */
+export function coversCheckpoint(scope, table) { return !!table?.checkpoint && has(readGrant(scope), 'repo', table.checkpoint.collection); }
 /** Does a sign-in's permissions cover a table's lounge? The record and the pass, both. */
 export function coversLounge(scope, table) {
   const L = table && table.lounge;
@@ -602,6 +609,34 @@ export const WEBQUILT = Object.freeze({
     '--wq-color-bg': '--stage', '--wq-color-text': '--text', '--wq-color-accent': '--glaze-btn', '--wq-color-accent-fg': '--glaze-ink',
     '--wq-color-muted': '--muted', '--wq-color-border': '--line', '--wq-color-surface': '--card',
   }),
+});
+// Any standard.site post (claude/raku-webquilt-reader-plan.md, "Next: reading any standard.site post", Dec 21 2026):
+// Leaflet posts read from their blocks, plain-text posts (Sequoia, pckt, Offprint, GreenGale) from textContent, a tile
+// played wherever a post names one on a line of its own (standard.js). Web links pasted into the address box: Leaflet,
+// pckt, Offprint and GreenGale sites, WhiteWind and Standard Reader links, the owner's blog, and any site pub search has
+// told Raku about (knownSites seeded here; learned ones kept in this browser under knownKey, at most knownMax).
+export const STANDARD = Object.freeze({
+  leafletContent: 'pub.leaflet.content',
+  maxBlocks: 2000, maxDepth: 8, maxText: 20000, maxPlain: 300000,
+  readerHost: 'standard-reader.app', whitewindHost: 'whtwnd.com', whitewindCollection: 'com.whtwnd.blog.entry',
+  blogs: Object.freeze([Object.freeze({ host: 'thunderbird.cafe', prefix: '/blog/', did: 'did:plc:6vxjigxrqizmbo56gojxico3' })]),
+  knownSites: Object.freeze({ 'thunderbird.cafe': 'did:plc:6vxjigxrqizmbo56gojxico3', 'home.pyxorium.com': 'did:plc:rqbqpaaluty5v47jwciowpik' }),
+  knownKey: 'raku-known-sites', knownMax: 500,
+  bskyAtOnce: 25,
+});
+// pub search (Nate's search engine for standard.site writing; open source, public API, no sign-in; its CORS lets a page
+// ask it, checked from Raku's live page Dec 21 2026): the Posts side of search. Only the words (and the filters chosen)
+// are sent. Hybrid mode (words and meaning); a tag filter uses keyword mode (the only one that reads tags).
+export const PUB_SEARCH = Object.freeze({
+  name: 'pub search', site: 'https://pub-search.waow.tech', url: 'https://api.pub-search.waow.tech/search',
+  mode: 'hybrid', limit: 20, timeoutMs: 12000, maxBytes: 2 * 1024 * 1024,
+  platforms: Object.freeze(['leaflet', 'pckt', 'offprint', 'greengale', 'whitewind', 'other']),
+  platformNames: Object.freeze({ leaflet: 'Leaflet', pckt: 'pckt', offprint: 'Offprint', greengale: 'GreenGale', whitewind: 'WhiteWind', other: 'Other' }),
+  tiledTag: 'webtiles',
+  sideKey: 'raku-search-side',
+  // Search, round 2 (Dec 21 2026): dates (pub search's since, keyword mode only), days back for each.
+  ranges: Object.freeze({ week: 7, month: 31, year: 366 }),
+  rangeNames: Object.freeze({ '': 'Any time', week: 'Past week', month: 'Past month', year: 'Past year' }),
 });
 // "Start tiles in articles" (claude/webquilt-view-patch-plan.md, SV7): tiles in articles (posts made of tiles, such as
 // webquilt posts) that only draw themselves start by themselves, without a card. On unless turned off, remembered in

@@ -165,6 +165,25 @@ Decisions: `claude/raku-stage5b-plan.md` (Q51 to Q54).
   handle box (or "Continue as @x") and its button first; the explanation, the permission and Raku's promise
   below it, smaller but always shown.
 
+## Daisy's saved state (Dec 21 2026): a match against the bot, saved to a file and picked up again
+
+- **Saving:** at the bot's table the save button (beside the address box) asks "Just the tile" / "With your progress", as a
+  tile's does. The match is saved only between turns: mid-turn "Bank or bust first, then save."; on the bot's turn Raku
+  waits. It needs a sign-in: the save is tied to your account.
+- **The file** is the house's own tile as a plain `.tile` plus the match so far as its one state block (the house writes it
+  and checks it; no secret seed in it). Raku knows such a file by the tile inside: exactly the files of Daisy's pinned house,
+  or of one on `TABLES.daisy.earlier` (`src/config.js`). It always plays its own pinned tiles, never the file's copies.
+  **When the house is republished, move the one it replaces to `earlier`** so its saves still open, each under its own house.
+- **The checkpoint** (`cafe.thunderbird.daisy.checkpoint`, key = the match id): the match, the time and the file's CID,
+  public, written before the file is handed over. Only the file it names opens, and once: Carry on marks it picked up
+  first, with `swapRecord`, so two devices can't both take it.
+- **Opening it** shows a welcome-back card while the house replays every roll and score; Carry on deals fresh dice. Refused
+  files say why, calmly. The finished match saves as a normal record marked `resumed`, only to the account it belongs to.
+- **On a phone your own tile is on top** at Raku's tables (it was at the bottom).
+- Files: `src/tables/daisy-save.js` (the rules, the words, signing in for it), `daisy.js` (the card), `app.js` (the button and
+  the opened file). Tests: `test/daisy-save.test.mjs`; in a browser `python3 test/browser/check_daisy_save.py <work>
+  <tiles-loading-server> <daisy-tiles>` (about a minute; it starts over when the bot wins too soon; `--break=…`).
+
 ## Step 5c (Oct 21 2026): Daisy's coin, and new picks
 
 - **Daisy's coin toss** lives in Daisy's own tiles (`C:\thunderbird-cafe\daisy-tiles`, `player/coin3d.js`
@@ -844,7 +863,7 @@ Decisions: `claude/raku-write-posts-plan.md` (WP1 to WP13; the mockup `claude/ra
   `at://…/ing.webquilt.note/…` and `…/ing.webquilt.reply/…`, each in its own tab (kinds `quilt-post`); a post's web
   address, `https://sites.webquilting.net/@<handle>/<slug>` (kind `quilt-link`), found by the document's `path` in the
   handle's records, no page read, the box then showing its `at://` address. A standard.site document made with
-  something else (Leaflet, Offprint…) gets a small card: "Raku reads posts made of tiles", "Open on its site".
+  something else is read too since Dec 21 2026 (next section); one with no blocks or text Raku knows gets a small card.
 - **Drawn as text nodes and pictures, never the record's `html` (a blob, never fetched) or `css`:** paragraphs,
   headings, quotes, lists, code, rules; bold, italic, code, strikethrough; links through the link message (an address
   Raku opens, such as a tile or another webquilt post, opens here); mentions open the account's tiles.
@@ -911,6 +930,50 @@ Decisions: `claude/raku-write-posts-plan.md` (WP1 to WP13; the mockup `claude/ra
   `python3 test/browser/check_view_patch.py <work folder> <tiles-loading-server folder>` (the badge flipper's own files
   from `test/fixtures/badge-flipper/`, version 3, played in a post through the loader replica, port 80: seamless, the
   fallbacks, four at once, the switch, and the card when it's off).
+
+## Any standard.site post, and posts in search (Dec 2026)
+
+`claude/raku-webquilt-reader-plan.md`, "Next: reading any standard.site post" (owner, Dec 21 2026). Raku reads any
+standard.site post, not just webquilt's, and plays the tiles in it by its own rule. `src/standard.js` (no DOM) reads the
+posts into the nodes `src/quilt-page.js` already draws, finds posts from web links, and asks pub search.
+- **Leaflet posts** (`content.$type: pub.leaflet.content`): text with its facets (bold, italic, code, strikethrough,
+  links, mentions; underline and highlight dropped), headers, block quotes, code, maths as code, rules, lists (nested),
+  pictures (from the author's server, checked as webquilt photos are), buttons as links, web pages and frames as the
+  Embed card (Play here only on `WEBQUILT.playHosts`), and embedded Bluesky posts as Raku's own post cards (all of a
+  post's read in one `getPosts`, checked as Tile news posts are). Later pages follow a rule. Leaflet writes each post
+  twice; Raku reads the `site.standard.document` copy (the current one).
+- **Plain-text posts** (only `textContent`: Sequoia, pckt, Offprint, GreenGale): paragraphs (line breaks kept), light
+  markdown (headings, rules, quotes, lists, code fences, links, bold, italic, code), HTML character references read,
+  backslash escapes kept; front matter, MDX `import`/`export` lines, component tags and Hugo shortcodes left out. Bare
+  `https://` and `at://` addresses become links (a full stop after one left outside).
+- **Tiles in posts:** a line that is only a tile's `at://` address (or a component tag holding one, e.g.
+  `<WebTile uri="at://…/ing.dasl.masl/…" />`; a Leaflet text block that is only one) plays that tile, by Raku's rule,
+  not the post's: a tile that says it only draws itself (a view patch, tier static) is drawn as a view patch, so it starts
+  in the article while "Start tiles in articles" is on; any other tile gets the card with Play here. The hide list first.
+  The blog's cleaner (`pyxorium.github.io`, `scripts/clean_mdx_for_atproto.mjs`) now writes such lines.
+- **WhiteWind** (its own collection, markdown): a card, "Raku doesn't read WhiteWind posts yet", Open on its site.
+- **Web links (kind `pub-link`):** a Leaflet (`*.leaflet.pub`), pckt, Offprint or GreenGale site, the owner's blog
+  (`thunderbird.cafe/blog/…`, nothing else on that site), a WhiteWind link, or a site Raku knows; a Standard Reader link
+  (`standard-reader.app/a/<did>/<rkey>`) is the document itself. Whose site: the link (WhiteWind), the sites Raku knows
+  (`STANDARD.knownSites`, plus every site pub search's results name, kept in this browser), else the site's own
+  `/.well-known/site.standard.publication` (when it lets Raku read it; Leaflet's custom domains don't). Then the record
+  by its key (Leaflet's links hold it) or by its `path` (a trailing slash is the same post). The box then shows its
+  `at://` address. Any other link keeps today's behaviour.
+- **Search, two sides:** a Tiles / Posts switch at the top of search results (remembered in this browser). Tiles is
+  as before. Posts asks pub search (`PUB_SEARCH`, https://pub-search.waow.tech, Nate's open search engine for
+  standard.site writing; its CORS lets a page ask it): hybrid mode, the words only; a platform filter, and "Tagged
+  webtiles" (keyword mode by tag). Results as article rows (title, author, platform, date, the snippet), each opening
+  the post in Raku's reader; publications left out; more as you scroll (More). Both sides are asked on Enter, so the
+  other side shows its count, and an empty side points across ("No tiles for this, but 5+ posts"). Hybrid search
+  always finds something (its semantic half), so an empty Posts side is rare.
+- **Search, round 2 (Dec 21 2026; pub search's own syntax, its docs/search-syntax.md):** words match any of them (the
+  last as a beginning), "quoted phrases" match exactly, `@handle` (or `@did`) picks an author, shown as a "By @handle ×"
+  chip that can be taken off. A date row, Any time / Past week / Past month / Past year, sends pub search's `since`
+  (`PUB_SEARCH.ranges`). A date, a quote or a tag means keyword mode (the only one that reads them), and a quiet line
+  says so. "Newest first" re-orders only the posts loaded so far (pub search has no date sort; its tooltip says so).
+  No AND or NOT: pub search doesn't offer them. Filters don't change the count on the switch.
+- **About page:** pub search and "A site whose post link you paste" added to who Raku talks to.
+- **Checks:** `test/standard.test.mjs` (from real records, `test/fixtures/standard`); `test/browser/check_standard.py`.
 
 ## Named colours (light-mode groundwork, Nov 2026)
 
@@ -1101,8 +1164,8 @@ the replay script and a README for game developers). A game tile asks Raku to sa
 - **"See it"** (CJ2-11) opens only an address Raku wrote for that tile in that load, in the link message with its usual
   "Open in" choices (PDSls, Taproot).
 - **The permission set** `cafe.thunderbird.authRaku` gains `cafe.thunderbird.cosmicjunkyard.run`, and its detail now reads
-  "Lets Raku save your match results and game runs, show you in rooms and game lounges, post tiles from your account, and
-  heart tile posts." The promise: "Signing in lets Raku save your match results and game runs, show you in rooms and game
+  "Lets Raku save your match results, paused matches and game runs, show you in rooms and game lounges, post tiles from your account, and
+  heart tile posts." The promise: "Signing in lets Raku save your match results, paused matches and game runs, show you in rooms and game
   lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart tile posts." Earlier
   sign-ins keep working for everything else; only saving a run asks to approve "Raku" again. Each new game that saves
   means another collection here and another approval.

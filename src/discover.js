@@ -12,8 +12,8 @@
 // Addresses (address.js): raku:discover, raku:discover/news, raku:discover/posts, raku:discover/recent,
 // raku:discover/following, raku:discover/make, raku:discover/wheel (the Wheel, Dec 15 2026), raku:search/<words>.
 
-import { PICKS, SEARCH, RECENT, MAKE, FEED, NEWS_PINS, TILE_POSTS, PLAY_HERE, TAKEDOWNS_PAGE, WORLDS, siteLabel, feedUri, postApp, appmosphereCopy, rendererFor } from './config.js';
-import { atUri, discoverUri, searchUri, accountPageUri, parseAddress, parsePost, SHELF_URI, DISCOVER_URI, ABOUT_URI, tilePostUri, TILE_POST_COLLECTION } from './address.js';
+import { PICKS, SEARCH, RECENT, MAKE, FEED, NEWS_PINS, TILE_POSTS, PLAY_HERE, TAKEDOWNS_PAGE, WORLDS, PUB_SEARCH, siteLabel, feedUri, postApp, appmosphereCopy, rendererFor } from './config.js';
+import { atUri, discoverUri, searchUri, accountPageUri, parseAddress, parsePost, parseTarget, opensHere, SHELF_URI, DISCOVER_URI, ABOUT_URI, tilePostUri, TILE_POST_COLLECTION } from './address.js';
 import { shareMenu } from './post-share.js';
 import { heartRow } from './heart-row.js';
 import { commentList } from './comment-list.js';
@@ -28,6 +28,8 @@ import { createPublicReads } from './bluesky.js';
 import { readPost, threadContext, whenText, groupThreads, ago } from './posts.js';
 import { postCard, threadCard } from './post-card.js';
 import { searchAppmosphere, localMatches } from './search.js';
+import { searchPubs, createKnownSites, readQuery, sinceFor, newestFirst } from './standard.js';
+import { quiltDate } from './webquilt.js';
 import { drawWheel } from './wheel-page.js';
 import { createTilePosts, tileState, readTilePost, songOf, VIDEO_KINDS, tileOf } from './tile-posts.js';
 import { readWorldRecord, sizeLine, licenceName, recipeLine } from './worlds.js';
@@ -54,6 +56,8 @@ export function createDiscover({ resolver, moderation, shelf, storage = null, lo
   const feed = feedUri(loc);
   const pinList = pins || (feed === FEED ? NEWS_PINS : []);   // hand-picked posts go with the real feed only
   const searches = new Map();   // query -> { at, remote, error }
+  const postSearches = new Map();   // query + filters + offset -> { at, results, hasMore, nextOffset, error }
+  const knownSites = createKnownSites({ storage });
   let lastQuery = null;
 
   /** Tile news (step 6b turns it on): the feed's posts, as post data, without hidden posts or hidden accounts.
@@ -134,6 +138,35 @@ export function createDiscover({ resolver, moderation, shelf, storage = null, lo
     return value;
   }
 
+  /** pub search's posts for some words (Dec 21 2026; kept a few minutes). Each result's site is learned (its basePath
+   *  and DID), so a pasted link to a post there opens it. → { results, hasMore, nextOffset, error } */
+  async function posts(query, { platform = '', tag = '', since = '', offset = 0, fresh = false } = {}) {
+    const key = JSON.stringify([query, platform, tag, offset, since]);
+    const k = postSearches.get(key);
+    if (k && !fresh && Date.now() - k.at < SEARCH_KEEP_MS) return k;
+    let value;
+    try {
+      const r = await searchPubs(query, { platform, tag, since, offset, fetchImpl });
+      const kept = [];
+      for (const x of r.results) {
+        if (await moderation.isAccountHidden(x.did).catch(() => false)) continue;
+        if (x.basePath && !x.basePath.includes('/')) knownSites.learn(x.basePath, x.did);
+        kept.push(x);
+      }
+      value = { at: Date.now(), results: kept, hasMore: r.hasMore, nextOffset: r.nextOffset, mode: r.mode, error: null };
+    } catch (err) {
+      value = { at: Date.now(), results: [], hasMore: false, nextOffset: null, error: err instanceof NetError ? err.message : `Couldn't reach ${PUB_SEARCH.name}.` };
+    }
+    if (!value.error) postSearches.set(key, value);
+    return value;
+  }
+
+  // Which side of search shows (Tiles or Posts), remembered in this browser.
+  const side = {
+    get() { try { return storage?.getItem(PUB_SEARCH.sideKey) === 'posts' ? 'posts' : 'tiles'; } catch { return 'tiles'; } },
+    set(v) { try { storage?.setItem(PUB_SEARCH.sideKey, v === 'posts' ? 'posts' : 'tiles'); } catch { /* fine */ } },
+  };
+
   /** Tiles Raku already has in hand, for "Already in Raku" matches: the picks, Following's tiles and the
    *  Recent tiles already loaded. */
   async function inHand() {
@@ -156,10 +189,11 @@ export function createDiscover({ resolver, moderation, shelf, storage = null, lo
   }
 
   return {
-    following, recent, tilePosts, reads, feed, news, remote, inHand,
+    following, recent, tilePosts, reads, feed, news, remote, inHand, posts, side, knownSites,
     get lastQuery() { return lastQuery; },
     set lastQuery(q) { lastQuery = q; },
     cachedSearch: (q) => searches.get(q) || null,
+    cachedPosts: (q) => postSearches.get(JSON.stringify([q, '', '', 0, ''])) || null,
     app: () => postApp(storage),
   };
 }
@@ -192,7 +226,7 @@ export function drawDiscover(ctx, { source = null, query = '' } = {}) {
   drawChrome();
 
   // ---- the search box (top of the centre) and the sources (left) ----
-  const box = h('input', { type: 'search', name: 'q', class: 'dv-q', placeholder: 'Search tiles', 'aria-label': 'Search for tiles', autocomplete: 'off', spellcheck: 'false', maxlength: '200' });
+  const box = h('input', { type: 'search', name: 'q', class: 'dv-q', placeholder: 'Search tiles and posts', 'aria-label': 'Search for tiles and posts', autocomplete: 'off', spellcheck: 'false', maxlength: '200' });
   box.value = current === 'search' ? query : '';
   // An emptied box leaves search (Q99): Discover's first source, and "Search results" gone from the sources.
   const leave = () => {
@@ -235,7 +269,7 @@ export function drawDiscover(ctx, { source = null, query = '' } = {}) {
   const others = sources.filter((s) => s !== current);
   for (const s of others) right.append(preview(ctx, s, uriFor(s)));
   right.append(h('div', { class: 'dv-about' },
-    h('p', {}, `Search looks at your shelf first, here in this browser, then asks ${SEARCH.name}.`),
+    h('p', {}, `Search looks at your shelf first, here in this browser, then asks ${SEARCH.name} for tiles and ${PUB_SEARCH.name} for posts.`),
     h('p', {}, 'Nothing on this page runs until you ask: a tile starts when you open its card or press Play here, or, if you turn on Autoplay, when its post has been on screen a moment.'),
     h('p', {}, 'In articles (posts made of tiles), a tile that only draws itself starts as you scroll to it, unless you turn off \u201cStart tiles in articles\u201d in the account menu.'),
     h('p', {}, h('button', { type: 'button', class: 'linkish', onclick: () => tabs.go(tab.id, ABOUT_URI) }, 'About Raku \u2192'))));
@@ -1119,9 +1153,64 @@ function postContext(ctx, from) {
 }
 
 // ---------- Search results ----------
+// Two sides (owner, Dec 21 2026): Tiles (as before: "Already in Raku", then appmosphe.re) and Posts (pub search's
+// standard.site posts, drawn as article rows, each opening in Raku's reader). A switch at the top shows one side at a
+// time, remembered in this browser; both are asked on Enter, so the other side shows its count, and an empty side says
+// so and points across.
 function drawSearch(ctx, into, query) {
-  const { kit, shelf, tabs, tab, discover, alive, moderation } = ctx;
+  const { discover, alive } = ctx;
   into.append(h('div', { class: 'dv-head' }, h('h1', {}, `Results for “${query}”`)));
+  let current = discover.side.get();
+  const counts = { tiles: null, posts: null };
+  const pill = (s, label) => h('button', { type: 'button', class: 'dv-side', 'data-side': s, role: 'tab', onclick: () => choose(s) },
+    h('span', { class: 'dv-side-label' }, label), h('span', { class: 'dv-side-count' }));
+  const pills = { tiles: pill('tiles', 'Tiles'), posts: pill('posts', 'Posts') };
+  const sw = h('div', { class: 'dv-sides', role: 'tablist', 'aria-label': 'Search for' }, pills.tiles, pills.posts);
+  const tiles = h('div', { class: 'dv-side-pane', 'data-pane': 'tiles', role: 'tabpanel' });
+  const posts = h('div', { class: 'dv-side-pane', 'data-pane': 'posts', role: 'tabpanel' });
+  into.append(sw, tiles, posts);
+  const other = (s) => (s === 'tiles' ? 'posts' : 'tiles');
+  const choose = (s) => {
+    current = s;
+    discover.side.set(s);
+    for (const k of ['tiles', 'posts']) {
+      pills[k].classList.toggle('on', k === s);
+      pills[k].setAttribute('aria-selected', String(k === s));
+    }
+    tiles.hidden = s !== 'tiles';
+    posts.hidden = s !== 'posts';
+    hint();
+  };
+  // the count on each pill, and on an empty side, a line pointing across
+  const nouns = { tiles: ['tile', 'tiles'], posts: ['post', 'posts'] };
+  const countText = (n, more) => (n === null ? '' : `${n}${more ? '+' : ''}`);
+  const hints = { tiles: h('p', { class: 'dv-side-hint', hidden: true }), posts: h('p', { class: 'dv-side-hint', hidden: true }) };
+  tiles.prepend(hints.tiles);
+  posts.prepend(hints.posts);
+  const hint = () => {
+    for (const k of ['tiles', 'posts']) {
+      const c = counts[k];
+      pills[k].querySelector('.dv-side-count').textContent = c ? countText(c.n, c.more) : '';
+      const mine = counts[k];
+      const theirs = counts[other(k)];
+      const show = mine && mine.n === 0 && theirs && theirs.n > 0;
+      hints[k].hidden = !show;
+      if (show) {
+        const o = other(k);
+        hints[k].replaceChildren(`No ${nouns[k][1]} for this, but `,
+          h('button', { type: 'button', class: 'linkish', onclick: () => choose(o) }, `${countText(theirs.n, theirs.more)} ${theirs.n === 1 && !theirs.more ? nouns[o][0] : nouns[o][1]}`), '.');
+      }
+    }
+  };
+  const setCount = (k, n, more = false) => { if (!alive()) return; counts[k] = { n, more }; hint(); };
+  choose(current);
+  drawTileResults(ctx, tiles, query, (n) => setCount('tiles', n));
+  drawPostResults(ctx, posts, query, (n, more) => setCount('posts', n, more));
+}
+
+// The Tiles side: yours first ("Already in Raku", found here, nothing sent), then appmosphe.re.
+function drawTileResults(ctx, into, query, onCount) {
+  const { kit, shelf, tabs, tab, discover, alive, moderation } = ctx;
   const mine = h('section', { class: 'dv-part', hidden: true }, h('h2', {}, 'Already in Raku'),
     h('p', { class: 'dv-part-note' }, 'From your shelf, Following and the picks, searched here in this browser.'));
   const theirs = h('section', { class: 'dv-part' }, h('h2', {}, `From ${SEARCH.name}`));
@@ -1130,12 +1219,17 @@ function drawSearch(ctx, into, query) {
   theirs.append(status, grid);
   const foot = h('p', { class: 'dv-foot' }, `Searched with ${SEARCH.name}. Only the words you searched for were sent; "Already in Raku" was searched here in this browser.`);
   into.append(mine, theirs, foot);
+  let localCount = 0;
+  let remoteCount = null;
+  const tell = () => { if (remoteCount !== null) onCount(localCount + remoteCount); };
 
   // Yours first, found here (nothing is sent).
   (async () => {
     const others = await discover.inHand();
     if (!alive()) return;
     const found = localMatches(query, { shelf, others });
+    localCount = found.tiles.length;
+    tell();
     if (!found.tiles.length && !found.accounts.length) return;
     mine.hidden = false;
     if (found.accounts.length) {
@@ -1172,17 +1266,129 @@ function drawSearch(ctx, into, query) {
       return;
     }
     let shown = r.remote.length;
+    remoteCount = shown;
+    tell();
     const none = () => { status.hidden = false; status.textContent = `${SEARCH.name} found no tiles for “${query}”.`; };
     if (!shown) { none(); return; }
     status.hidden = true;
     const run = limiter(4);
     for (const addr of r.remote) {
-      const c = addressCard(ctx, addr, () => { shown--; if (!shown && alive()) none(); }, { copies: true });
+      const c = addressCard(ctx, addr, () => { shown--; remoteCount = shown; tell(); if (!shown && alive()) none(); }, { copies: true });
       grid.append(c.el);
       run(c.job);
     }
   };
   ask(false);
+}
+
+// The Posts side (Dec 21 2026): pub search's posts as article rows (title, author, platform, date, its snippet), each
+// opening in Raku's reader; a platform filter and "Tagged webtiles" (keyword search by tag); more as you scroll.
+// Round 2 (Dec 21 2026, pub search's own syntax): a date row (Any time, Past week, month, year: since, keyword mode);
+// an @handle in the words as an author chip that can be taken off; quoted phrases passed through (keyword mode); a note
+// when keyword mode is used; "Newest first" re-orders only what's loaded (pub search has no date sort).
+function drawPostResults(ctx, into, query, onCount) {
+  const { discover, alive } = ctx;
+  const read = readQuery(query);
+  const filters = { platform: '', tag: '', range: '', author: read.author };
+  let newest = false;
+  const words = () => (filters.author ? query : read.text);
+  const chip = (label, on, onclick, extra = '', title = null) => h('button', { type: 'button', class: `dv-chip${on ? ' on' : ''}${extra}`, 'aria-pressed': String(!!on), title, onclick }, label);
+  const bar = h('div', { class: 'dv-post-filters', role: 'group', 'aria-label': 'Filter posts' });
+  const dates = h('div', { class: 'dv-post-filters dv-post-dates', role: 'group', 'aria-label': 'When' });
+  const note = h('p', { class: 'dv-post-note', hidden: true });
+  const drawBar = () => {
+    bar.replaceChildren(
+      ...(filters.author ? [h('button', { type: 'button', class: 'dv-chip on dv-chip-author', title: 'Take the author off', onclick: () => { filters.author = ''; run(); } },
+        `By @${filters.author.replace(/^@/, '')}`, h('span', { class: 'dv-chip-x', 'aria-hidden': 'true' }, ' ×'))] : []),
+      chip('All', !filters.platform, () => { filters.platform = ''; run(); }),
+      ...PUB_SEARCH.platforms.map((pl) => chip(PUB_SEARCH.platformNames[pl], filters.platform === pl, () => { filters.platform = filters.platform === pl ? '' : pl; run(); })),
+      chip(`Tagged ${PUB_SEARCH.tiledTag}`, !!filters.tag, () => { filters.tag = filters.tag ? '' : PUB_SEARCH.tiledTag; run(); }, ' dv-chip-tag'));
+    dates.replaceChildren(
+      ...Object.entries(PUB_SEARCH.rangeNames).map(([r, label]) => chip(label, filters.range === r, () => { filters.range = r; run(); }, ' dv-chip-date')),
+      chip('Newest first', newest, () => { newest = !newest; drawBar(); draw(); }, ' dv-chip-newest', 'Puts the posts loaded so far newest first. pub search has no date sort, so posts further down its ranking can still come later.'));
+  };
+  const status = h('p', { class: 'dv-status' });
+  const list = h('ol', { class: 'ps-list' });
+  const more = h('button', { type: 'button', class: 'more ps-more', hidden: true }, 'More posts');
+  const foot = h('p', { class: 'dv-foot' }, 'Posts searched with ',
+    h('a', { href: PUB_SEARCH.site, target: '_blank', rel: 'noopener noreferrer', referrerpolicy: 'no-referrer' }, `${PUB_SEARCH.name} ↗`),
+    '. Only the words you searched for (and the filters you chose) were sent. Words match any of them; "quotes" match exactly; @handle picks an author.');
+  into.append(bar, dates, note, status, list, more, foot);
+  let job = 0;
+  let next = null;
+  let busy = false;
+  let loaded = [];
+  const filtered = () => !!(filters.platform || filters.tag || filters.range || filters.author !== read.author);
+  const draw = () => list.replaceChildren(...(newest ? newestFirst(loaded) : loaded).map((x) => postRow(ctx, x)));
+  const watcher = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !more.hidden && !busy) page(); }, { rootMargin: '200px 0px' }) : null;
+  const page = async (fresh = false) => {
+    const mine = job;
+    busy = true;
+    more.disabled = true;
+    const r = await discover.posts(words(), { platform: filters.platform, tag: filters.tag, since: sinceFor(filters.range), offset: next || 0, fresh });
+    busy = false;
+    more.disabled = false;
+    if (!alive() || mine !== job) return;
+    if (r.error) {
+      status.hidden = false;
+      status.textContent = `${r.error} `;
+      status.append(h('button', { type: 'button', class: 'linkish', onclick: () => page(true) }, 'Try again'));
+      if (!loaded.length && !filtered()) onCount(0);
+      return;
+    }
+    const seen = new Set(loaded.map((x) => x.uri));
+    loaded.push(...r.results.filter((x) => !seen.has(x.uri)));
+    draw();
+    next = r.hasMore ? r.nextOffset : null;
+    more.hidden = next === null;
+    if (!filtered()) onCount(loaded.length, next !== null);
+    note.hidden = r.mode !== 'keyword' || !!filters.tag;
+    if (!note.hidden) note.textContent = filters.range
+      ? 'Dates search by the words themselves, not their meaning (pub search reads dates only that way).'
+      : 'A quoted phrase searches by the words themselves, not their meaning.';
+    status.hidden = loaded.length > 0;
+    if (!loaded.length) status.textContent = !words() && !filters.tag
+      ? 'Type some words to search for posts (or keep an @handle to see their posts).'
+      : filtered() ? `${PUB_SEARCH.name} found no posts for “${query}” with these filters.` : `${PUB_SEARCH.name} found no posts for “${query}”.`;
+  };
+  const run = () => {
+    job++;
+    next = null;
+    loaded = [];
+    list.replaceChildren();
+    more.hidden = true;
+    note.hidden = true;
+    status.hidden = false;
+    status.textContent = `Asking ${PUB_SEARCH.name}…`;
+    drawBar();
+    page();
+  };
+  more.addEventListener('click', () => { if (!busy) page(); });
+  if (watcher) watcher.observe(more);
+  run();
+}
+
+// One post found by pub search: an article row. Opening it: Raku's reader when its address opens here (a
+// standard.site document), else its own site through the link message.
+function postRow(ctx, x) {
+  const { tabs, tab, resolver, linkMessage } = ctx;
+  const t = parseTarget(x.uri);
+  const open = () => {
+    if (t.ok && opensHere(t)) tabs.go(tab.id, t.uri);
+    else if (x.url) linkMessage.show({ url: x.url, from: `A post found with ${PUB_SEARCH.name}.` });
+    else linkMessage.show({ record: { uri: x.uri }, from: `A post found with ${PUB_SEARCH.name}.` });
+  };
+  const date = quiltDate(x.createdAt);
+  const by = h('span', { class: 'ps-by' }, x.handle ? `@${x.handle}` : '');
+  if (!x.handle) resolver.checkedHandle(x.did).then((hd) => { by.textContent = hd ? `@${hd}` : ''; }).catch(() => {});
+  return h('li', { class: 'ps-row', 'data-uri': x.uri },
+    h('button', { type: 'button', class: 'ps-open', onclick: open },
+      h('span', { class: 'ps-title' }, x.title),
+      h('span', { class: 'ps-meta' }, by,
+        h('span', { class: 'ps-platform' }, PUB_SEARCH.platformNames[x.platform] || x.platform),
+        date.text ? h('time', { class: 'ps-date', datetime: x.createdAt }, date.text) : null),
+      x.snippet ? h('span', { class: 'ps-snippet' }, x.snippet) : null));
 }
 
 // ---------- the right column: previews of the other sources ----------
@@ -1239,7 +1445,12 @@ function preview(ctx, source, uri) {
     } else {
       const r = discover.cachedSearch(discover.lastQuery);
       const n = r ? r.remote.length : 0;
-      fill(n ? [row(`${n} tile${n === 1 ? '' : 's'} found`, `From ${SEARCH.name}`, null)] : [], 'See the results again.');
+      const pr = discover.cachedPosts(discover.lastQuery);
+      const m = pr ? pr.results.length : 0;
+      const rows = [];
+      if (n) rows.push(row(`${n} tile${n === 1 ? '' : 's'} found`, `From ${SEARCH.name}`, null));
+      if (m) rows.push(row(`${m}${pr.hasMore ? '+' : ''} post${m === 1 && !pr.hasMore ? '' : 's'} found`, `From ${PUB_SEARCH.name}`, null));
+      fill(rows, 'See the results again.');
     }
   })().catch(() => fill([], "Couldn't load this just now."));
   return btn;
