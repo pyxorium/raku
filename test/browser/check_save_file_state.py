@@ -174,7 +174,7 @@ os.symlink(RAKU_SRC / 'node_modules', COPY / 'node_modules')
 def breaks(path, old, new):
     p = COPY / path; s = p.read_text(); s2 = s.replace(old, new); assert s2 != s, old; p.write_text(s2)
 if BREAK == 'box':
-    breaks('src/app.js', 'if (p.frame && p.stateHello) { toggleSaveBox(true); return; }', '')
+    breaks('src/app.js', 'if (tableSaves(p) || (p.frame && p.stateHello)) { toggleSaveBox(true); return; }', '')
 if BREAK == 'state':
     breaks('src/app.js', 'const w = await withState(bytes, got.data);', 'const w = { ok: false };')
 if BREAK == 'old':
@@ -182,7 +182,7 @@ if BREAK == 'old':
 if BREAK == 'keep':
     breaks('src/app.js', 'const kept = !!(text && keep);', 'const kept = false;')
 if BREAK == 'filetab':
-    breaks('src/app.js', 'saveFileBtn.hidden = !p.saveSource && !p.saveFile;', 'saveFileBtn.hidden = !p.saveSource;')
+    breaks('src/app.js', 'saveFileBtn.hidden = !p.saveSource && !p.saveFile && !tableSaves(p);', 'saveFileBtn.hidden = !p.saveSource;')
 site = W / 'site' / 'assets'
 if site.exists(): shutil.rmtree(site)
 site.mkdir(parents=True)

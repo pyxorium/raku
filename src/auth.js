@@ -15,7 +15,7 @@
 //   - "Always" choices per account and game, in this browser (Q37).
 // Uses @atproto/oauth-client-browser 0.5.8 (as the site and the Foundry). createAuth takes the library's
 // exports (loaded when needed), so the browser checks can hand in a stand-in (test/browser/oauth-standin.js).
-import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, copyScope, coversTable, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversVotes, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, coversFriendSpace, coversTilePlacing, coversPrivateTiles, coversTileSharing, coversTileCopy, TILE_COPY_SCOPE, TABLES, GAME_SAVES, ROOMS } from './config.js';
+import { SIGNIN, declaredScope, RAKU_SCOPE, WORLD_SCOPE, copyScope, coversTable, coversCheckpoint, coversLounge, coversRooms, coversPosts, coversHearts, coversComments, coversVotes, coversRaku, coversGame, coversWorlds, coversSignposts, coversPrivateWorlds, coversSharing, coversFriendWorlds, coversSharedList, coversFriendSpace, coversTilePlacing, coversPrivateTiles, coversTileSharing, coversTileCopy, TILE_COPY_SCOPE, TABLES, GAME_SAVES, ROOMS } from './config.js';
 import { coversUploads, coversAnyUploads } from './worlds.js';
 
 export class SignInNeeded extends Error {}
@@ -218,6 +218,8 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
 
     /** Does this account's sign-in cover saving at the table? (Known without waiting.) */
     covers(did, tableId) { return coversTable(scopes.get(did), TABLES[tableId]); },
+    /** …and noting a saved, unfinished match there (Daisy, DS13)? */
+    coversCheckpoint(did, tableId) { return coversCheckpoint(scopes.get(did), TABLES[tableId]); },
     known(did) { return scopes.has(did); },
     /** The permissions to ask for when an account signs in, whatever for: always the one set, "Raku" (WP3). (The
      *  arguments are kept so the tables, the lounge and rooms read as before.) */
@@ -360,7 +362,8 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
 
     // Writes one record (com.atproto.repo.putRecord): saving again with the same key replaces it. validate: false skips the
     // server's lexicon check (tile posts, as the Foundry writes them); left out, the server decides as before.
-    async putRecord(did, { collection, rkey, record, validate }) {
+    // swapRecord: the CID the record must still have; if it changed meanwhile, nothing is written (code 'swap').
+    async putRecord(did, { collection, rkey, record, validate, swapRecord }) {
       if (!sessions.has(did) && !(await restore(did))) throw new SignInNeeded('signed out');
       const session = sessions.get(did);
       let res;
@@ -368,7 +371,7 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
         res = await session.fetchHandler('/xrpc/com.atproto.repo.putRecord', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ repo: did, collection, rkey, record, ...(validate === false ? { validate: false } : {}) }),
+          body: JSON.stringify({ repo: did, collection, rkey, record, ...(validate === false ? { validate: false } : {}), ...(swapRecord ? { swapRecord } : {}) }),
         });
       } catch (err) {
         if (/token|session|refresh|revoked|auth/i.test(String(err && (err.name + ' ' + err.message)))) { forget(did, 'ran-out'); throw new SignInNeeded(String(err.message)); }
@@ -376,6 +379,7 @@ export function createAuth(getLib, { storage, loc = globalThis.location, win = g
       }
       const body = await res.json().catch(() => ({}));
       if (res.status === 401) { forget(did, 'ran-out'); throw new SignInNeeded(body.message || 'unauthorized'); }
+      if (body.error === 'InvalidSwap') throw Object.assign(new Error('That record has changed since Raku read it.'), { code: 'swap' });
       if (res.status === 403 || body.error === 'ScopeMissingError' || /scope/i.test(String(body.error || ''))) {
         scopes.set(did, '');                    // the server says this sign-in doesn't cover it: ask again
         throw Object.assign(new Error('This sign-in no longer allows this. Sign in again to approve “Raku”.'), { code: 'scope' });

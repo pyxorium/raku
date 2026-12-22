@@ -93,6 +93,7 @@ export function createFrames({ roles, titles = {}, mothership, tileUrlFor, mount
   return {
     start, roleOf, heard, send,
     status: (role) => state[role].status,
+    windowOf: (role) => state[role]?.frame?.contentWindow || null,
     stop() {
       stopped = true;
       clearInterval(beat);

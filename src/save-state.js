@@ -22,6 +22,8 @@ export const SAVE_STATE_WORDS = Object.freeze({
   // R2-12 (build 3): now that a tile can be saved with its progress, the note says how.
   moved: 'Your progress isn’t saved when you close this. To keep it, save the tile as a file.',
   over: 'This tile started over.',
+  // Daisy's table, after a saved match is picked up (tables/daisy-save.js, DS5)
+  table: 'That file is used up now. To keep this match, save it again.',
   // Rung 2: a tile opened from a file with its saved state (tile-file.js, the reader's statuses). Raku's own wording of
   // the reference's STATE_WORDS; a file with no state says nothing.
   file: 'Opened with the progress saved in this file. Your progress isn’t saved when you close this. To keep it, save the tile as a file.',

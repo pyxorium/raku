@@ -647,7 +647,7 @@ with sync_playwright() as p:
     mine6 = pq.frame_locator('.pane.front .seat-mine iframe').frame_locator('iframe')
     ok = wait_for(lambda: mine6.locator('#glazes button').count() >= 6, 25)
     order = pq.eval_on_selector_all('.pane.front .table-seat', 'ss => ss.map(s => [s.dataset.role, Math.round(s.getBoundingClientRect().top)])')
-    check('phone: Daisy stacked, your seat at the bottom; no sideways scroll', ok and order[0][1] > order[1][1] and pq.evaluate('() => document.documentElement.scrollWidth <= 390'), str(order))
+    check('phone: Daisy stacked, your seat on top; no sideways scroll', ok and order[0][1] < order[1][1] and pq.evaluate('() => document.documentElement.scrollWidth <= 390'), str(order))
     pq.screenshot(path=str(OUT / 'phone-daisy.png'))
 
     # 12. inside another site's frame

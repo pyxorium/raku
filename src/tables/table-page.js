@@ -62,8 +62,9 @@ export function createPanel({ label = 'Messages' } = {}) {
 
 /** Draws a table in a pane. → { dispose } or null for an unknown table (or screen). */
 export function drawTable(ctx, id, sub = null) {
-  const { p, mothership, resolver, fetchImpl, auth, keepForReturn, pending, go = () => {}, say = () => {}, loc, WebSocketImpl, keepStore } = ctx;
-  const table = TABLES[id];
+  const { p, mothership, resolver, fetchImpl, auth, keepForReturn, pending, go = () => {}, say = () => {}, loc, WebSocketImpl, keepStore, resume = null, onSavable = () => {}, onPickedUp = () => {} } = ctx;
+  // A match picked up from a file plays under the house it was saved with (DS14), and its record names that one.
+  const table = TABLES[id] && resume ? { ...TABLES[id], house: resume.house } : TABLES[id];
   const screen = table && DRIVERS[id] ? screenFor(id, sub) : null;
   if (!screen) return null;
   const statusLine = h('span', { class: 'table-status' }, screen.status);
@@ -140,9 +141,10 @@ export function drawTable(ctx, id, sub = null) {
     setStatus: (text) => { statusLine.textContent = text; },
     log: panel.log,
     tableId: screen.mode === 'online' ? sub : null,
+    ...(resume && screen.mode === 'bot' ? { resume } : {}), onSavable, onPickedUp,
     ...(loc ? { loc } : {}), ...(WebSocketImpl ? { WebSocketImpl } : {}), ...(keepStore ? { keepStore } : {}),
   });
   // Back from "Sign in in this tab instead": the save prompt again, for the match kept for the trip.
   if (pending && pending.kind === 'save' && pending.result) saver.reopen({ result: pending.result, seat: pending.seat, account: pending.account || null });
-  return { dispose: () => { offAuth(); saver.dispose(); driver.dispose(); }, driver, panel, saver };
+  return { dispose: () => { offAuth(); saver.dispose(); driver.dispose(); }, driver, panel, saver, table, host: wrap };
 }

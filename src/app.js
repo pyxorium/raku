@@ -47,6 +47,7 @@ import { drawYourShelf, drawAccountTiles, drawShelfTeaser } from './shelf-pages.
 import { attachTypeahead } from './typeahead.js';
 import { drawTable, createPanel } from './tables/table-page.js';
 import { createPinnedLoader, TileChanged, rawCid } from './tables/pinned.js';
+import { tableInFile, saveMatch, DAISY_SAVE_WORDS } from './tables/daisy-save.js';
 import { READY, UP, DOWN, recordPayload, recordTitle, readOpenRequest, openDecision, createOpenGate, readGetRequest, getTarget, readPictureRequest,
   readAudioRequest, audioSource, sniffAudio, createAudioBudget, createProgress, readPieceRequest, readLinkRequest } from './renderers.js';
 // A renderer's picture, piece and link requests are answered by renderer-host (claude/renderer-host-module-plan.md), the
@@ -116,7 +117,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   useSiteOwners(discover.knownSites.get);
   // Tables (stage 3): their tiles load through Raku's one mothership, but only the pinned versions.
   // Renderer tiles too (RT2): the same pinned loading, for the renderers on Raku's list.
-  mothership.addLoader(createPinnedLoader({ Tile, pins: [...Object.values(TABLES).flatMap((t) => [t.house, t.player]), ...pinnedRenderers()], resolver }));
+  mothership.addLoader(createPinnedLoader({ Tile, pins: [...Object.values(TABLES).flatMap((t) => [t.house, t.player, ...(t.earlier || [])]), ...pinnedRenderers()], resolver }));
   const tabs = createTabs();
   // Ways (RW8): on this computer, ?sign=… in Raku's address can fill a signpost for testing; the live Raku ignores it.
   const wayOverrides = testSignposts(loc);
@@ -608,7 +609,11 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     // Back from "Sign in in this tab instead" at this table: hand over the match kept for the trip.
     const pending = pendingReturn && pendingReturn.table === id ? pendingReturn : null;
     if (pending) pendingReturn = null;
-    const t = drawTable({ p, mothership, resolver, auth, keepForReturn: keep, pending, say, go: (uri) => tabs.go(tab.id, uri), ...tableDeps }, id, sub);
+    // A saved match, from a file just opened (openTileFile): handed to this one table, once.
+    const resume = savedTable && savedTable.uri === tableUri(id, sub) ? savedTable : null;
+    if (resume) savedTable = null;
+    const t = drawTable({ p, mothership, resolver, auth, keepForReturn: keep, pending, say, go: (uri) => tabs.go(tab.id, uri), resume,
+      onSavable: () => { if (p.table) drawChrome(); }, onPickedUp: () => stateNote(p, 'table'), ...tableDeps }, id, sub);
     if (!t) { p.state = 'error'; status(p, 'error', `Raku doesn't know that ${table.name} address.`, button(`Open ${table.name}`, () => tabs.go(tab.id, tableUri(id)))); drawChrome(); return; }
     p.dispose = t.dispose;
     p.table = t;
@@ -886,6 +891,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     filePicker.click();
   }
   let readingFile = false;
+  let savedTable = null;      // a table's saved match on its way to the tab that opens for it
   async function openTileFile(file) {
     if (readingFile) { say('Still reading the last file…'); return; }
     readingFile = true;
@@ -896,6 +902,19 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     catch { r = { ok: false, reason: "This file couldn't be read as a tile file." }; }
     finally { readingFile = false; }
     if (!r.ok) { say(`Couldn't open “${fileName}”: ${r.reason}`); return; }
+    // A saved match of a table Raku knows (Daisy; daisy-save.js): the table, with its welcome-back card, not a file tab.
+    let found;
+    try { found = await tableInFile(r, { tables: TABLES, tileRecord: resolver.tileRecord }); }
+    catch { say(`Couldn't open “${fileName}” just now: Raku couldn't reach the table's tiles. Try again in a moment.`); return; }
+    if (found) {
+      const at = tableUri(found.table.id, 'bot');
+      savedTable = { uri: at, house: found.house, status: r.state.status, data: r.state.data, file: await rawCid(r.bytes), fileName };
+      say('');
+      const front = tabs.active;
+      if (!current(front) && !rooms.isRoomTab(front.id)) tabs.go(front.id, at);
+      else if (!openNew(at)) savedTable = null;
+      return;
+    }
     const uri = fileUri(openedFiles.add({ fileName, name: r.name, manifest: r.manifest, files: r.files, bytes: r.bytes }));
     say('');
     // Its saved state (tile save state, rung 2): handed to the tile's first hello in this tab, once, as rung 1 hands a
@@ -1046,9 +1065,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // No answer, too big or not JSON: just the tile, said so (R2-15). The file is named after the tile either way (R2-13).
   function saveTileFile() {
     const p = paneFor(tabs.active);
-    if (!p.saveSource && !p.saveFile) return;
+    if (!p.saveSource && !p.saveFile && !tableSaves(p)) return;
     if (!saveBox.hidden) { toggleSaveBox(false); return; }
-    if (p.frame && p.stateHello) { toggleSaveBox(true); return; }
+    if (tableSaves(p) || (p.frame && p.stateHello)) { toggleSaveBox(true); return; }
     saveNow(p, false);
   }
   let saveBoxPane = null;
@@ -1059,13 +1078,14 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       const same = saveBoxPane === p && paneFor(tabs.active) === p;
       toggleSaveBox(false);
       saveFileBtn.focus();
-      if (same) saveNow(p, withProgress);
+      if (same) (tableSaves(p) ? saveTable : saveNow)(p, withProgress);
     };
+    const words = tableSaves(p) ? { ...SAVE_FILE_WORDS, title: DAISY_SAVE_WORDS.title, line: DAISY_SAVE_WORDS.line } : SAVE_FILE_WORDS;
     saveBox.replaceChildren(
-      h('p', { class: 'savefile-title' }, SAVE_FILE_WORDS.title),
-      h('button', { type: 'button', class: 'savefile-choice', 'data-choice': 'plain', onclick: () => choose(false) }, SAVE_FILE_WORDS.plain),
-      h('button', { type: 'button', class: 'savefile-choice', 'data-choice': 'progress', 'aria-describedby': 'rk-save-box-line', onclick: () => choose(true) }, SAVE_FILE_WORDS.progress),
-      h('p', { class: 'savefile-line', id: 'rk-save-box-line' }, SAVE_FILE_WORDS.line));
+      h('p', { class: 'savefile-title' }, words.title),
+      h('button', { type: 'button', class: 'savefile-choice', 'data-choice': 'plain', onclick: () => choose(false) }, words.plain),
+      h('button', { type: 'button', class: 'savefile-choice', 'data-choice': 'progress', 'aria-describedby': 'rk-save-box-line', onclick: () => choose(true) }, words.progress),
+      h('p', { class: 'savefile-line', id: 'rk-save-box-line' }, words.line));
     // Pinned to the screen under the button, within the width you can see (as the check mark's panel).
     const vw = document.documentElement.clientWidth || innerWidth;
     const at = saveFileBtn.getBoundingClientRect();
@@ -1083,6 +1103,48 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // a click into a tile never reaches Raku's page, but Raku's window loses the focus: close it then too, and on a resize
   addEventListener('blur', () => { if (!saveBox.hidden) toggleSaveBox(false); });
   addEventListener('resize', () => { if (!saveBox.hidden) toggleSaveBox(false); });
+
+  // A tile's record as a plain .tile file: its files through Raku's kept files, and the record's signed proof.
+  const savedTile = (src, onProgress) => buildSavedTile({
+    source: src,
+    getFile: (cid, budget) => files.get(src.pds, src.did, cid, budget),
+    fetchProof: async () => {
+      const url = `${src.pds}/xrpc/com.atproto.sync.getRecord?did=${encodeURIComponent(src.did)}&collection=${TILE_RECORDS}&rkey=${encodeURIComponent(src.rkey)}`;
+      const got = await fetchLimited(url, { timeoutMs: LIMITS.lookupMs, maxBytes: 256 * 1024 });
+      return got.ok ? got.bytes : null;
+    },
+    ...(onProgress ? { onProgress } : {}),
+  });
+  // A table whose house can save an unfinished match (Daisy against the bot; tables/daisy-save.js): the same button and
+  // box. Its file is the house's tile, plain or with the match so far.
+  const tableSaves = (p) => !!(p.table && p.table.driver && p.table.driver.canSaveFile);
+  function saveTable(p, withProgress) {
+    if (savingFile) { say('Still saving the last tile…'); return; }
+    const { table, driver, host } = p.table;
+    const houseTile = async () => {
+      const [did, , rkey] = table.house.uri.replace(/^at:\/\//, '').split('/');
+      const [rec, { pds }] = await Promise.all([resolver.tileRecord(did, rkey), resolver.account(did)]);
+      if (rec.cid !== table.house.cid) throw new Error('the table’s tiles have changed');
+      const r = await savedTile({ did, rkey, pds, tile: rec.value.tile, recordCid: rec.cid, name: rec.value.tile.name });
+      if (!r.ok) throw new Error(r.reason);
+      return r;
+    };
+    const busy = (on) => { savingFile = on; saveFileBtn.disabled = on; };
+    if (!withProgress) {
+      busy(true);
+      houseTile().then((r) => { downloadFile(r.bytes, r.fileName); say(`Saved “${r.fileName}”: the table’s house tile, without your match.`, { keep: true }); },
+        () => say('Couldn’t save the tile just now. Try again in a moment.', { keep: true })).finally(() => busy(false));
+      return;
+    }
+    // (not held busy while a sign-in window is open: the person may close it and try again)
+    let held = false;
+    saveMatch({
+      auth, table, host, say, download: downloadFile,
+      driver: { get account() { return driver.account; }, askMatch: (o) => { if (savingFile) return Promise.resolve({ ok: false, why: 'no-answer' }); held = true; busy(true); return driver.askMatch(o); }, hold: driver.hold, moved: driver.moved },
+      houseFile: async () => (await houseTile()).bytes,
+      onDone: () => { if (held) busy(false); held = false; },
+    });
+  }
 
   let savingFile = false;
   async function saveNow(p, withProgress) {
@@ -1104,16 +1166,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         bytes = f.bytes;
         fileName = saveFileName(f.name);
       } else {
-        const r = await buildSavedTile({
-          source: src,
-          getFile: (cid, budget) => files.get(src.pds, src.did, cid, budget),
-          fetchProof: async () => {
-            const url = `${src.pds}/xrpc/com.atproto.sync.getRecord?did=${encodeURIComponent(src.did)}&collection=${TILE_RECORDS}&rkey=${encodeURIComponent(src.rkey)}`;
-            const got = await fetchLimited(url, { timeoutMs: LIMITS.lookupMs, maxBytes: 256 * 1024 });
-            return got.ok ? got.bytes : null;
-          },
-          onProgress: (n, total) => { if (total > 3) say(`Saving “${name}”… ${n} of ${total} files`); },
-        });
+        const r = await savedTile(src, (n, total) => { if (total > 3) say(`Saving “${name}”… ${n} of ${total} files`); });
         if (!r.ok) { say(`Couldn't save “${name}”: ${r.reason}`, { keep: true }); return; }
         bytes = r.bytes;
         fileName = r.fileName;
@@ -3375,7 +3428,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const postWhat = wo ? 'this world' : song && !k ? (song.video ? 'this video' : 'this song') : 'this tile';
     postBtn.title = postBtn.ariaLabel = `Post ${postWhat} to Tile posts`;
     postBtn.setAttribute('aria-label', `Post ${postWhat} to Tile posts`);
-    saveFileBtn.hidden = !p.saveSource && !p.saveFile;
+    saveFileBtn.hidden = !p.saveSource && !p.saveFile && !tableSaves(p);
+    const saveWhat = tableSaves(p) ? DAISY_SAVE_WORDS.title : SAVE_FILE_WORDS.title;
+    if (saveFileBtn.title !== saveWhat) { saveFileBtn.title = saveWhat; saveFileBtn.setAttribute('aria-label', saveWhat); }
     if (!saveBox.hidden && (saveFileBtn.hidden || saveBoxPane !== p)) toggleSaveBox(false);
     const words = badgeWords(p.badge);
     checkBtn.hidden = !words;

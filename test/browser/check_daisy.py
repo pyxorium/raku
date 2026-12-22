@@ -145,7 +145,8 @@ def route(r):
             body = json.loads(r.request.post_data or '{}')
             did, scope = q.get('standin_did'), q.get('standin_scope', '')
             if body.get('repo') != did: return js({'error': 'InvalidRequest'}, 400)
-            if f"repo:{body.get('collection')}" not in scope.split(' '): return js({'error': 'ScopeMissingError'}, 403)
+            if f"repo:{body.get('collection')}" not in scope.split(' ') and f"collection={body.get('collection')}" not in scope:   # ("Raku" comes back grouped)
+                return js({'error': 'ScopeMissingError'}, 403)
             saved[(did, body['collection'], body['rkey'])] = body['record']
             return js({'uri': f"at://{did}/{body['collection']}/{body['rkey']}", 'cid': 'bafyreisaved'})
         if u.path.endswith('getRecord'):
@@ -281,12 +282,12 @@ try:
     print('2. Opening a table', flush=True)
     a.click('.pane.front .daisy-open')
     ok = wait_for(lambda: a.is_visible('.pane.front .rk-dialog') and 'Sign in to open a table' in a.inner_text('.pane.front .rk-dialog'), 5)
-    check('Open a table signed out: Raku\'s sign-in dialog, saying why (a real, checked handle) and what it asks ("Play Daisy")', ok and 'checked handle' in a.inner_text('.pane.front .rk-dialog') and '"Play Daisy"' in a.inner_text('.pane.front .rk-dialog'))
+    check('Open a table signed out: Raku\'s sign-in dialog, saying why (a real, checked handle) and what it asks ("Raku")', ok and 'checked handle' in a.inner_text('.pane.front .rk-dialog') and '"Raku"' in a.inner_text('.pane.front .rk-dialog'))
     check('…the handle box first, why and what below it (Q55)', a.eval_on_selector('.pane.front .rk-dialog', "d => d.querySelector('.signin-handle').getBoundingClientRect().bottom < d.querySelector('.rk-details').getBoundingClientRect().top && d.querySelector('.rk-details').textContent.includes('checked handle')"))
     a.screenshot(path=str(OUT / 's5-open-signin.png'))
     sign_in_dialog(a, A_HANDLE)
     calls = a.evaluate("() => JSON.parse(localStorage.getItem('standin-calls') || '[]').filter(c => c.kind === 'popup')")
-    check('…the sign-in asks for your account plus "Play Daisy" only', calls and calls[-1]['scope'] == 'atproto include:cafe.thunderbird.daisy.authPlay', str(calls[-1:]))
+    check('…the sign-in asks for the one permission, "Raku"', calls and calls[-1]['scope'] == 'atproto include:cafe.thunderbird.authRaku', str(calls[-1:]))
     ok = wait_for(lambda: re.match(r'^raku:table/daisy/[a-z0-9]{8,32}$', a.input_value('.addr')), 10)
     table_id = a.input_value('.addr').split('/')[-1] if ok else ''
     check('…then a new table in the tab: raku:table/daisy/<table id>', ok, a.input_value('.addr'))
@@ -344,7 +345,7 @@ try:
     # the phone width on B
     bb.set_viewport_size({'width': 390, 'height': 800})
     order = bb.eval_on_selector_all('.pane.front .table-seat', 'ss => ss.map(s => [s.dataset.role, Math.round(s.getBoundingClientRect().top)])')
-    check('phone width: stacked, your seat at the bottom; no sideways scroll', order and order[0][0] == 'mine' and order[0][1] > order[1][1] and bb.evaluate('() => document.documentElement.scrollWidth <= 390'), str(order))
+    check('phone width: stacked, your seat on top; no sideways scroll', order and order[0][0] == 'mine' and order[0][1] < order[1][1] and bb.evaluate('() => document.documentElement.scrollWidth <= 390'), str(order))
     bb.screenshot(path=str(OUT / 's5-phone.png'))
     bb.set_viewport_size({'width': 1280, 'height': 900})
     over = play([RAKU_P(a), RAKU_P(bb)])
