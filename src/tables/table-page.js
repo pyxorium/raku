@@ -78,8 +78,8 @@ export function drawTable(ctx, id, sub = null) {
   const page = h('div', { class: 'table-page' },
     h('div', { class: 'table-bar' }, h('h1', {}, table.name), statusLine, accountLine, h('span', { class: 'spacer' }), panel.button),
     note, savedLine, root,
-    h('p', { class: 'table-foot' }, `${table.blurb} ${screen.foot} `,
-      h('a', { href: table.page, target: '_blank', rel: 'noopener noreferrer' }, `${table.name}'s own page ↗`)));
+    h('p', { class: 'table-foot' }, h('span', {}, `${table.blurb} ${screen.foot} `,
+      h('a', { href: table.page, target: '_blank', rel: 'noopener noreferrer' }, `${table.name}'s own page ↗`))));
   const wrap = h('div', { class: 'table-wrap' }, page, panel.el);
   p.el.append(wrap);
   let retryFn = null;

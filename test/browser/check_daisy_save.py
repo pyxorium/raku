@@ -203,6 +203,11 @@ try:
     play_until(a, lambda s: s['phase'] == 'playing' and s['play']['turn'] == 1 and s['play']['turnRolls'] and not s['pending'], bank_at=99)
     a.click('.save-file-btn'); a.click('.savefile-choice[data-choice="progress"]')
     check('mid-turn: "Bank or bust first, then save."', wait_for(a, lambda: 'Bank or bust first' in note(a), 8), note(a))
+    a.set_viewport_size({'width': 2560, 'height': 900})
+    at = a.evaluate("""() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const t = r('.note-text'), x = r('.note-x'), f = r('.pane.front .table-foot > span'), q = r('.pane.front .table-seats');
+      return { mid: (t.left + x.right) / 2, gap: x.left - t.right, foot: f.left - q.left, note: getComputedStyle(document.querySelector('.note')).backgroundColor, page: getComputedStyle(document.body).backgroundColor }; }""")
+    check('on a very wide screen the message is in the middle, its × beside it, and the text under the table starts where the table does', abs(at['mid'] - 1280) < 4 and at['gap'] < 12 and abs(at['foot']) < 2, str(at))
+    a.screenshot(path=str(OUT / '1-strip-wide.png')); a.set_viewport_size({'width': 1280, 'height': 900})
     check('…no note was written', not [x for x in puts if x[0][1] == CHECKPOINT])
     plain, pname = save(a, 'plain.tile', 'plain')
     check('"Just the tile": the house\'s tile with no match; the match goes on', read(plain)['state']['status'] == 'none' and 'without your match' in note(a) and not card(a), pname)

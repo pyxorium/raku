@@ -887,14 +887,17 @@ a { color: var(--glaze-light); }
   width: 30px; height: 28px; display: grid; place-items: center; border-radius: 7px;
   border: 2px solid var(--glaze); color: var(--ink-count); font-weight: 650; font-size: 13px;
 }
-.note { padding: 7px 14px; background: var(--shelf); color: var(--warn); border-top: 1px solid var(--edge-soft); font-size: 13px; }
-/* R2-16: a save's result stays, with × at its end */
-.note.kept { display: flex; align-items: center; gap: 10px; padding-right: 6px; }
+/* Raku's message line (owner, Dec 21 2026): on a wide screen the words sat at the far left, the save button at the far
+   right, on nearly the page's colour. Now turquoise, the words in the middle with the × beside them. */
+.note { padding: 8px 14px; background: var(--glaze-btn); color: var(--glaze-ink); font-size: 14px; font-weight: 550; text-align: center; }
+/* R2-16: a save's result stays, with × beside it */
+.note.kept { display: flex; align-items: center; justify-content: center; gap: 8px; padding-top: 4px; padding-bottom: 4px; }
 .note.kept[hidden] { display: none; }
-.note-text { flex: 1; min-width: 0; }
+.note-text { min-width: 0; }
 .note-x { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; border: 1px solid transparent;
-  background: none; color: var(--muted); cursor: pointer; }
-.note-x:hover, .note-x:focus-visible { border-color: var(--line); color: var(--text); }
+  background: none; color: inherit; cursor: pointer; }
+.note-x:hover, .note-x:focus-visible { border-color: currentColor; }
+@media (max-width: 640px) { .note { text-align: left; } .note.kept { justify-content: space-between; padding-right: 6px; } }
 /* Stage 9 (S2): a new version of Raku is ready; stays until Reload or × */
 .update-line { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 6px 10px 6px 14px; background: var(--update-bg);
   border-top: 1px solid var(--update-edge); color: var(--text); font-size: 13px; }
@@ -1114,7 +1117,8 @@ a { color: var(--glaze-light); }
 .seat-status p { margin: 0; }
 .seat-status button { border: 1px solid #b9ab97; background: #fff; color: #3a2f26; padding: 6px 14px; border-radius: 7px; cursor: pointer; }
 .hidden-mount { display: none; }
-.table-foot { margin: 18px 0 0; color: var(--faint); font-size: 12.5px; max-width: 70ch; }
+.table-foot { margin: 18px auto 0; color: var(--faint); font-size: 12.5px; }      /* as wide as the table, so it starts where the table does */
+.table-foot > span { display: block; max-width: 70ch; }
 .table-house { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(var(--scrim-rgb),.72); padding: 56px 16px 16px; }
 .table-house[hidden] { display: none; }
 .table-house-box { position: relative; width: min(100%, 860px); aspect-ratio: 8 / 5; }
