@@ -6,7 +6,7 @@
 // No DOM here (tested in Node): reading a record, its blocks and their facets, telling the patches Raku draws (Image,
 // Embed) from the rest, and the sites.webquilting.net address rule (WQ3).
 
-import { WEBQUILT } from './config.js';
+import { WEBQUILT, STANDARD } from './config.js';
 
 const CID = /^b[a-z2-7]{20,200}$/;
 const RKEY = /^[A-Za-z0-9._~:-]{1,512}$/;
@@ -38,7 +38,8 @@ export function blobOf(b) {
  * { collection, kind: 'document' | 'note' | 'reply', webquilt (its content is ing.webquilt.content), uri, cid, did, rkey,
  *   title, path, site (the publication's at:// address), time (ISO), blocks (the raw tree), contentWarning, adult
  *   (self-labels asking for pictures to be blurred), root, parent (replies: strong refs' uris) }.
- * A standard.site document of any other kind (Leaflet, Offprint…) comes back with webquilt: false (WQ1: its card).
+ * A standard.site document of any other kind comes back with webquilt: false and its format (Dec 21 2026, standard.js
+ * reads it): 'leaflet' (leaflet: its content), 'text' (textContent, whole) or 'none' (the card).
  */
 export function readQuilt(rec, { did, collection, rkey }) {
   const v = rec && rec.value;
@@ -47,17 +48,22 @@ export function readQuilt(rec, { did, collection, rkey }) {
   const c = v.content && typeof v.content === 'object' ? v.content : null;
   const webquilt = !!c && c.$type === WEBQUILT.content && Array.isArray(c.blocks);
   if (kind !== 'document' && !webquilt) return null;
+  const format = webquilt ? 'webquilt'
+    : c && c.$type === STANDARD.leafletContent && Array.isArray(c.pages) ? 'leaflet'
+      : typeof v.textContent === 'string' && v.textContent.trim() ? 'text' : 'none';
   const selfVals = Array.isArray(v.labels?.values) ? v.labels.values.map((l) => l && l.val).filter((x) => typeof x === 'string') : [];
   const time = [v.publishedAt, v.createdAt].find((t) => typeof t === 'string' && Number.isFinite(Date.parse(t))) || '';
   const ref = (r) => (r && typeof r.uri === 'string' && splitAtUri(r.uri) ? r.uri : null);
   return {
-    collection, kind, webquilt,
+    collection, kind, webquilt, format,
     uri: `at://${did}/${collection}/${rkey}`, cid: typeof rec.cid === 'string' ? rec.cid : '', did, rkey,
     title: str(v.title, 500).trim(),
     path: str(v.path, 256),
     site: typeof v.site === 'string' && /^at:\/\//.test(v.site) ? v.site : (typeof v.site === 'string' && /^https:\/\//.test(v.site) ? v.site : ''),
     time,
-    textContent: str(v.textContent, 2000),
+    textContent: str(v.textContent, format === 'text' ? STANDARD.maxPlain : 2000),
+    leaflet: format === 'leaflet' ? c : null,
+    tags: Array.isArray(v.tags) ? v.tags.filter((t) => typeof t === 'string' && t.length <= 64).slice(0, 20) : [],
     blocks: webquilt ? c.blocks : [],
     contentWarning: webquilt ? str(c.contentWarning, 1400).trim() : '',
     adult: selfVals.some((x) => ADULT.has(x)),
@@ -424,7 +430,10 @@ export function sitesLink(s, host = WEBQUILT.sitesHost) {
 
 /** The webquilt document with this path among listRecords' records (a webquilt one first), or null. */
 export function findByPath(records, path) {
-  const same = (Array.isArray(records) ? records : []).filter((r) => r && r.value && r.value.path === path && typeof r.uri === 'string');
+  // (a trailing slash doesn't make another post: "/blog/x/" is "/blog/x", Dec 21 2026)
+  const norm = (x) => (typeof x === 'string' ? x.replace(/\/+$/, '') : null);
+  const want = norm(path);
+  const same = (Array.isArray(records) ? records : []).filter((r) => r && r.value && want && norm(r.value.path) === want && typeof r.uri === 'string');
   return same.find((r) => r.value.content && r.value.content.$type === WEBQUILT.content) || same[0] || null;
 }
 

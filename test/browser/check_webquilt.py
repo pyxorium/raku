@@ -8,7 +8,7 @@
 # the box then showing its at:// address; headings, bold, italic, links, the Photo wave card with its patch tile's icon); a reply (its quote, markup
 # in its text drawn as text, "Open what it answers" opening the post) and a note (its tab title); a photo over 5 MB behind
 # "Show photo", one that doesn't match its CID refused, a hidden patch tile's block, a hidden author, a content warning,
-# an adult-labelled account's blurred photo, a Leaflet document's card, a post that isn't there; the light look and a
+# an adult-labelled account's blurred photo, a Leaflet document read (Dec 21 2026), a document Raku can't read (its card), a post that isn't there; the light look and a
 # phone. A patch with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5; "Start tiles in articles" off here, so
 # not seamless: check_view_patch.py plays those): the tile's card with Play here and the
 # new-tab arrow; pinned to a version that has changed, or without the manifest word, today's card; hidden, its block not
@@ -95,13 +95,15 @@ def badcid(v):
 def hiddenpatch(v): v['content']['blocks'][2]['patch'] = {'uri': f'at://{WQ}/ing.dasl.masl/3n4vuydmvxko5', 'cid': 'bafyreiembedoldversion'}
 def warned(v): v['content']['contentWarning'] = 'Quilting puns'
 def leaflet(v): v['content'] = {'$type': 'pub.leaflet.content', 'pages': []}; v['title'] = 'A Leaflet post'
+# (Dec 21 2026: Raku reads Leaflet posts now; one with no blocks says so. A document with neither blocks nor text gets the card.)
+def nothing(v): v['content'] = {'$type': 'com.example.content'}; v.pop('textContent', None); v['title'] = 'Something else'
 def otherembed(v): v['content']['blocks'][2]['attrs'] = {'url': 'https://example.com/demo', 'title': 'Someone else\'s demo', 'height': 420, 'caption': ''}
 OTHERE = variant('other-embed', otherembed)
 def hiddentile(v): v['content']['blocks'][4]['attrs']['uri'] = f'at://{TBC_H}/ing.dasl.masl/hiddentile'
 def pinned(v): v['content']['blocks'][4]['attrs']['cid'] = 'bafyreiatmosphereminerolderversion'
 HIDT = variant('hidden-tile', hiddentile); PINNED = variant('pinned', pinned)
 BIG = variant('big-photo', big); BAD = variant('bad-cid', badcid); HIDP = variant('hidden-patch', hiddenpatch)
-WARN = variant('warned', warned); LEAF = variant('leaflet', leaflet)
+WARN = variant('warned', warned); LEAF = variant('leaflet', leaflet); NOTHING = variant('nothing', nothing)
 def adult_photo(v): v['content']['blocks'][0]['attrs']['image'] = blobref(ADULT, PHOTO)
 ADULTP = variant('adult', adult_photo, did=ADULT)
 # a patch with a view mode (VP4, VP5): a stand-in of the badge flipper's record, its block in place of the Web Tile block
@@ -358,8 +360,11 @@ try:
         page.click(f'{F} .wq-warn button')
         check('..."Show post" shows it', wait_for(lambda: page.is_visible(f'{F} .wq-body'), 3))
         go(LEAF)
-        check('a document made with something else: its card, "Raku reads posts made of tiles", Open on its site', wait_for(lambda: page.is_visible(f'{F} .wq-other'), 10)
-              and 'Raku reads posts made of tiles' in page.inner_text(f'{F} .wq-other') and 'Open on its site' in page.inner_text(f'{F} .wq-other .wq-open'))
+        check('a Leaflet document: read by Raku now ("Leaflet post"); with no blocks, it says so', wait_for(lambda: page.is_visible(f'{F} .wq-std'), 10)
+              and page.inner_text(f'{F} .wq-kind') == 'Leaflet post' and 'This post has nothing Raku can draw.' in page.inner_text(f'{F} .wq-std'))
+        go(NOTHING)
+        check("a document Raku can't read: its card, Open on its site", wait_for(lambda: page.is_visible(f'{F} .wq-other'), 10)
+              and "Raku can't draw this post yet" in page.inner_text(f'{F} .wq-other') and 'Open on its site' in page.inner_text(f'{F} .wq-other .wq-open'))
         go(f'at://{ME}/{DOC}/3nothere')
         check('a post that isn\'t there: "No such post"', wait_for(lambda: page.title() == 'No such post · Raku', 10))
         go('https://sites.webquilting.net/@chuckdries.com/not-a-post')

@@ -14,12 +14,15 @@ const outLink = (href, text) => h('a', { href, target: '_blank', rel: 'noopener 
 
 /** Who Raku talks to, and why: [who, what]. */
 export const TALKS_TO = Object.freeze([
-  ["Each tile's own account", "The tile itself, its pictures, the newest tiles of accounts on your shelf, tile posts, hearts and comments on them, and votes in polls in articles. Fetched from the author's own server."],
-  ["Bluesky's public servers", 'Moderation labels on accounts, Tile news posts, profile pictures, finding accounts by handle, and which accounts have tile posts, hearts, comments and votes (its relay).'],
+  ["Each tile's own account", "The tile itself, its pictures, the newest tiles of accounts on your shelf, tile posts, hearts and comments on them, votes in polls in articles, and posts you open (their text and pictures). Fetched from the author's own server."],
+  ["Bluesky's public servers", 'Moderation labels on accounts, Tile news posts and the Bluesky posts an article embeds, profile pictures, finding accounts by handle, and which accounts have tile posts, hearts, comments and votes (its relay).'],
   ['plc.directory', "Finding which server holds an account's data, and, for a signed video, which keys its signer's account listed and when."],
   ['appmosphe.re', 'Only when you search (just the words you typed), the Recent tiles list, and pictures for the picks, Recent tiles and search results.'],
   ['lexicographer.space', 'A coded copy of its hide list, checked here in your browser, so nobody learns which tiles you open.'],
   ['typeahead.waow.tech', 'Handle suggestions while you type a handle in the address box.'],
+  // Posts in search (Dec 21 2026, claude/raku-webquilt-reader-plan.md)
+  ['pub search (pub-search.waow.tech)', 'Only when you search (just the words you typed, and the filters you chose), to find posts. The posts themselves come from their authors’ own servers.'],
+  ['A site whose post link you paste', 'Only when Raku doesn’t know whose site it is yet: its small /.well-known/site.standard.publication file, which names the account.'],
   ['The tile loading server', 'Gives each tile its own address to run on (load.tiles.lexicographer.space).'],
   ["Daisy's relay", 'Only while you play Daisy with someone on another computer.'],
   // Sprite games (claude/raku-sprite-games-plan.md, SG1, SG6)

@@ -9,9 +9,16 @@
 //   @<did or handle>/<rkey>
 // Everything here is plain string work: no network, so it's tested in Node.
 
-import { COLLECTION, SITE, RENDERERS, WORLDS, PRIVATE_WORLDS, PRIVATE_TILES, rendererFor } from './config.js';
+import { COLLECTION, SITE, RENDERERS, WORLDS, PRIVATE_WORLDS, PRIVATE_TILES, STANDARD, rendererFor } from './config.js';
 import { readSpaceUri, spaceRecordUri } from './spaces.js';
 import { QUILT_COLLECTIONS, sitesLink } from './webquilt.js';
+import { pubLink } from './standard.js';
+
+// Sites Raku has learned whose they are (standard.js createKnownSites: seeded, plus pub search's answers), so a pasted
+// link to a post on one opens it. app.js hands in the live table; until then, only the seed in config.js.
+const seedSite = (host) => (Object.prototype.hasOwnProperty.call(STANDARD.knownSites, host) ? STANDARD.knownSites[host] : '');
+let knownSite = seedSite;
+export function useKnownSites(get) { knownSite = typeof get === 'function' ? get : seedSite; }
 
 export const DID_PLC = /^did:plc:[a-z2-7]{24}$/;
 export const DID_WEB = /^did:web:[a-z0-9.-]+(%3[Aa][0-9]+)?$/i;
@@ -261,6 +268,24 @@ function quiltPost(s) {
   if (!isRkey(rkey)) return fail("That post's key isn't valid.");
   return { ok: true, kind: 'quilt-post', actor: a.actor, collection: m[2], rkey, uri: `at://${a.actor}/${m[2]}/${rkey}` };
 }
+// Any standard.site post's web address (Dec 21 2026, standard.js pubLink): a Leaflet, pckt, Offprint or GreenGale site,
+// the owner's blog, a site pub search has told Raku about, a WhiteWind link, opens the post's own page (found from the
+// link, quilt-page.js); a Standard Reader link (it holds the DID and record key) is the document itself.
+//   https://<site>/<path>     kind 'pub-link'   { platform, host, path, rkey, did, actor }
+function standardLink(s) {
+  const l = pubLink(s, knownSite);
+  if (!l) return null;
+  if (l.platform === 'standard-reader') return quiltPost(`at://${l.did}/site.standard.document/${l.rkey}`);
+  let uri;
+  try { uri = new URL(s.trim()).toString(); } catch { return null; }
+  if (l.platform === 'whitewind') {
+    const a = account(l.actor);
+    if (!a.ok) return null;
+    if (!isRkey(l.rkey)) return null;
+    return { ok: true, kind: 'pub-link', platform: 'whitewind', host: '', path: '', rkey: l.rkey, did: a.actor.startsWith('did:') ? a.actor : '', actor: a.actor, uri };
+  }
+  return { ok: true, kind: 'pub-link', platform: l.platform, host: l.host, path: l.path, rkey: l.rkey, did: l.did || '', actor: l.did || '', uri };
+}
 function quiltLink(s) {
   const l = sitesLink(s);
   if (!l) return null;
@@ -360,7 +385,7 @@ function looksLikeWords(s) {
  * lexicographer.space / appmosphe.re link to an account), Discover, a post (stage 6), or words to search
  * for; since the open-links round, a record or collection that isn't tiles, and links from PDSls, Taproot and
  * profile pages; since ways, a way taken (raku:way/…). → { ok, kind: 'tile' | 'shelf' | 'account' | 'table' |
- * 'discover' | 'search' | 'post' | 'record' | 'collection' | 'way' | 'tile-post' | 'quilt-post' | 'quilt-link' | 'file', uri, … }. 'post', 'record' and 'collection' open
+ * 'discover' | 'search' | 'post' | 'record' | 'collection' | 'way' | 'tile-post' | 'quilt-post' | 'quilt-link' | 'pub-link' | 'file', uri, … }. 'post', 'record' and 'collection' open
  * outside Raku (opensOutside), never in a tab; a tile post (Nov 2026, SL1) opens in its own tab.
  */
 export function parseTarget(input, { inner = false } = {}) {
@@ -405,6 +430,9 @@ export function parseTarget(input, { inner = false } = {}) {
   // A webquilt post's web address (WQ3).
   const quilt = quiltLink(s);
   if (quilt) return quilt;
+  // Any other standard.site post's web address (Dec 21 2026).
+  const pub = standardLink(s);
+  if (pub) return pub;
   // A profile link on its own (OL2): the account's tiles. Posts were taken above.
   const profile = profileLink(s);
   if (profile) return profile;

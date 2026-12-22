@@ -165,25 +165,6 @@ Decisions: `claude/raku-stage5b-plan.md` (Q51 to Q54).
   handle box (or "Continue as @x") and its button first; the explanation, the permission and Raku's promise
   below it, smaller but always shown.
 
-## Daisy's saved state (Dec 21 2026): a match against the bot, saved to a file and picked up again
-
-- **Saving:** at the bot's table the save button (beside the address box) asks "Just the tile" / "With your progress", as a
-  tile's does. The match is saved only between turns: mid-turn "Bank or bust first, then save."; on the bot's turn Raku
-  waits. It needs a sign-in: the save is tied to your account.
-- **The file** is the house's own tile as a plain `.tile` plus the match so far as its one state block (the house writes it
-  and checks it; no secret seed in it). Raku knows such a file by the tile inside: exactly the files of Daisy's pinned house,
-  or of one on `TABLES.daisy.earlier` (`src/config.js`). It always plays its own pinned tiles, never the file's copies.
-  **When the house is republished, move the one it replaces to `earlier`** so its saves still open, each under its own house.
-- **The checkpoint** (`cafe.thunderbird.daisy.checkpoint`, key = the match id): the match, the time and the file's CID,
-  public, written before the file is handed over. Only the file it names opens, and once: Carry on marks it picked up
-  first, with `swapRecord`, so two devices can't both take it.
-- **Opening it** shows a welcome-back card while the house replays every roll and score; Carry on deals fresh dice. Refused
-  files say why, calmly. The finished match saves as a normal record marked `resumed`, only to the account it belongs to.
-- **On a phone your own tile is on top** at Raku's tables (it was at the bottom).
-- Files: `src/tables/daisy-save.js` (the rules, the words, signing in for it), `daisy.js` (the card), `app.js` (the button and
-  the opened file). Tests: `test/daisy-save.test.mjs`; in a browser `python3 test/browser/check_daisy_save.py <work>
-  <tiles-loading-server> <daisy-tiles>` (about a minute; it starts over when the bot wins too soon; `--break=…`).
-
 ## Step 5c (Oct 21 2026): Daisy's coin, and new picks
 
 - **Daisy's coin toss** lives in Daisy's own tiles (`C:\thunderbird-cafe\daisy-tiles`, `player/coin3d.js`
@@ -1164,8 +1145,8 @@ the replay script and a README for game developers). A game tile asks Raku to sa
 - **"See it"** (CJ2-11) opens only an address Raku wrote for that tile in that load, in the link message with its usual
   "Open in" choices (PDSls, Taproot).
 - **The permission set** `cafe.thunderbird.authRaku` gains `cafe.thunderbird.cosmicjunkyard.run`, and its detail now reads
-  "Lets Raku save your match results, paused matches and game runs, show you in rooms and game lounges, post tiles from your account, and
-  heart tile posts." The promise: "Signing in lets Raku save your match results, paused matches and game runs, show you in rooms and game
+  "Lets Raku save your match results and game runs, show you in rooms and game lounges, post tiles from your account, and
+  heart tile posts." The promise: "Signing in lets Raku save your match results and game runs, show you in rooms and game
   lounges, bring your rpg.actor character into games, post tiles from your accounts, and heart tile posts." Earlier
   sign-ins keep working for everything else; only saving a run asks to approve "Raku" again. Each new game that saves
   means another collection here and another approval.

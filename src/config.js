@@ -111,11 +111,6 @@ export const TABLES = Object.freeze({
     page: 'https://thunderbird.cafe/webtiles/daisy/',
     scope: 'include:cafe.thunderbird.daisy.authPlay',      // "Play Daisy" (daisy-tiles lexicons/)
     collection: 'cafe.thunderbird.daisy.match',
-    // A saved match (Dec 2026, claude/ship-captain-crew-plan.md DS13): one note per match in the saver's account; and the
-    // earlier houses whose saves still open, each under its own house (DS14): when the house is republished, move the one
-    // it replaces here, if it could save.
-    checkpoint: Object.freeze({ collection: 'cafe.thunderbird.daisy.checkpoint' }),
-    earlier: Object.freeze([]),
     // Two computers (stage 5): Daisy's own relay (C:\thunderbird-cafe\daisy-relay, Fly app thunderbird-daisy-relay),
     // the same one the Daisy page uses, so a table opened in Raku or on the Daisy page can be joined from either.
     relay: 'wss://relay.daisy.thunderbird.cafe/',
@@ -239,9 +234,9 @@ export const SIGNIN = Object.freeze({
 // Since Dec 12 2026 (private worlds, claude/blocks-private-worlds-notes.md, stage 1's wording): "(public or private)" and
 // private worlds friends share with you, as the "Raku" set's own line says. Since part E1 (Dec 13 2026, E-12): private
 // tiles, and private worlds and tiles friends share with you.
-export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results, paused matches and game runs, your block worlds (public or private) and your private tiles, open private worlds and tiles friends share with you, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, heart and comment on tile posts, and vote in polls in articles.';
+export const SIGNIN_PROMISE = 'Signing in lets Raku save your match results and game runs, your block worlds (public or private) and your private tiles, open private worlds and tiles friends share with you, show you in rooms and game lounges, bring your rpg.actor character into games, post tiles from your accounts, heart and comment on tile posts, and vote in polls in articles.';
 // The line under a sign-in form naming the one permission (post box, hearts, comments, tables; HT15).
-export const PERMISSION_LINE = 'saving your match results, paused matches and game runs, your block worlds (public or private) and your private tiles, opening private worlds and tiles friends share with you, showing you in rooms and game lounges, posting tiles from your account, hearting and commenting on tile posts, and voting in polls in articles';
+export const PERMISSION_LINE = 'saving your match results and game runs, your block worlds (public or private) and your private tiles, opening private worlds and tiles friends share with you, showing you in rooms and game lounges, posting tiles from your account, hearting and commenting on tile posts, and voting in polls in articles';
 export const recordLink = (uri) => `https://pdsls.dev/${uri}`;
 
 /** Everything Raku asks for at an ordinary sign-in: the one set, "Raku". */
@@ -257,7 +252,7 @@ export const declaredScope = () => copyScope();
 export function rakuSet() {
   const lounges = Object.values(TABLES).filter((t) => t.lounge).map((t) => t.lounge);
   return {
-    repo: [...Object.values(TABLES).flatMap((t) => (t.checkpoint ? [t.collection, t.checkpoint.collection] : [t.collection])), ...lounges.map((L) => L.collection), TILE_POSTS.collection, HEARTS.collection,
+    repo: [...Object.values(TABLES).map((t) => t.collection), ...lounges.map((L) => L.collection), TILE_POSTS.collection, HEARTS.collection,
       COMMENTS.collection, VOTES.collection, ...Object.values(GAME_SAVES).map((g) => g.collection), WORLDS.collection, GATEWAY_SIGNPOSTS],
     rpc: [...lounges.map((L) => L.enter), ROOMS.join],
     // Private worlds (stage 1, PW10 to PW13): the set's three space entries, as the lexicon writes them.
@@ -344,8 +339,6 @@ export function spaceAllows(grant, need, did = null) {
 const has = (g, kind, nsid) => g[kind] === '*' || g[kind].has(nsid);
 /** Does a sign-in's permissions cover saving at this table? */
 export function coversTable(scope, table) { return !!table && has(readGrant(scope), 'repo', table.collection); }
-/** Does a sign-in's permissions cover noting a saved, unfinished match? A sign-in from before Dec 2026 doesn't. */
-export function coversCheckpoint(scope, table) { return !!table?.checkpoint && has(readGrant(scope), 'repo', table.checkpoint.collection); }
 /** Does a sign-in's permissions cover a table's lounge? The record and the pass, both. */
 export function coversLounge(scope, table) {
   const L = table && table.lounge;

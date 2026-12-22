@@ -31,7 +31,7 @@ import { Tile } from '@dasl/tile-loader';
 import { SITE, LIMITS, TIMES, PICKS, TAKEDOWNS_PAGE, TILE_POPUPS, TABLES, ROOMS, tableForTile, isRoomHouse, appmosphereCopy,
   rendererFor, pinnedRenderers, RENDER, HOST_NAME, LAB_PIECES, PRIVATE_TILES, RECORD_APPS, RECORD_APP_KEY, recordApp, explorerLink, WAYS, KEYS_AFTER_MS, PLAY_HERE, ARTICLE_TILES } from './config.js';
 import { bakedPick, bakedPictureUrl } from './picks.js';
-import { parseAddress, parseTarget, atUri, SHELF_URI, ABOUT_URI, ROOM_URI, roomInHash, tableUri, DISCOVER_URI, discoverUri, wayUri, WAY_PREFIX, FILE_PREFIX, fileUri, worldsPageUri, accountPageUri } from './address.js';
+import { parseAddress, parseTarget, atUri, SHELF_URI, ABOUT_URI, ROOM_URI, roomInHash, tableUri, DISCOVER_URI, discoverUri, wayUri, WAY_PREFIX, FILE_PREFIX, fileUri, worldsPageUri, accountPageUri, useKnownSites } from './address.js';
 import { createTabs, current, stateAt } from './tabs.js';
 import { WAY_UP, readWays, entranceFor, readWayMessage, statusMessage, arriveMessage, testSignposts, createWayReader, chosenDoor, keepDoor,
   signpostGoTo, parseAtUri } from './ways.js';
@@ -55,7 +55,7 @@ import { createAnswers } from 'renderer-host/answers.js';
 import { createAccountMenu } from './account-menu.js';
 import { createLinkMessage } from './link-message.js';
 import { createDiscover, drawDiscover, drawTilePostPage } from './discover.js';
-import { drawQuiltPage } from './quilt-page.js';
+import { drawQuiltPage, useSiteOwners } from './quilt-page.js';
 import { viewMedia, readSize } from './webquilt.js';
 import { createPostBox } from './post-box.js';
 import { createHearts } from './hearts.js';
@@ -111,6 +111,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   const kit = createCardKit({ files, prefetch });
   // Discover (stage 6): what it keeps while Raku is open, shared by every Discover tab.
   const discover = createDiscover({ resolver, moderation, shelf, storage, loc });
+  // Sites whose owners Raku knows (Dec 21 2026): a pasted link to a post on one opens it; pub search's answers add more.
+  useKnownSites(discover.knownSites.get);
+  useSiteOwners(discover.knownSites.get);
   // Tables (stage 3): their tiles load through Raku's one mothership, but only the pinned versions.
   // Renderer tiles too (RT2): the same pinned loading, for the renderers on Raku's list.
   mothership.addLoader(createPinnedLoader({ Tile, pins: [...Object.values(TABLES).flatMap((t) => [t.house, t.player]), ...pinnedRenderers()], resolver }));
@@ -304,7 +307,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // Rooms (rooms step 1): at most one room in this window (RR6). A raku:page tab (not a room) or a first screen can
   // become the room tab; otherwise a new tab.
   // Raku's own pages: the first screen, raku:… (not the room), and a tile post's page (SL1, at its AT URI).
-  const ownPage = (uri) => !uri || (uri.startsWith('raku:') && uri !== ROOM_URI && !uri.startsWith(FILE_PREFIX)) || ['tile-post', 'quilt-post', 'quilt-link'].includes(parseTarget(uri).kind);
+  const ownPage = (uri) => !uri || (uri.startsWith('raku:') && uri !== ROOM_URI && !uri.startsWith(FILE_PREFIX)) || ['tile-post', 'quilt-post', 'quilt-link', 'pub-link'].includes(parseTarget(uri).kind);
   function openRoomTab() {
     if (ownPage(current(tabs.active))) rawGo(tabs.active.id, ROOM_URI);
     else openNew(ROOM_URI);
@@ -572,7 +575,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     // A tile post's own page (claude/raku-post-links-plan.md, SL1): drawn by Raku, like Discover.
     if (target.ok && target.kind === 'tile-post') { drawTilePostPage(pageContext(p, tab), target); return; }
     // A webquilt post, note or reply (claude/raku-webquilt-reader-plan.md): drawn by Raku from its blocks, its own page.
-    if (target.ok && (target.kind === 'quilt-post' || target.kind === 'quilt-link')) { drawQuiltPage(pageContext(p, tab), target); return; }
+    if (target.ok && (target.kind === 'quilt-post' || target.kind === 'quilt-link' || target.kind === 'pub-link')) { drawQuiltPage(pageContext(p, tab), target); return; }
     if (target.ok && target.kind === 'record' && rendererFor(target.collection)) { openRecord(p, tab, target); return; }
     if (target.ok && target.kind === 'way') { openWay(p, tab, target, arrival); return; }
     if (target.ok && target.kind === 'file') { openFileTile(p, tab, target); return; }

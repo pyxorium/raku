@@ -1154,8 +1154,8 @@ a { color: var(--glaze-light); }
 
 @media (max-width: 760px) {
   .table-seats { grid-template-columns: 1fr; }
-  .table-seat[data-seat="1"], .seat-mine { order: 1; }            /* yours on top (owner, Dec 21 2026, DS9; it was at the bottom) */
-  .table-seat[data-seat="2"], .seat-theirs { order: 2; }
+  .table-seat[data-seat="1"], .seat-mine { order: 2; }            /* yours at the bottom, near the thumb */
+  .table-seat[data-seat="2"], .seat-theirs { order: 1; }
   .seat-theirs .seat-mount iframe { height: 420px !important; }
   .panel, .pane > .panel { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 55vh; border-left: 0;
     border-top: 1px solid var(--edge); z-index: 25; box-shadow: 0 -8px 24px rgba(var(--shadow-rgb),.5); }
@@ -1279,9 +1279,9 @@ a { color: var(--glaze-light); }
 .daisy-choice h2 { margin: 0; font-size: 17px; font-weight: 650; color: var(--glaze-light); }
 .daisy-choice p { margin: 0; color: var(--muted); }
 .daisy-choice .small, .daisy-start .small { font-size: 12.5px; color: var(--ink-table); }
-.daisy-start button.primary, .daisy-back button, .daisy-lobby button, .daisy-invite button, .daisy-leave button, .daisy-after {
+.daisy-start button.primary, .daisy-lobby button, .daisy-invite button, .daisy-leave button, .daisy-after {
   min-height: 40px; padding: 8px 16px; border-radius: 9px; border: 1px solid var(--line); background: rgba(var(--tint-rgb),.06); color: var(--text); cursor: pointer; }
-.daisy-start button.primary, .daisy-back button.primary, .daisy-lobby button.primary, .daisy-invite button.primary, .daisy-leave button.primary {
+.daisy-start button.primary, .daisy-lobby button.primary, .daisy-invite button.primary, .daisy-leave button.primary {
   background: var(--glaze-btn); border-color: var(--glaze-btn); color: var(--glaze-ink); font-weight: 600; }
 .daisy-start-note { min-height: 1em; margin: 12px 0 0; color: var(--warn); font-size: 13.5px; }
 .daisy-start-note:empty { min-height: 0; }
@@ -1301,22 +1301,11 @@ a { color: var(--glaze-light); }
 .dz-link { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--well); color: var(--text); font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .daisy-leave { border-color: var(--leave-edge); }
 .daisy-after { margin-top: 14px; }
-.daisy-start button:hover, .daisy-back button:hover, .daisy-lobby button:hover, .daisy-invite button:hover, .daisy-leave button:hover, .daisy-after:hover { border-color: var(--glaze); }
+.daisy-start button:hover, .daisy-lobby button:hover, .daisy-invite button:hover, .daisy-leave button:hover, .daisy-after:hover { border-color: var(--glaze); }
 .daisy-joining { margin-bottom: 14px; padding: 28px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--edge-soft); text-align: center; color: var(--muted); }
 .daisy-joining[hidden], .daisy-joining-hint[hidden] { display: none; }
 .daisy-joining p { margin: 0; }
 .daisy-joining-hint { margin-top: 8px !important; color: var(--warn); font-size: 13px; max-width: 70ch; margin-left: auto !important; margin-right: auto !important; }
-/* a saved match, opened from a file (daisy-save.js, DS1): the welcome-back card in place of the seats */
-.daisy-back { margin-bottom: 14px; padding: 20px 22px; border-radius: 14px; background: var(--card); border: 1px solid var(--edge-soft); max-width: 560px; }
-.daisy-back h2 { margin: 0 0 8px; font-size: 19px; font-weight: 650; color: var(--glaze-light); }
-.daisy-back p { margin: 0 0 10px; }
-.daisy-back p[hidden] { display: none; }
-.daisy-back-text { font-size: 16px; }
-.daisy-back-check, .daisy-back .small { color: var(--muted); }
-.daisy-back .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
-.daisy-back .actions:empty { display: none; }
-.save-state-hint[data-kind="table"] { width: max-content; border-radius: 20px; }
-.daisy-back-line:not(:empty) { margin: 10px 0 0; }
 /* not seated yet: the tiles load out of sight (laid out, so they're ready the moment you sit) */
 .daisy-seats-waiting { visibility: hidden; height: 0; overflow: hidden; }
 

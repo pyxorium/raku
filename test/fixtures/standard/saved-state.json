@@ -1,0 +1,14 @@
+{
+ "uri": "at://did:plc:6vxjigxrqizmbo56gojxico3/site.standard.document/3n552lob6dx2d",
+ "cid": "bafyreiaoqfas3ixjvocdr7ydztvkpnfwjydnrlfmbkpql2riiqzg3p4rby",
+ "value": {
+  "path": "/blog/tile-saved-state",
+  "site": "at://did:plc:6vxjigxrqizmbo56gojxico3/site.standard.publication/3mwhy6xsszo27",
+  "$type": "site.standard.document",
+  "title": "Saved state for web tiles: a demo for keeping, moving and sharing",
+  "description": "A web tile that carries its progress: into a new tab in Raku, or inside a .tile file you can keep or send. A demo with a counter tile, and everything needed to try it.",
+  "publishedAt": "2026-12-20T07:00:00.000Z",
+  "canonicalUrl": "https://thunderbird.cafe/blog/tile-saved-state",
+  "textContent": "A web tile forgets everything when it moves or closes. Play a game for ten minutes, open it in a new tab, and the new copy starts from nothing. Close the tab, and what you did is gone.\n\nNow, if the tile can hand over its progress, the arrow moves it. Play a State Counter post, tap a few times, and press the new-tab arrow: the new tab opens at the same count.\n\nScreenshot of Raku with State Counter in a new tab, opened from a tile post. The address box shows at://pyxorium.com/ing.dasl.masl/3n4xmhhqp2cnx. The counter reads 3.\n\nLinks\n\n- State Counter in Raku, the tile, at://did:plc:fu65uxhacwbm75zdaop467wu/ing.dasl.masl/3n54oxerjqc7m\n- The sample files, plain and with 42 inside\n- The tiles spec, by Robin Berjon"
+ }
+}

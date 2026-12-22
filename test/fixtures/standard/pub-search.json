@@ -1,0 +1,140 @@
+{
+ "webtiles": {
+  "results": [
+   {
+    "type": "article",
+    "uri": "at://did:plc:6vxjigxrqizmbo56gojxico3/site.standard.document/3mwu6ozmlu324",
+    "did": "did:plc:6vxjigxrqizmbo56gojxico3",
+    "title": "A Live Gallery of Every Web Tile",
+    "snippet": "...a history of when each tile was first seen. - More under /webtiles/.",
+    "rkey": "3mwu6ozmlu324",
+    "basePath": "thunderbird.cafe",
+    "platform": "other",
+    "path": "/blog/web-tiles-gallery",
+    "coverImage": "bafkreigtllbx3uakiht4pgsyedeekdiruoitehick5f3sukfahznppkenu",
+    "publicationName": "thunderbird.cafe",
+    "url": "https://thunderbird.cafe/blog/web-tiles-gallery",
+    "createdAt": "2026-10-01T06:00:00.000Z"
+   },
+   {
+    "type": "article",
+    "uri": "at://did:plc:piwl4w3haqco46y37flufjcv/site.standard.document/3n3rec35x6x2c",
+    "did": "did:plc:piwl4w3haqco46y37flufjcv",
+    "title": "Web Tiles arrive on mu",
+    "snippet": "Web Tiles are composable web documents and apps that can safely be used in arbitrary contexts.",
+    "rkey": "3n3rec35x6x2c",
+    "basePath": "supramundane.agency",
+    "platform": "other",
+    "path": "/2026/1201-web-tiles-mu",
+    "coverImage": "",
+    "publicationName": "Supramundane Agency",
+    "url": "https://supramundane.agency/2026/1201-web-tiles-mu",
+    "createdAt": "2026-12-01T12:00:00.000Z"
+   },
+   {
+    "type": "article",
+    "uri": "at://did:plc:tm5ljd4btjezsbctht47weye/site.standard.document/3mwzet2cc5a2d",
+    "did": "did:plc:tm5ljd4btjezsbctht47weye",
+    "title": "Webtiles",
+    "snippet": "[Webtiles](https://webtil.es/) are a concept of creating dynamic/malleable interfaces in the web.",
+    "rkey": "3mwzet2cc5a2d",
+    "basePath": "paperpilot.dev",
+    "platform": "other",
+    "path": "/garden/webtiles",
+    "coverImage": "",
+    "publicationName": "The Paper Pilot's Digital Garden",
+    "url": "https://paperpilot.dev/garden/webtiles",
+    "createdAt": "2026-10-03T21:22:42.445Z"
+   },
+   {
+    "type": "article",
+    "uri": "at://did:plc:dp7v5b5kejmmzzpwmqyf5wj6/site.standard.document/3n3mpla3rrc2g",
+    "did": "did:plc:dp7v5b5kejmmzzpwmqyf5wj6",
+    "title": "Cavu Games Part 2. The Engine",
+    "snippet": "...of building a custom engine for this purpose. What's Next? Webtiles mu.social just added webtil.es to their feed.",
+    "rkey": "3n3mpla3rrc2g",
+    "basePath": "chrispardy.leaflet.pub",
+    "platform": "leaflet",
+    "path": "/3n3mpla3rrc2g",
+    "coverImage": "",
+    "publicationName": "Pardy Time DevLog",
+    "url": "https://chrispardy.leaflet.pub/3n3mpla3rrc2g",
+    "createdAt": "2026-12-01T16:54:46.737Z"
+   },
+   {
+    "type": "looseleaf",
+    "uri": "at://did:plc:kxdz5wll2okrittyexjvldyh/com.whtwnd.blog.entry/3n4nthhciuczy",
+    "did": "did:plc:kxdz5wll2okrittyexjvldyh",
+    "title": "huzaifa ahmed",
+    "snippet": "![huzaifa ahmed](https://jellybaby.us-east.host.bsky.network/xrpc/com.atproto.sync.getBlob)",
+    "rkey": "3n4nthhciuczy",
+    "basePath": "newhuzaifa.leaflet.pub",
+    "platform": "whitewind",
+    "path": "",
+    "coverImage": "",
+    "publicationName": "",
+    "url": "https://whtwnd.com/did:plc:kxdz5wll2okrittyexjvldyh/3n4nthhciuczy",
+    "createdAt": "2026-12-14T21:02:08.477Z"
+   },
+   {
+    "type": "publication",
+    "uri": "at://did:plc:6vxjigxrqizmbo56gojxico3/site.standard.publication/3mwhy6xsszo27",
+    "did": "did:plc:6vxjigxrqizmbo56gojxico3",
+    "title": "thunderbird.cafe",
+    "basePath": "thunderbird.cafe",
+    "platform": "other"
+   }
+  ],
+  "total": null,
+  "hasMore": true,
+  "nextOffset": 5,
+  "query": "webtiles",
+  "mode": "hybrid"
+ },
+ "tag": {
+  "results": [
+   {
+    "type": "article",
+    "uri": "at://did:plc:qntsxa2i4sb24noi45fx4np2/site.standard.document/3n4nqahxsycem",
+    "did": "did:plc:qntsxa2i4sb24noi45fx4np2",
+    "title": "craftsky opens a home for crafters leaving instagram",
+    "snippet": "",
+    "rkey": "3n4nqahxsycem",
+    "basePath": "atpota.to/blog",
+    "platform": "leaflet",
+    "path": "/3n4nqahxsycem",
+    "coverImage": "",
+    "publicationName": "poe's atmosphere dispatch",
+    "url": "https://atpota.to/blog/3n4nqahxsycem",
+    "createdAt": "2026-12-14T20:04:33.069Z"
+   },
+   {
+    "type": "article",
+    "uri": "at://did:plc:ro563p5faldqu44apudq44k4/site.standard.document/3n4ztsdzomr7l",
+    "did": "did:plc:ro563p5faldqu44apudq44k4",
+    "title": "A badge flipper",
+    "snippet": "",
+    "rkey": "3n4ztsdzomr7l",
+    "basePath": "sites.webquilting.net/@colorado.atprotocol.space",
+    "platform": "other",
+    "path": "/a-badge-flipper",
+    "coverImage": "",
+    "publicationName": "colorado.atprotocol.space",
+    "url": "https://sites.webquilting.net/@colorado.atprotocol.space/a-badge-flipper",
+    "createdAt": "2026-12-19T15:40:11.513Z"
+   }
+  ],
+  "total": null,
+  "hasMore": false,
+  "nextOffset": null,
+  "mode": "keyword"
+ },
+ "none": {
+  "results": [],
+  "total": null,
+  "hasMore": false,
+  "nextOffset": null,
+  "mode": "keyword"
+ },
+ "README": "Saved from https://api.pub-search.waow.tech/search on Dec 21 2026 (format=v2): q=webtiles (hybrid, first 5 results, snippets shortened, plus one publication result added to check it's left out), tag=webtiles (keyword, two of its three results), and a keyword search that found nothing. Hybrid search always finds something (its semantic half finds the nearest posts), so 'none' is keyword mode."
+}

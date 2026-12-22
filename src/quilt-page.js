@@ -15,8 +15,14 @@
 //   - Moderation (WQ9): a hidden author hides the post; an account's adult labels (or the post's own) blur its
 //     pictures; a patch tile on the hide list turns only its block into "This block isn't shown."; a content warning
 //     veils the post until "Show post".
-//   - A document that isn't made with webquilting (WQ1): a small card, "Raku reads posts made of tiles", and
-//     "Open on its site ↗".
+//   - Any other standard.site post (Dec 21 2026, standard.js): a Leaflet post from its blocks (text, headings, lists,
+//     quotes, code, pictures from the author's server, embedded Bluesky posts as Raku's post cards, web pages as cards);
+//     a plain-text post (Sequoia, pckt, Offprint, GreenGale) from its textContent, light markdown read, MDX lines and
+//     component tags left out. A line that is only a tile's address plays that tile by Raku's own rule: a tile that only
+//     draws itself (a view patch, tier static) starts in the article while "Start tiles in articles" is on; any other
+//     gets the card with Play here. A web link to such a post (pub-link) is found first: its account from the link, the
+//     sites Raku knows, or the site's /.well-known/site.standard.publication; then its record by key or by path.
+//   - A document Raku can't read (WhiteWind, or no text at all): a small card and "Open on its site ↗".
 //   - The Article Poll (claude/webquilt-view-patch-plan.md, round 3, PP1 to PP12): thunderbird.cafe's poll patch sits
 //     in the article like a seamless patch and may ask Raku to save the reader's vote; Raku counts everyone's and hands
 //     the poll its counts (pollTalk). A copy of it from another account keeps the card, and nothing it sends is saved.
@@ -32,7 +38,11 @@ import { playCard } from './discover.js';
 import { describeTile } from './tiles.js';
 import { articlePoll, pollPlaces, readPoll, fingerprint } from './votes.js';
 import { readQuilt, quiltBlocks, quiltPatch, photoChoice, findByPath, siteAddress, quiltDate, quiltTabTitle, splitAtUri, viewInit,
-  seamless, seamHeight, rakuTheme, createSeamPool } from './webquilt.js';
+  seamless, seamHeight, rakuTheme, createSeamPool, canPlayHere, embedHeight, canShowItself } from './webquilt.js';
+import { leafletNodes, textNodes, formatWord, wellKnownDid } from './standard.js';
+import { readPost } from './posts.js';
+import { postCard } from './post-card.js';
+import { STANDARD } from './config.js';
 
 const KIND_WORD = { document: 'Webquilt post', note: 'Webquilt note', reply: 'Webquilt reply' };
 
@@ -55,7 +65,7 @@ export async function findDocument({ resolver, did, path, fetchImpl = globalThis
 
 export function drawQuiltPage(ctx, target) {
   const { p, tab, tabs, resolver, moderation, drawChrome, alive, linkMessage, files } = ctx;
-  p.title = 'Webquilt post';
+  p.title = target.kind === 'pub-link' ? 'Post' : 'Webquilt post';
   p.shownAddress = target.uri;
   p.keep = null;
   p.state = 'loading';
@@ -80,12 +90,43 @@ export function drawQuiltPage(ctx, target) {
   const hidden = () => note('Not shown', 'hidden', "This post isn't shown in Raku. ",
     h('a', { href: TAKEDOWNS_PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Reporting and takedowns ↗'));
 
+  const notFound = (words) => {
+    page.replaceChildren(h('p', { class: 'post-note tpp-note' }, words, ' ',
+      h('button', { type: 'button', class: 'linkish', onclick: () => linkMessage.show({ url: target.uri, from: 'A link pasted into Raku.' }) }, 'Open it on its site ', icon('newtab', 13))));
+    p.title = 'Post';
+    p.state = 'error';
+    drawChrome();
+  };
+
   (async () => {
-    const did = await resolver.didFor(target.actor);
+    // A web link to a post (Dec 21 2026): whose site it is first.
+    let actor = target.actor;
+    if (target.kind === 'pub-link' && !actor) {
+      status.textContent = 'Finding whose site this is…';
+      actor = await siteOwner(target.host);
+      if (!alive()) return;
+      if (!actor) { notFound("Raku can't tell whose site this is yet (searching for its posts teaches Raku), so it can't find this post."); return; }
+    }
+    const did = await resolver.didFor(actor);
     if (!alive()) return;
     if (await moderation.isAccountHidden(did)) { if (alive()) hidden(); return; }
     let collection = target.collection;
     let rkey = target.rkey;
+    if (target.kind === 'pub-link') {
+      status.textContent = 'Finding this post…';
+      const found = await findPubPost({ resolver, did, target });
+      if (!alive()) return;
+      if (!found) { notFound("Raku couldn't find this post among the account's posts."); return; }
+      if (found.whitewind) {
+        page.replaceChildren(drawWhiteWind({ ctx, target, did, rec: found.whitewind }));
+        p.title = found.whitewind.value?.title ? String(found.whitewind.value.title).slice(0, 200) : 'WhiteWind post';
+        p.state = 'ready';
+        drawChrome();
+        return;
+      }
+      collection = WEBQUILT.document;
+      rkey = found.rkey;
+    }
     if (target.kind === 'quilt-link') {
       status.textContent = 'Finding this post on its site…';
       const found = await findDocument({ resolver, did, path: target.path });
@@ -98,7 +139,7 @@ export function drawQuiltPage(ctx, target) {
     if (!alive()) return;
     const q = readQuilt(rec, { did, collection, rkey });
     if (!q) { gone(); return; }
-    if (target.kind === 'quilt-link') { p.shownAddress = q.uri; drawChrome(); }
+    if (target.kind === 'quilt-link' || target.kind === 'pub-link') { p.shownAddress = q.uri; drawChrome(); }
     const [prof, site] = await Promise.all([
       moderation.profile(did).catch(() => ({})),
       publicationOf(resolver, q).catch(() => ''),
@@ -108,15 +149,16 @@ export function drawQuiltPage(ctx, target) {
     const handle = prof.handle || (await resolver.checkedHandle(did).catch(() => null)) || '';
     if (!alive()) return;
     const who = { did, handle, displayName: prof.displayName || '', avatar: prof.avatar || null };
-    const view = { ctx, q, who, site, urls, blur: !!prof.blur || q.adult, patchReads: new Map(), cleanups, seams: createSeamPool() };
-    page.replaceChildren(q.webquilt ? drawPost(view) : drawOther(view));
-    p.title = q.webquilt ? quiltTabTitle(q, handle) : (q.title || 'Not a webquilt post');
+    const view = { ctx, q, who, site: site || (target.kind === 'pub-link' ? target.uri : ''), urls, blur: !!prof.blur || q.adult, patchReads: new Map(), cleanups, seams: createSeamPool() };
+    const readable = q.format === 'leaflet' || q.format === 'text';
+    page.replaceChildren(q.webquilt ? drawPost(view) : readable ? drawArticle(view) : drawOther(view));
+    p.title = q.webquilt ? quiltTabTitle(q, handle) : (q.title || (readable ? 'Post' : 'A post'));
     p.state = 'ready';
     drawChrome();
   })().catch((err) => {
     if (!alive()) return;
     if (err && (err.code === 'not-found' || err.code === 'no-handle')) { gone(); return; }
-    note('Webquilt post', 'error', "Couldn't reach the post's server just now. ",
+    note(target.kind === 'pub-link' ? 'Post' : 'Webquilt post', 'error', "Couldn't reach the post's server just now. ",
       h('button', { type: 'button', class: 'linkish', onclick: () => tabs.go(tab.id, target.uri) }, 'Try again'));
   });
 
@@ -133,6 +175,45 @@ async function publicationOf(resolver, q) {
   return siteAddress(pub?.value?.url, q.path);
 }
 
+// A site's owner, for a pasted link (Dec 21 2026): the sites Raku knows (address.js has the same table), else the site's
+// own /.well-known/site.standard.publication, when the site lets Raku read it (thunderbird.cafe does; Leaflet's
+// custom domains don't). → a DID or ''.
+let ownerOf = (host) => STANDARD.knownSites[host] || '';
+export function useSiteOwners(get) { if (typeof get === 'function') ownerOf = get; }
+async function siteOwner(host, fetchImpl = globalThis.fetch) {
+  const known = ownerOf(host);
+  if (known) return known;
+  try {
+    const r = await fetchImpl(`https://${host}/.well-known/site.standard.publication`, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout?.(6000) });
+    if (!r.ok) return '';
+    return wellKnownDid((await r.text()).slice(0, 600));
+  } catch { return ''; }
+}
+
+/**
+ * A pasted link's post among the account's records (Dec 21 2026): by its record key when the link holds one (Leaflet,
+ * WhiteWind), else by its path. A WhiteWind post that isn't a standard.site document: its own record, for the card.
+ * → { rkey } | { whitewind: record } | null
+ */
+export async function findPubPost({ resolver, did, target, fetchImpl = globalThis.fetch }) {
+  if (target.rkey) {
+    try {
+      const rec = await resolver.record(did, WEBQUILT.document, target.rkey);
+      if (rec && rec.value) return { rkey: target.rkey };
+    } catch (err) { if (!err || err.code !== 'not-found') throw err; }
+    if (target.platform === 'whitewind') {
+      try {
+        const ww = await resolver.record(did, STANDARD.whitewindCollection, target.rkey);
+        if (ww && ww.value) return { whitewind: ww };
+      } catch (err) { if (!err || err.code !== 'not-found') throw err; }
+      return null;
+    }
+  }
+  if (!target.path) return null;
+  const found = await findDocument({ resolver, did, path: target.path, fetchImpl });
+  return found ? { rkey: found.rkey } : null;
+}
+
 // ---------- the post ----------
 
 function header(view, { kindWord }) {
@@ -144,7 +225,7 @@ function header(view, { kindWord }) {
     av, h('span', { class: 'post-names' },
       who.displayName ? h('span', { class: 'post-name' }, who.displayName) : null,
       h('span', { class: 'post-handle' }, who.handle ? `@${who.handle}` : who.did)));
-  const onSite = site ? h('button', { type: 'button', class: 'linkish wq-onsite', onclick: () => linkMessage.show({ url: site, from: `${fromWho(who)}: the post on its own site.` }) },
+  const onSite = site ? h('button', { type: 'button', class: 'linkish wq-onsite', onclick: () => linkMessage.show({ url: site, from: `${fromWho(who, view.word)}: the post on its own site.` }) },
     'See it on its site ', icon('newtab', 13)) : null;
   return h('header', { class: 'wq-head' },
     h('p', { class: 'wq-kind' }, kindWord),
@@ -153,7 +234,7 @@ function header(view, { kindWord }) {
       date.text ? h('time', { class: 'wq-date', datetime: q.time, title: date.title }, date.text) : null,
       onSite));
 }
-const fromWho = (who) => (who.handle ? `A webquilt post by @${who.handle}` : 'A webquilt post');
+const fromWho = (who, word = 'webquilt post') => (who.handle ? `A ${word} by @${who.handle}` : `A ${word}`);
 
 function drawPost(view) {
   const { ctx, q } = view;
@@ -183,21 +264,61 @@ function replyLine(view) {
   return h('p', { class: 'wq-reply-to' }, 'A reply. ', h('button', { type: 'button', class: 'linkish', onclick: open }, 'Open what it answers'));
 }
 
-// A standard.site document made with something else (WQ1).
+// Any other standard.site post Raku reads (Dec 21 2026): a Leaflet post from its blocks, a plain-text one from its
+// textContent, drawn by the same code as webquilt posts' text; tiles on lines of their own play by Raku's rule.
+function drawArticle(view) {
+  const { q } = view;
+  view.word = q.format === 'leaflet' ? 'Leaflet post' : 'post';
+  const art = h('article', { class: `wq-post wq-std wq-${q.format}`, 'data-uri': q.uri, 'data-format': q.format }, header(view, { kindWord: formatWord(q.format) }));
+  const nodes = q.format === 'leaflet' ? leafletNodes(q.leaflet) : textNodes(q.textContent);
+  view.bskyPosts = bskyPosts(view, nodes);
+  const body = h('div', { class: 'wq-body' }, drawNodes(view, nodes));
+  if (!body.childNodes.length) body.append(h('p', { class: 'post-note' }, 'This post has nothing Raku can draw.'));
+  art.append(body);
+  return art;
+}
+
+// A standard.site document Raku can't read yet (no blocks it knows, no text).
 function drawOther(view) {
   const { ctx, q, who, site } = view;
   const date = quiltDate(q.time);
   const open = site
-    ? h('button', { type: 'button', class: 'wq-open', onclick: () => ctx.linkMessage.show({ url: site, from: `${who.handle ? `A post by @${who.handle}` : 'A post'}, made with something other than webquilting.` }) },
+    ? h('button', { type: 'button', class: 'wq-open', onclick: () => ctx.linkMessage.show({ url: site, from: `${who.handle ? `A post by @${who.handle}` : 'A post'} that Raku can't draw yet.` }) },
       'Open on its site ', icon('newtab', 14))
-    : h('button', { type: 'button', class: 'wq-open', onclick: () => ctx.linkMessage.show({ record: { uri: q.uri }, from: "Raku reads posts made of tiles; this one isn't." }) },
+    : h('button', { type: 'button', class: 'wq-open', onclick: () => ctx.linkMessage.show({ record: { uri: q.uri }, from: "A post Raku can't draw yet." }) },
       'Open in an explorer ', icon('newtab', 14));
   return h('article', { class: 'wq-other', 'data-uri': q.uri },
     h('p', { class: 'wq-kind' }, 'A post'),
     h('h1', { class: 'wq-title' }, q.title || 'Untitled'),
     h('p', { class: 'wq-other-by' }, who.handle ? `@${who.handle}` : who.did, date.text ? ` · ${date.text}` : ''),
-    h('p', { class: 'post-note' }, "Raku reads posts made of tiles (webquilt posts). This one was made with something else."),
+    h('p', { class: 'post-note' }, "Raku can't draw this post yet: it has no text or blocks Raku knows."),
     open);
+}
+
+// A WhiteWind post (its own collection, markdown): the card for now.
+function drawWhiteWind({ ctx, target, did, rec }) {
+  const title = rec.value && typeof rec.value.title === 'string' ? rec.value.title.slice(0, 300) : '';
+  return h('article', { class: 'wq-other', 'data-uri': `at://${did}/${STANDARD.whitewindCollection}/${target.rkey}` },
+    h('p', { class: 'wq-kind' }, 'A WhiteWind post'),
+    h('h1', { class: 'wq-title' }, title || 'Untitled'),
+    h('p', { class: 'post-note' }, "Raku doesn't read WhiteWind posts yet."),
+    h('button', { type: 'button', class: 'wq-open', onclick: () => ctx.linkMessage.show({ url: target.uri, from: 'A WhiteWind post.' }) }, 'Open on its site ', icon('newtab', 14)));
+}
+
+// The Bluesky posts a post embeds, read together (25 to a request) when the post is drawn. → Map uri → Promise<view|null>
+function bskyPosts(view, nodes) {
+  const uris = [];
+  const walk = (list) => { for (const n of list || []) { if (n.t === 'bsky') uris.push(n.uri); if (n.kids) walk(n.kids); if (n.items) n.items.forEach(walk); } };
+  walk(nodes);
+  const map = new Map();
+  const reads = view.ctx.discover?.reads;
+  const list = [...new Set(uris)];
+  for (let i = 0; i < list.length; i += STANDARD.bskyAtOnce) {
+    const part = list.slice(i, i + STANDARD.bskyAtOnce);
+    const job = reads ? reads.getPosts(part).catch(() => []) : Promise.resolve([]);
+    for (const u of part) map.set(u, job.then((views) => views.find((v) => v && v.uri === u) || null));
+  }
+  return map;
 }
 
 // ---------- blocks, drawn as text nodes and pictures ----------
@@ -208,7 +329,7 @@ function drawNodes(view, nodes) {
 
 function drawNode(view, n) {
   switch (n.t) {
-    case 'p': return h('p', { class: 'wq-p' }, drawSegs(view, n.segs));
+    case 'p': return h('p', { class: n.lines ? 'wq-p wq-lines' : 'wq-p' }, drawSegs(view, n.segs));
     case 'h': return h(`h${Math.min(6, Math.max(2, n.level + 1))}`, { class: 'wq-h' }, drawSegs(view, n.segs));
     case 'code': return h('pre', { class: 'wq-code' }, h('code', {}, n.text));
     case 'hr': return h('hr', { class: 'wq-hr' });
@@ -216,6 +337,10 @@ function drawNode(view, n) {
     case 'list': return h(n.ordered ? 'ol' : 'ul', { class: 'wq-list' }, n.items.map((kids) => h('li', {}, drawNodes(view, kids))));
     case 'item': return h('div', { class: 'wq-group' }, drawNodes(view, n.kids));
     case 'patch': return drawPatch(view, n);
+    case 'tile': return drawTileLine(view, n);
+    case 'img': return h('div', { class: 'wq-block' }, drawImage(view, { blob: n.blob, alt: n.alt, width: n.width, height: n.height, caption: [] }));
+    case 'bsky': return drawBsky(view, n);
+    case 'embed': return h('div', { class: 'wq-block' }, drawEmbedLink(view, n));
     default: return null;
   }
 }
@@ -251,8 +376,8 @@ function goLink(view, link) {
   const { ctx, who } = view;
   const t = parseTarget(link);
   if (t.ok && opensHere(t) && t.kind !== 'search') { ctx.tabs.go(ctx.tab.id, t.uri); return; }
-  if (t.ok && opensOutside(t.kind) && /^at:\/\//i.test(link)) { ctx.linkMessage.show({ record: { uri: link }, from: `A link in ${fromWho(who).replace(/^A /, 'a ')}.` }); return; }
-  if (/^https?:\/\//i.test(link)) ctx.linkMessage.show({ url: link, from: `A link in ${fromWho(who).replace(/^A /, 'a ')}.` });
+  if (t.ok && opensOutside(t.kind) && /^at:\/\//i.test(link)) { ctx.linkMessage.show({ record: { uri: link }, from: `A link in ${fromWho(who, view.word).replace(/^A /, 'a ')}.` }); return; }
+  if (/^https?:\/\//i.test(link)) ctx.linkMessage.show({ url: link, from: `A link in ${fromWho(who, view.word).replace(/^A /, 'a ')}.` });
 }
 
 // ---------- patches ----------
@@ -352,12 +477,62 @@ function drawWebTile(view, w) {
     if (w.pin && rec.cid !== w.pin) { say('This tile has changed since the post was written, so it isn\'t played here.'); return; }
     const t = { uri: atUri(did, w.rkey), did, rkey: w.rkey };
     const c = playCard(ctx, t);
-    box.replaceChildren(c.el, under ? h('p', { class: 'wq-caption wq-tile-caption' }, under) : null);
+    box.replaceChildren(...[c.el, under ? h('p', { class: 'wq-caption wq-tile-caption' }, under) : null].filter(Boolean));
     c.ready({ d, pds: acct.pds, alt: w.caption || d.description || d.name || '' });
     ctx.resolver.checkedHandle(did).then((hd) => c.set({ by: hd || '' }));
   })().catch((err) => say(err && err.code === 'not-found' ? "This tile can't be shown (it may have been deleted)." : "Couldn't reach the tile's server just now."));
   box.append(h('p', { class: 'post-note' }, 'Loading the tile…'));
   return box;
+}
+
+// A tile named on a line of its own in any post (Dec 21 2026): played by Raku's own rule, not the post's. A tile that
+// says it only draws itself (a view patch, tier static; webquilt.js canShowItself) is drawn as a view patch block with
+// no settings, so it starts in the article while "Start tiles in articles" is on; any other tile gets the card with
+// Play here (drawWebTile). A line pinned to a version (?cid=) that's no longer the tile's says so, as Web Tile blocks.
+function drawTileLine(view, n) {
+  const { ctx } = view;
+  const box = h('div', { class: 'wq-block wq-tile-line', 'data-tile': `at://${n.actor}/ing.dasl.masl/${n.rkey}` }, h('p', { class: 'post-note' }, 'Loading the tile…'));
+  const asCard = () => box.replaceChildren(drawWebTile(view, { actor: n.actor, rkey: n.rkey, pin: n.pin, title: '', caption: '' }));
+  (async () => {
+    const did = await ctx.resolver.didFor(n.actor);
+    if (await ctx.moderation.isHidden(did, n.rkey)) { box.replaceChildren(h('p', { class: 'post-note wq-hidden' }, "This tile isn't shown.")); return; }
+    const rec = await ctx.resolver.tileRecord(did, n.rkey);
+    const tile = rec && rec.value && typeof rec.value.tile === 'object' ? rec.value.tile : null;
+    if (!canShowItself(tile) || (n.pin && rec.cid !== n.pin)) { asCard(); return; }
+    const pn = { t: 'patch', patch: { uri: `at://${did}/ing.dasl.masl/${n.rkey}`, cid: rec.cid, did, rkey: n.rkey }, attrs: {}, slots: {}, align: '' };
+    const v = quiltPatch(pn, rec);
+    if (v.kind !== 'view') { asCard(); return; }
+    box.replaceChildren(drawViewPatch(view, v, pn, rec));
+  })().catch(() => asCard());
+  return box;
+}
+
+// An embedded Bluesky post (Leaflet's bskyPost block): Raku's own post card, read with the post's others (bskyPosts),
+// checked as Tile news checks posts (Bluesky's labels, the hide list).
+function drawBsky(view, n) {
+  const { ctx } = view;
+  const box = h('div', { class: 'wq-block wq-bsky' }, h('p', { class: 'post-note' }, 'Loading the post…'));
+  const say = (words) => box.replaceChildren(h('p', { class: 'post-note wq-hidden' }, words));
+  (async () => {
+    const pv = await (view.bskyPosts?.get(n.uri) || Promise.resolve(null));
+    if (!pv) { say("This Bluesky post isn't available."); return; }
+    const post = readPost(pv);
+    if (!post || post.moderation.hide || await ctx.moderation.isAccountHidden(post.did)) { say("This post isn't shown."); return; }
+    const { tabs, tab, openNew, kit, resolver, moderation, linkMessage } = ctx;
+    box.replaceChildren(postCard(post, {
+      kit, resolver, moderation, linkMessage, from: fromWho(view.who, view.word).replace(/^A /, 'a '), app: ctx.discover?.app?.() || null,
+      openTile: (uri) => tabs.go(tab.id, uri), openTileNew: (uri) => openNew(uri), openAccount: (did) => tabs.go(tab.id, accountPageUri(did)),
+    }));
+  })().catch(() => say("This Bluesky post couldn't be loaded."));
+  return box;
+}
+
+// A web page a post embeds (Leaflet's website and iframe blocks): Embed's card (WQ7, WQ12: Play here only on
+// WEBQUILT.playHosts).
+function drawEmbedLink(view, n) {
+  let host = '';
+  try { host = new URL(n.url).hostname.replace(/^www\./, ''); } catch { host = ''; }
+  return drawEmbed(view, { url: n.url, host, title: n.title, caption: n.caption, height: embedHeight(0), playable: canPlayHere(n.url) });
 }
 
 // A patch with a view mode (claude/webquilt-view-patch-plan.md, VP4, VP5): the patch tile itself, played on a click as
