@@ -1139,7 +1139,9 @@ a { color: var(--glaze-light); }
 /* ordinary tiles: the panel over the tile's right side, its button as a small pill */
 .pane > .panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; box-shadow: -8px 0 24px rgba(var(--shadow-rgb),.4); }
 /* Raku's own line above a game, and what it promises (claude/ship-captain-crew-plan.md, SC15, SC32; game-promises.js):
-   outside the game's frame, which takes the room that's left; the list opens over the game, under the line. */
+   outside the game's frame, which takes the room that's left; the list opens over the game, under the line. Folded
+   (SC40), only the pot, faint, over the game: its right side in line with the Post button's on a phone. A tile post's
+   small card keeps the line, where Raku's own buttons sit; it folds only when expanded. */
 .pane.has-promises, .tp-slot.has-promises { display: flex; flex-direction: column; }
 .pane.has-promises { overflow: hidden; }
 .has-promises > .tile-frame, .has-promises > .tp-frame { position: relative; inset: auto; flex: 1 1 0; height: 0; min-height: 0; order: 1; }
@@ -1148,7 +1150,19 @@ a { color: var(--glaze-light); }
 .gp-btn { padding: 4px 0; border: 0; background: none; color: var(--glaze-light); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .gp-box { position: absolute; left: 0; right: 0; z-index: 5; overflow: auto; padding: 12px 16px 14px; background: var(--raised); border-bottom: 1px solid var(--line);
   color: var(--text); font-size: 13.5px; line-height: 1.45; box-shadow: 0 10px 24px rgba(var(--shadow-rgb),.35); outline: none; }
-.gp-box[hidden], .gp-btn[hidden] { display: none; }
+.gp-box[hidden], .gp-btn[hidden], .gp-fold[hidden], .gp-pot[hidden] { display: none; }
+.gp-fold { margin-left: auto; padding: 4px 0 4px 12px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.gp-fold:hover { color: var(--text); }
+/* (8 px around the 20 px pot for a finger: top is set in game-promises.js, to the pot itself) */
+.gp-pot { position: absolute; right: 6px; z-index: 4; display: none; margin-top: -8px; padding: 8px; border: 0; border-radius: 10px; background: none; opacity: .65; cursor: pointer; filter: drop-shadow(0 1px 1px rgba(var(--shadow-rgb),.6)); }
+.gp-pot img { display: block; width: 20px; height: 20px; margin: 0; }
+.gp-pot:hover, .gp-pot:focus-visible, .gp-pot[aria-expanded="true"] { opacity: 1; }
+.gp-folded > .gp-pot:not([hidden]) { display: block; }
+.gp-folded > .game-promises { display: none; }
+.tp-slot:not(.expanded) .gp-fold, .tp-slot.gp-folded:not(.expanded) > .gp-pot { display: none; }
+.tp-slot.gp-folded:not(.expanded) > .game-promises { display: flex; }
+.gp-unfold { margin-left: 18px; }
+@media (max-width: 640px) { .gp-pot { right: 0; } .game-promises { flex-wrap: nowrap; } .gp-unfold { display: block; margin: 8px 0 0; } }
 .gp-title { margin: 0 36px 6px 0; font-weight: 600; }
 .gp-box ul { margin: 0 0 8px; padding-left: 18px; max-width: 76ch; }
 .gp-box li { margin: 4px 0; }

@@ -11,7 +11,7 @@ import { rawCid, approvedSet, fetchDeclaredSet, askStreak, checkDeclared } from 
 import { checkDeclaration, gameFields, dayBefore, dayNumber, standardStreak } from '../src/games/declared-game.js';
 import { createKeeps, SIGNED_OUT } from '../src/game-keep.js';
 import { createDeclaredPlay, neverInFiles } from '../src/declared-play.js';
-import { promisesFor, PROMISE_WORDS } from '../src/game-promises.js';
+import { promisesFor, PROMISE_WORDS, createFold, potTop } from '../src/game-promises.js';
 import { readStateMessage, STATE_UP } from '../src/save-state.js';
 
 const S = GAME_SAVES.shipcaptaincrew, SET = S.declared.approved[0];
@@ -176,8 +176,21 @@ test('what Raku promises (SC32): six, in order; without what isn\'t so; nothing 
   assert.equal(promisesFor(DECL, { always: true })[2], w.always);
   assert.ok(!promisesFor(DECL, { keeps: false }).includes(w.remembers));
   assert.deepEqual(promisesFor({ ...DECL, declaration: 1 }), []);
-  assert.ok(!w.line.includes('day a day') && w.line === 'Raku can save one game a day to your account.');
+  assert.equal(w.line, 'Saves one game a day.');
   assert.ok(neverInFiles(Object.values(GAME_SAVES), manifest()) && !neverInFiles(Object.values(GAME_SAVES), { resources: {} }) && !neverInFiles(Object.values(GAME_SAVES), undefined));
+});
+
+test('the line folded (SC40): kept in this browser, every open line follows; the pot\'s place for each layout', () => {
+  const storage = memory(), f = createFold(storage);
+  let told = 0; const off = f.onChange(() => { told++; });
+  assert.equal(f.on, false, 'shown in full the first time');
+  f.set(true);
+  assert.deepEqual([f.on, told, createFold(storage).on], [true, 1, true]);
+  off(); f.set(false);
+  assert.deepEqual([told, createFold(storage).on, storage.length], [1, false, 0]);
+  const shut = createFold({ getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } });
+  shut.set(true); assert.equal(shut.on, true, 'for this visit');
+  assert.deepEqual([potTop(S.pot, 674), potTop(S.pot, 521), potTop(S.pot, 520)], [58, 58, 40]);
 });
 
 // ---- the game open, and the accounts (declared-play.js) ----

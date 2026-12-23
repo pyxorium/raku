@@ -77,6 +77,7 @@ import { readSaveMessage, gamesForTile, runningTile, runningSource, canSaveMessa
 import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createDeclaredPlay, neverInFiles } from './declared-play.js';
 import { createKeeps } from './game-keep.js';
+import { createFold } from './game-promises.js';
 import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
@@ -2621,7 +2622,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   const keeps = createKeeps(storage);
   keeps.sweep();
   const declaredPlay = createDeclaredPlay({
-    auth, files, makeWorker: makeEngineWorker, keeps, session,
+    auth, files, makeWorker: makeEngineWorker, keeps, session, fold: createFold(storage),
     pdsFor: async (did) => (await resolver.account(did)).pds,
     send: sendGame, gamesIn: runningGames, sourceOf: runningSource,
     restart: (pane) => {

@@ -4,7 +4,8 @@
 # promises; the streak counted from the player's records; a daily saved with the engine's and the declaration's CIDs; a
 # reload carrying on, before and after saving; free play never saved; a second daily refused; signing in from signed out
 # bringing the game along; "Use another account" in the prompt; switching accounts restarting; no file with progress; an
-# unapproved version getting no promises; a tile post; the phone.
+# unapproved version getting no promises; a tile post; the phone; the line folded to Raku's pot (SC40), where it sits on five
+# screens, remembered, and put back.
 #
 # Usage: python3 test/browser/check_scc_saves.py <work folder> <tiles-loading-server folder> <shipcaptaincrew-tile folder>
 #   (needs what check_contagion_saves.py needs)
@@ -234,7 +235,7 @@ try:
         def fetched(cid): return [c for c in calls if 'getBlob' in c and cid in c]
 
         def heading(page): return page.inner_text('.gp-line') if page.locator('.pane.front .gp-line, .tp-slot .gp-line').count() else ''
-        LINE = 'Raku can save one game a day to your account.'
+        LINE = 'Saves one game a day.'
         def promises(page):
             page.click('.gp-btn')
             out = page.eval_on_selector_all('.gp-box li', 'l => l.map((e) => e.textContent)')
@@ -309,6 +310,34 @@ try:
         check('...and back: this account’s own again', wait_for(lambda: ready(A) and game(A).evaluate('() => { document.querySelector("#dailyBtn").click(); return document.querySelector("#save")?.textContent === "Saved"; }'), 25))
         check('no errors on the page (A)', not errs, str(errs)); ctx.close()
 
+        # ---- F: the line folded to the pot (SC40), on five screens ----
+        SPOT = """() => { const pane = document.querySelector('.pane.front'), P = pane.getBoundingClientRect(), pot = pane.querySelector('.gp-pot img').getBoundingClientRect(), f = pane.querySelector('.tile-frame').getBoundingClientRect();
+          const post = [...document.querySelectorAll('button')].filter((e) => /post/i.test(e.getAttribute('aria-label') || e.title || e.textContent) && e.getBoundingClientRect().width && e.getBoundingClientRect().top < P.top).pop().getBoundingClientRect();
+          return { post: [post.right, post.bottom], pot: [pot.left, pot.top, pot.right, pot.bottom], pane: [P.left, P.top, P.right], frame: [f.top - P.top, P.bottom - f.bottom], bg: getComputedStyle(pane.querySelector('.gp-pot')).backgroundColor, line: pane.querySelector('.game-promises').offsetHeight }; }"""
+        for w, tall in ((1280, 900), (412, 830), (390, 780), (360, 640), (320, 568)):
+            ctx, F, errsF, logsF = new_page(seed([T]), w, tall)
+            boot(F); wait_for(lambda: heading(F) == LINE, 8)
+            check(f'{w} wide: the line shows first, on one line', F.is_visible('.gp-fold') and not F.is_visible('.gp-pot') and F.eval_on_selector('.pane.front .game-promises', 'e => e.offsetHeight') <= 37)
+            F.click('.gp-fold'); F.wait_for_timeout(500)
+            s = F.evaluate(SPOT)
+            r = game(F).evaluate("() => { const r = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === 'Rules').getBoundingClientRect(); return [r.top, r.right, r.bottom]; }")
+            check('...Fold: only the pot, nothing behind it, the game over the whole tab', F.is_visible('.gp-pot') and s['line'] == 0 and s['frame'] == [0, 0] and s['bg'] == 'rgba(0, 0, 0, 0)', str(s))
+            above, below = s['pane'][1] + r[0] - s['post'][1], s['pot'][1] + 2 - (s['pane'][1] + r[2])
+            check('...as far under Rules as Rules is under Post', abs(above - below) <= 1, f'{above} {below}')
+            check('...its right side in line with ' + ('Post' if w < 700 else 'Rules'), abs(s['pot'][2] - (s['post'][0] if w < 700 else s['pane'][0] + r[1])) <= 1, str(s))
+            F.screenshot(path=str(OUT / f'scc-pot-{w}.png'))
+            F.click('.gp-pot')
+            check('...a press opens the six promises', F.is_visible('.gp-box') and F.locator('.gp-box li').count() == 6)
+            if w == 390: F.screenshot(path=str(OUT / 'scc-pot-open.png'))
+            F.keyboard.press('Escape'); check('...Escape closes them, the pot has the keys', not F.is_visible('.gp-box') and F.evaluate('() => document.activeElement.className') == 'gp-pot')
+            if w in (1280, 390):
+                F.reload(); wait_for(lambda: ready(F), 25)
+                check('...still folded after Raku reloads', wait_for(lambda: F.is_visible('.gp-pot'), 8) and not F.is_visible('.game-promises'))
+                play(F); F.wait_for_timeout(300); F.screenshot(path=str(OUT / f'scc-pot-{w}-end.png'))
+                F.click('.gp-pot'); F.click('.gp-unfold')
+                check('...and the line put back from the list', F.is_visible('.gp-btn') and not F.is_visible('.gp-pot') and not F.is_visible('.gp-box'))
+            check('no errors on the page (F)', not errsF, str(errsF)); ctx.close()
+
         # ---- B: a second daily refused, then "Use another account" from the prompt ----
         ctx, B, errsB, logsB = new_page(seed([T, P]))
         boot(B); play(B); game(B).click('#save')
@@ -354,11 +383,17 @@ try:
         D.goto(RAKU + '?loader=' + LOADER + '#t=raku%3Adiscover%2Fposts&a=0'); D.wait_for_selector('.discover')
         PP = '.tile-post:has(.post-text:text-is("Play Ship, Captain, and Crew"))'
         wait_for(lambda: D.is_visible(f'{PP} .tp-play'), 20); D.click(f'{PP} .tp-play')
-        check('in a tile post: Raku’s line above the game', wait_for(lambda: ready(D) and heading(D) == LINE, 25), heading(D))
+        check('in a tile post: Raku’s line above the game, with no Fold', wait_for(lambda: ready(D) and heading(D) == LINE, 25) and not D.is_visible('.gp-fold') and not D.is_visible('.gp-pot'), heading(D))
         D.wait_for_timeout(500); D.screenshot(path=str(OUT / 'scc-post.png'))
         over = D.evaluate("""() => { const slot = document.querySelector('.tp-slot.has-promises'); const b = (e) => e.getBoundingClientRect(); const hit = (x, y) => x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom;
           const words = [...slot.querySelectorAll('.gp-line, .gp-btn')].map(b), btns = [...slot.parentElement.querySelectorAll('.tp-stop, .tp-expand, .card-corner button')].map(b).filter((r) => r.width); return words.some((w) => btns.some((x) => hit(w, x))); }""")
         check('...clear of the post’s own buttons', over is False)
+        D.click(f'{PP} .tp-expand'); D.wait_for_timeout(900)
+        check('...expanded, it can fold, as in a tab', D.is_visible('.tp-slot.expanded .gp-fold'))
+        D.click('.gp-fold'); D.wait_for_timeout(400); D.screenshot(path=str(OUT / 'scc-post-expanded.png'))
+        check('...to the pot', D.is_visible('.tp-slot.expanded .gp-pot') and not D.is_visible('.game-promises'))
+        D.keyboard.press('Escape'); D.wait_for_timeout(900)
+        check('...and small again, the line is there though folded', D.locator('.tp-slot.expanded').count() == 0 and D.is_visible('.game-promises') and not D.is_visible('.gp-pot'))
         check('...played and saved', play(D) and (game(D).evaluate('() => document.querySelector("#save").click()') or True) and wait_for(lambda: D.is_visible('.rk-dialog button:text-is("Allow once")'), 12))
         D.click('.rk-dialog button:text-is("Allow once")')
         check('...with its streak', wait_for(lambda: mine(T) and text(D, '#cP') == '1-day streak. Your longest is 1.', 10), text(D, '#cP'))

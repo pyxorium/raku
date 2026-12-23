@@ -28,9 +28,10 @@ const within = (promise, ms) => new Promise((resolve) => {
 /**
  * auth, files, makeWorker, keeps (createKeeps), session (sessionStorage, or null), pdsFor(did) → Promise<url>;
  * send(pane, message); gamesIn(pane), sourceOf(pane): game-saves.js's runningGames and runningSource for the pane;
- * restart(pane): start its tile again; onAbout(): open the About page at the fine print.
+ * restart(pane): start its tile again; onAbout(): open the About page at the fine print; fold: game-promises.js's
+ * createFold (whether the line is folded, in this browser).
  */
-export function createDeclaredPlay({ auth, files, makeWorker, keeps, session = null, pdsFor, send, gamesIn, sourceOf, restart, onAbout,
+export function createDeclaredPlay({ auth, files, makeWorker, keeps, session = null, pdsFor, send, gamesIn, sourceOf, restart, onAbout, fold,
   readDays = savedDays, makeLine = createPromiseLine, now = () => new Date() }) {
   const open = new Set();              // the panes with such a game
   const me = () => auth.current()?.did ?? null;
@@ -51,7 +52,7 @@ export function createDeclaredPlay({ auth, files, makeWorker, keeps, session = n
     const game = gamesIn(pane).find((g) => g.declared && declaredVersion(g) === 2);
     if (!game || !source || !approvedSet(game, source.manifest)) return;
     const d = { game, set: null, slot: me(), last: undefined, hello: false, told: false, days: null, turn: 0,
-      line: makeLine({ host: pane.el, name: game.name, onAbout }) };
+      line: makeLine({ host: pane.el, name: game.name, onAbout, fold, pot: game.pot }) };
     pane.declared = d;
     open.add(pane);
     d.ready = fetchDeclaredSet(game, source, { files }).then((set) => {

@@ -1336,8 +1336,9 @@ Planned in `claude/ship-captain-crew-plan.md` (stage 4: SC15 to SC21, SC30 to SC
 declaration**: strict, every entry one Raku knows and agrees to, anything else refused (`checkDeclaration2` in
 `src/games/declared-game.js`; `declared.version` in `GAME_SAVES`). Contagion's version 1 is checked exactly as before.
 
-- **Raku's own line above the game** (`src/game-promises.js`): "Raku can save one game a day to your account." and **What
-  Raku promises**, outside the game's frame. Each promise shows only when Raku has checked the entry it answers. The fine
+- **Raku's own line above the game** (`src/game-promises.js`): "Saves one game a day.", **Promises** and **Fold**. Folded
+  (SC40), only Raku's pot is left, faint, over the game's top right corner, and opens the promises; remembered in this browser
+  (`raku-promises-folded`). Where the pot goes is the game's entry's `pot`: change it with the game's layout. Each promise shows only when Raku has checked the entry it answers. The fine
   print (WebRTC in Firefox and Safari) is on the About page.
 - **Each saved record carries the declaration's CID** beside the engine's (`checkDeclared`).
 - **The streak:** Raku lists the days of the player's own past dailies of this tile (`savedDays`), the game's engine counts
@@ -1356,7 +1357,7 @@ declaration**: strict, every entry one Raku knows and agrees to, anything else r
   release). `npm test` compares the list with the committed copy, `approvals-published.json`. A new approved version needs
   its date in `APPROVED_AT`; a withdrawn one moves to `WITHDRAWN`, so it stays listed.
 - Tests: `test/shipcaptaincrew.test.mjs` (with `test/fixtures/shipcaptaincrew/`), `test/approvals.test.mjs`; browser:
-  `test/browser/check_scc_saves.py` (52 checks: `<work> <tiles-loading-server> <shipcaptaincrew-tile>`).
+  `test/browser/check_scc_saves.py` (94 checks: `<work> <tiles-loading-server> <shipcaptaincrew-tile>`).
 
 ## Tile files (Nov 2026): opening a .tile file
 

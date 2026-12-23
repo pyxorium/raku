@@ -1050,7 +1050,9 @@ export const GAME_SAVES = Object.freeze({
   // record; Raku says in its own line, above the game, what it promises (game-promises.js); it counts the player's streak
   // with the game's engine and tells the game two numbers (savedDays, askStreak); it remembers the game in this browser
   // (game-keep.js); free play is never saved, nor any file with progress. enginePath and lexiconPath: where the approved
-  // files sit, so Raku knows an approved version before fetching anything.
+  // files sit, so Raku knows an approved version before fetching anything. pot: how far down the game Raku's pot sits when
+  // its line is folded (SC40): as far under the game's Rules button as Rules is under Raku's bar buttons; `small` for the
+  // game's tighter layout, at most that tall (its own @container rule).
   shipcaptaincrew: Object.freeze({
     id: 'shipcaptaincrew', name: 'Ship, Captain, and Crew', what: 'game', collection: SHIP_CAPTAIN_CREW_COLLECTION,
     tile: Object.freeze({ did: 'did:plc:6vxjigxrqizmbo56gojxico3', rkey: '3n5c6eujlsc5y' }),
@@ -1062,6 +1064,7 @@ export const GAME_SAVES = Object.freeze({
         lexicon: 'bafkreiex2hw2dye3dpp63ks7pqsuobynbwxdubpyncnccukxrqnjj56xpu',
       })]) }),
     tellsPlayer: false,
+    pot: Object.freeze({ top: 58, small: Object.freeze({ under: 520, top: 40 }) }),
     repo: 'https://github.com/pyxorium/shipcaptaincrew-tile',
   }),
 });
@@ -1075,6 +1078,8 @@ export const STREAK = Object.freeze({ days: 4000, pages: 60, pageSize: 100, ms: 
 // Games remembered in this browser (game-keep.js, SC33): localStorage, one entry per game and account; and, for a sign-in
 // "in this tab" (which reloads Raku), the game to bring along (sessionStorage).
 export const GAME_KEEP = Object.freeze({ prefix: 'raku-kept-game:', carryKey: 'raku-kept-carry' });
+// Raku's line above a game, folded down to its pot (SC40; game-promises.js): localStorage, '1' when folded.
+export const PROMISES_FOLD_KEY = 'raku-promises-folded';
 // Raku's approvals as public records in thunderbird.cafe (SC17, SC34; scripts/publish-approvals.mjs).
 export const APPROVALS = Object.freeze({ did: 'did:plc:6vxjigxrqizmbo56gojxico3', collection: 'cafe.thunderbird.game.approval' });
 /** A table's or a game's name, by its id (the account menu's "Saves without asking"). */
