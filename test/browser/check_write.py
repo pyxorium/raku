@@ -27,7 +27,7 @@ HANDLES = {T: T_H, P: P_H, X: X_H}
 PDS = 'https://pds.fakepds.net'
 SALT = 'lexicographer.space hide list v1'
 RAKU_SCOPE = 'atproto include:cafe.thunderbird.authRaku'
-FULL = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.tile.comment&collection=cafe.thunderbird.tile.vote&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game&collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.way.signpost rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*'   # "Raku" as the stand-in expands it (game runs since Nov 19 2026, Prism games since Nov 22, Contagion games since Nov 24, block worlds since Dec 2026)
+FULL = 'repo?collection=cafe.thunderbird.daisy.lounge&collection=cafe.thunderbird.daisy.match&collection=cafe.thunderbird.sevenup.match&collection=cafe.thunderbird.tile.post&collection=cafe.thunderbird.tile.like&collection=cafe.thunderbird.tile.comment&collection=cafe.thunderbird.tile.vote&collection=cafe.thunderbird.cosmicjunkyard.run&collection=cafe.thunderbird.prism.game&collection=cafe.thunderbird.contagion.game&collection=cafe.thunderbird.shipcaptaincrew.game&collection=cafe.thunderbird.blocks.world&collection=cafe.thunderbird.way.signpost rpc?lxm=cafe.thunderbird.daisy.lounge.enter&lxm=cafe.thunderbird.rooms.join&aud=*'   # "Raku" as the stand-in expands it (game runs since Nov 19 2026, Prism games since Nov 22, Contagion games since Nov 24, block worlds since Dec 2026)
 PARTIAL = FULL.replace('&collection=cafe.thunderbird.tile.post', '')
 
 blobs = {}

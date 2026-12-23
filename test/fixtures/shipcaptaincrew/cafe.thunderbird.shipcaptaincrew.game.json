@@ -1,0 +1,132 @@
+{
+  "lexicon": 1,
+  "id": "cafe.thunderbird.shipcaptaincrew.game",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "One finished daily game of Ship, Captain, and Crew (a dice web tile, after House Dice's), saved by its player to their own account. Written by the host page the game ran in, which fills in the game's address and version from the tile it actually ran. Anyone can check it: give the tile's engine.wasm the essentials (day and moves) and it must answer with exactly the other fields (its standard question, std_check_daily). Free games are never saved.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "game",
+          "mode",
+          "day",
+          "order",
+          "moves",
+          "ending",
+          "crewRoll",
+          "rolls",
+          "cargo",
+          "score",
+          "createdAt"
+        ],
+        "properties": {
+          "game": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef",
+            "description": "The tile that played the game: its ing.dasl.masl record's address and exact version."
+          },
+          "engine": {
+            "type": "string",
+            "format": "cid",
+            "description": "The CID of the engine (the tile's /engine.wasm) that checked the game, when the host ran it."
+          },
+          "declaration": {
+            "type": "string",
+            "format": "cid",
+            "description": "The CID of the declaration (the tile's /declaration.json) the game was saved under: what the game promised, and what the host held it to. It says which promises the record claims, not that they were kept."
+          },
+          "mode": {
+            "type": "string",
+            "knownValues": [
+              "daily"
+            ],
+            "description": "daily: the day's dice and order, the same for everyone."
+          },
+          "day": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 10,
+            "description": "The game's day, YYYY-MM-DD (the America/Denver calendar day). Its dice and its order come from it."
+          },
+          "order": {
+            "type": "string",
+            "knownValues": [
+              "pair",
+              "sixes",
+              "odd",
+              "light",
+              "eight",
+              "seven",
+              "row",
+              "rough",
+              "gap",
+              "spare"
+            ],
+            "description": "The harbor's order for the day, which says what the cargo is worth: pair (a pair pays double), sixes (every six counts twice), odd (only odd dice sell), light (14 minus the cargo), eight (under eight is worth nothing), seven (exactly seven earns 10 extra), row (two numbers in a row pay double), rough (any 1 rolled for the cargo sinks it), gap (the gap between the dice, doubled), spare (2 more for each roll not used)."
+          },
+          "moves": {
+            "type": "array",
+            "minLength": 2,
+            "maxLength": 4,
+            "items": {
+              "type": "string",
+              "enum": [
+                "roll",
+                "left",
+                "right",
+                "both",
+                "stop"
+              ]
+            },
+            "description": "Every move in order: roll (a roll of the hunt, the first included), then for the cargo left, right or both (the die or dice thrown again) and stop. The engine numbers these words 0 to 4 in the order listed here, so a host turns each word into its position in this list before asking the engine."
+          },
+          "ending": {
+            "type": "string",
+            "knownValues": [
+              "stopped",
+              "last-roll",
+              "sunk"
+            ],
+            "description": "How the game ended: stopped (the player kept the cargo); last-roll (the fourth roll was used); sunk (two 1s on a roll of both, or any 1 on a rough day)."
+          },
+          "crewRoll": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "The roll that brought the crew in."
+          },
+          "rolls": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "Rolls used in all. Less crewRoll, it is the number of gambles."
+          },
+          "cargo": {
+            "type": "array",
+            "minLength": 2,
+            "maxLength": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6
+            },
+            "description": "The final two cargo dice, left and right, as they were when the game ended (also when they sank)."
+          },
+          "score": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 24,
+            "description": "What the cargo was worth under the day's order, or 0 if it sank."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When the game was saved."
+          }
+        }
+      }
+    }
+  }
+}

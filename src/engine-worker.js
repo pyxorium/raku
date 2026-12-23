@@ -4,14 +4,20 @@
 // the page ends it if it takes too long, so an engine that loops can't hold Raku up.
 // A game that declares itself (Contagion, claude/contagion-tile-plan.md, CT7) is asked the standard question instead
 // (standardCheck): the page hands over the essentials and the limits, and the answer comes back with the engine's full
-// result, label and line, for the page to compare with the record.
+// result, label and line, for the page to compare with the record. Ship, Captain, and Crew's is also asked for the
+// player's streak (standardStreak; claude/ship-captain-crew-plan.md, SC18): the days in, two numbers out.
 import { checkInEngine } from './games/prism-game.js';
-import { standardCheck } from './games/declared-game.js';
+import { standardCheck, standardStreak } from './games/declared-game.js';
 
 const CHECKS = { prism: checkInEngine };
 
 self.onmessage = async (ev) => {
-  const { id, game, bytes, record, standard, ask, limits } = ev.data || {};
+  const { id, game, bytes, record, standard, streak, ask, limits } = ev.data || {};
+  if (streak) {
+    const r = await standardStreak(bytes, ask, limits);
+    self.postMessage(r.ok ? { id, ok: true, current: r.current, longest: r.longest } : { id, ok: false, problem: String(r.problem) });
+    return;
+  }
   if (standard) {
     let r;
     try { r = await standardCheck(bytes, ask, limits); } catch (err) { r = { ok: false, problem: `the engine failed (${err && err.message})` }; }

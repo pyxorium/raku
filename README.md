@@ -1328,6 +1328,36 @@ rules**: the tile hands them over, and Raku approves them.
   compares the three with contagion-tile's when that folder sits beside Raku's). Browser:
   `test/browser/check_contagion_saves.py` (61 checks: `<work> <tiles-loading-server> <contagion-tile>`).
 
+## Ship, Captain, and Crew (Dec 2026): Raku says what it promises
+
+Planned in `claude/ship-captain-crew-plan.md` (stage 4: SC15 to SC21, SC30 to SC34).
+[Ship, Captain, and Crew](https://github.com/pyxorium/shipcaptaincrew-tile), a daily dice game published from thunderbird.cafe
+(`at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n5c6eujlsc5y`), declares itself as Contagion does, with a **version 2
+declaration**: strict, every entry one Raku knows and agrees to, anything else refused (`checkDeclaration2` in
+`src/games/declared-game.js`; `declared.version` in `GAME_SAVES`). Contagion's version 1 is checked exactly as before.
+
+- **Raku's own line above the game** (`src/game-promises.js`): "Raku can save one game a day to your account." and **What
+  Raku promises**, outside the game's frame. Each promise shows only when Raku has checked the entry it answers. The fine
+  print (WebRTC in Firefox and Safari) is on the About page.
+- **Each saved record carries the declaration's CID** beside the engine's (`checkDeclared`).
+- **The streak:** Raku lists the days of the player's own past dailies of this tile (`savedDays`), the game's engine counts
+  (`askStreak`, `standardStreak`, in the engine's worker), and the game is told `{ kind: "streak", current, longest }` when
+  it says hello and again before a save is answered. Signed out, or not readable: nothing (nulls take back earlier numbers).
+- **The game remembered in this browser** (`src/game-keep.js`): the tile sends `{ type: "keep", data }` on the save-state
+  channel after every move; a reload gets it back in `start`. One slot per account (`raku-kept-game:<game>:<did>`) and one
+  for signed out; the daily goes when its Denver day ends, everything goes when the engine changes. Signing in brings the
+  game along; switching accounts restarts the tile, unless a save is being asked about ("Use another account" saves this
+  game there). `src/declared-play.js` ties these together for a tab or a tile post.
+- **Free play is never saved, and no file carries progress**: the save button saves just the tile.
+- **"Raku" gains the collection**: republish the set and commit `lexicons-published.json` before pushing.
+- **Raku's approvals as public records**: `scripts/publish-approvals.mjs` writes one `cafe.thunderbird.game.approval` record per
+  game to thunderbird.cafe, from `GAME_SAVES` (which stays in charge; Raku never reads them), and the lexicon in
+  `approvals/`; TXT `_lexicon.game`. `--dry-run` shows, `--check` compares the live records with the list (run it before a
+  release). `npm test` compares the list with the committed copy, `approvals-published.json`. A new approved version needs
+  its date in `APPROVED_AT`; a withdrawn one moves to `WITHDRAWN`, so it stays listed.
+- Tests: `test/shipcaptaincrew.test.mjs` (with `test/fixtures/shipcaptaincrew/`), `test/approvals.test.mjs`; browser:
+  `test/browser/check_scc_saves.py` (52 checks: `<work> <tiles-loading-server> <shipcaptaincrew-tile>`).
+
 ## Tile files (Nov 2026): opening a .tile file
 
 Planned in `claude/tile-files-plan.md` (part 1, the Foundry slice). A tile saved as a file, a `.tile` "CARball" as the

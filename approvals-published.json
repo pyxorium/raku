@@ -1,0 +1,118 @@
+{
+  "account": {
+    "handle": "thunderbird.cafe",
+    "did": "did:plc:6vxjigxrqizmbo56gojxico3"
+  },
+  "records": {
+    "cosmicjunkyard": {
+      "uri": "at://did:plc:6vxjigxrqizmbo56gojxico3/cafe.thunderbird.game.approval/cosmicjunkyard",
+      "cid": "bafyreie3zxd6qizl3qq3ylfhwutaun2dp7nuyh2zmux3ikyyzgeaqvn3ti",
+      "value": {
+        "$type": "cafe.thunderbird.game.approval",
+        "host": "https://raku.lexicographer.space/",
+        "name": "Cosmic Junkyard",
+        "game": "at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3mwvoqidyqd24",
+        "recordType": "cafe.thunderbird.cosmicjunkyard.run",
+        "versions": [
+          {
+            "approvedAt": "2026-11-19T15:53:36.000Z"
+          }
+        ],
+        "promises": [
+          "no-network",
+          "asks-before-saving"
+        ]
+      },
+      "publishedAt": "2026-12-23T01:28:50.825Z"
+    },
+    "prism": {
+      "uri": "at://did:plc:6vxjigxrqizmbo56gojxico3/cafe.thunderbird.game.approval/prism",
+      "cid": "bafyreid52e7rhzuf2kwid7ymd77weymvymmjwcxreetpvskr2cpwffvjsq",
+      "value": {
+        "$type": "cafe.thunderbird.game.approval",
+        "host": "https://raku.lexicographer.space/",
+        "name": "Prism",
+        "game": "at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n2ww7ntilcx6",
+        "recordType": "cafe.thunderbird.prism.game",
+        "versions": [
+          {
+            "engine": "bafkreierrxyrejorlhz5svmjoytchpk7cdcxifubhplz44lhj6u4l6uhra",
+            "approvedAt": "2026-11-23T03:16:20.000Z"
+          }
+        ],
+        "promises": [
+          "no-network",
+          "asks-before-saving",
+          "replayed-by-engine",
+          "one-daily-a-day"
+        ]
+      },
+      "publishedAt": "2026-12-23T01:28:51.050Z"
+    },
+    "contagion": {
+      "uri": "at://did:plc:6vxjigxrqizmbo56gojxico3/cafe.thunderbird.game.approval/contagion",
+      "cid": "bafyreigvouuwtjjkfoft5k34vxjsgvjhltaebihs6dr3rqgjg7kt2ku6ey",
+      "value": {
+        "$type": "cafe.thunderbird.game.approval",
+        "host": "https://raku.lexicographer.space/",
+        "name": "Contagion",
+        "game": "at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n33t44ehtksx",
+        "recordType": "cafe.thunderbird.contagion.game",
+        "versions": [
+          {
+            "engine": "bafkreifms2aawbaemihyu7jnvk6zmpv3iuxsqcsjozo7brvdk5j4t5vrta",
+            "declaration": "bafkreicrfhdcr73nzby6z2xnvfz76q5kfyavhwoo3wu6kgokqbdw4frwqi",
+            "lexicon": "bafkreihovgusssrmfxf7zjko2e36fpkrdr3m7r7zvccxd7hrvgdzdkrrwq",
+            "approvedAt": "2026-11-25T00:53:04.000Z"
+          }
+        ],
+        "promises": [
+          "no-network",
+          "asks-before-saving",
+          "replayed-by-engine",
+          "one-daily-a-day",
+          "not-told-who-you-are",
+          "declaration-approved"
+        ]
+      },
+      "publishedAt": "2026-12-23T01:28:51.261Z"
+    },
+    "shipcaptaincrew": {
+      "uri": "at://did:plc:6vxjigxrqizmbo56gojxico3/cafe.thunderbird.game.approval/shipcaptaincrew",
+      "cid": "bafyreifnfczdqjzsxzeca5qimkkmksomiiuzkeabfnaxzpz6ufp3yihowi",
+      "value": {
+        "$type": "cafe.thunderbird.game.approval",
+        "host": "https://raku.lexicographer.space/",
+        "name": "Ship, Captain, and Crew",
+        "game": "at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n5c6eujlsc5y",
+        "recordType": "cafe.thunderbird.shipcaptaincrew.game",
+        "versions": [
+          {
+            "engine": "bafkreiav43lzidbp46hybo2cft2y2jeyhsoogtluwwfs6dyl2gahuwedx4",
+            "declaration": "bafkreihp6rlkonttbxa4uv37zs4kfjmm3c3pqhzzyvqcnsni2ly2f6oxl4",
+            "lexicon": "bafkreiex2hw2dye3dpp63ks7pqsuobynbwxdubpyncnccukxrqnjj56xpu",
+            "approvedAt": "2026-12-23T01:00:00.000Z"
+          }
+        ],
+        "promises": [
+          "no-network",
+          "asks-before-saving",
+          "replayed-by-engine",
+          "one-daily-a-day",
+          "not-told-who-you-are",
+          "declaration-approved",
+          "declaration-in-record",
+          "streak-as-two-numbers",
+          "remembered-in-this-browser"
+        ]
+      },
+      "publishedAt": "2026-12-23T01:28:51.473Z"
+    }
+  },
+  "lexicon": {
+    "uri": "at://did:plc:6vxjigxrqizmbo56gojxico3/com.atproto.lexicon.schema/cafe.thunderbird.game.approval",
+    "cid": "bafyreihvvx5fqf35v3jwytwh7os573hr2io2yqgq6rizalqjwjuajd5r5m",
+    "text": "{\"lexicon\":1,\"id\":\"cafe.thunderbird.game.approval\",\"defs\":{\"main\":{\"type\":\"record\",\"description\":\"A host's public statement about one game: which versions of the game's files it has approved, and what it promises while the game runs there and saves records through it. A host is a page or app that runs web tiles, such as Raku; any host can publish its own, in its own account. The host's built-in list stays in charge: this is a copy for others to read, compare or follow. It is the host's own word, not proof that it keeps its promises.\",\"key\":\"any\",\"record\":{\"type\":\"object\",\"required\":[\"host\",\"name\",\"game\",\"recordType\",\"versions\",\"promises\"],\"properties\":{\"host\":{\"type\":\"string\",\"format\":\"uri\",\"description\":\"The host's address.\"},\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":1000,\"maxGraphemes\":100,\"description\":\"The game's name.\"},\"game\":{\"type\":\"string\",\"format\":\"at-uri\",\"description\":\"The game's tile: its ing.dasl.masl record. The approval is for the versions listed, whatever the record holds now.\"},\"recordType\":{\"type\":\"string\",\"format\":\"nsid\",\"description\":\"The one type of record the game may save through this host.\"},\"versions\":{\"type\":\"array\",\"minLength\":1,\"maxLength\":100,\"items\":{\"type\":\"ref\",\"ref\":\"#version\"},\"description\":\"Every version approved, oldest first. One that was withdrawn stays listed, with the date.\"},\"promises\":{\"type\":\"array\",\"maxLength\":50,\"items\":{\"type\":\"string\",\"maxLength\":100,\"knownValues\":[\"no-network\",\"asks-before-saving\",\"replayed-by-engine\",\"one-daily-a-day\",\"not-told-who-you-are\",\"declaration-approved\",\"declaration-in-record\",\"streak-as-two-numbers\",\"remembered-in-this-browser\"]},\"description\":\"What the host promises about this game. no-network: the host blocks the game from the network. asks-before-saving: nothing is saved until the player says yes, unless they chose to always allow this game. replayed-by-engine: each game is replayed with the game's own approved engine before it is saved, and must come out the same. one-daily-a-day: at most one daily game a day is saved to an account. not-told-who-you-are: the host doesn't tell the game who is playing. declaration-approved: the game carries a declaration of what it asks and promises, and the host has checked and approved it. declaration-in-record: each saved record names the declaration it was saved under, by its CID. streak-as-two-numbers: the host reads the player's own past dailies to count their streak, and tells the game only the current and longest. remembered-in-this-browser: the host keeps the game being played in the player's browser, so a reload carries on, and nowhere else.\"}}}},\"version\":{\"type\":\"object\",\"description\":\"One approved version, named by the CIDs of the files the host checks. A game without one of these files leaves it out; a game with none is checked by the host's own rules.\",\"required\":[\"approvedAt\"],\"properties\":{\"engine\":{\"type\":\"string\",\"format\":\"cid\",\"description\":\"The game's rules as WebAssembly.\"},\"declaration\":{\"type\":\"string\",\"format\":\"cid\",\"description\":\"What the game asks of a host, and promises.\"},\"lexicon\":{\"type\":\"string\",\"format\":\"cid\",\"description\":\"The game's copy of its record type.\"},\"approvedAt\":{\"type\":\"string\",\"format\":\"datetime\"},\"withdrawnAt\":{\"type\":\"string\",\"format\":\"datetime\",\"description\":\"When the host stopped accepting this version. Left out while it is approved.\"}}}}}",
+    "publishedAt": "2026-12-23T01:28:50.617Z"
+  }
+}

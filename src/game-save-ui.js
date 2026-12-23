@@ -16,6 +16,8 @@
 // vet(account, game, record): just before writing, once Raku knows which account saves (Prism's daily game, once a day
 // per account, P8): → null to go ahead, { refuse: words } (the box says why; the game is told not-allowed), or
 // { retry: words } (Raku couldn't tell: the box says so and Save can be tried again; Always: failed).
+// survivesReload(did or null), beforeReload(): a game Raku remembers in this browser (claude/ship-captain-crew-plan.md,
+// SC33) isn't lost when a sign-in "in this tab" reloads Raku: the box then says so, and Raku is told just before.
 import { SIGNIN_PROMISE, recordLink } from './config.js';
 import { SignInNeeded } from './auth.js';
 import { h } from './cards.js';
@@ -25,7 +27,8 @@ import { describeRecord } from './game-saves.js';
 
 const at = (hd) => `@${hd}`;
 
-export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {}, onClosed = () => {}, say = () => {}, newKey = () => newTid(), vet = async () => null }) {
+export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {}, onClosed = () => {}, say = () => {}, newKey = () => newTid(), vet = async () => null,
+  survivesReload = () => false, beforeReload = () => {} }) {
   let dialog = null;
   let job = null;                       // { game, record, tell, done, refused }
 
@@ -42,6 +45,7 @@ export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {
     dialog.body.replaceChildren(...build().filter(Boolean));
     dialog.body.querySelector('button.primary, input:not([readonly])')?.focus();
   }
+  const KEPT = 'Other tabs will reload. This game is remembered in this browser, so it picks up where you were.';
   const finish = (state, extra) => { if (job && !job.done) { job.done = true; job.tell(state, extra); } };
 
   /** A game asked to save this record (already decided by game-saves.js). */
@@ -68,8 +72,8 @@ export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {
       auth, button: 'Sign in',
       scope: (who) => auth.scopeFor(auth.didForHandle(who), game.id),
       onDone: () => ask(auth.current(), { notice: `Signed in as ${at(auth.current().handle)}.` }),
-      goHere: (who, scope) => auth.signInHere(who, scope, 'game-save'),
-      hereNote: `Other tabs will reload, and this ${game.what} won't be kept: it lives in the game until it's saved.`,
+      goHere: (who, scope) => { beforeReload(); return auth.signInHere(who, scope, 'game-save'); },
+      hereNote: survivesReload(null) ? KEPT : `Other tabs will reload, and this ${game.what} won't be kept: it lives in the game until it's saved.`,
     });
     show(() => [
       h('h2', {}, `Save this ${game.name} ${game.what}?`),
@@ -96,8 +100,8 @@ export function createGameSaver({ auth, host, wide = false, beforeOpen = () => {
         if (!popup) {
           blockedHolder.replaceChildren(blockedBox({
             onRetry: () => go(always),
-            onHere: () => { auth.signInHere(account.handle.includes('.') ? account.handle : account.did, auth.scopeFor(account.did, game.id), 'game-save').catch((err) => { status.textContent = `Couldn't sign in: ${err.message}`; }); },
-            hereNote: `Other tabs will reload, and this ${game.what} won't be kept: allow pop-ups and try again to save it.`,
+            onHere: () => { beforeReload(); auth.signInHere(account.handle.includes('.') ? account.handle : account.did, auth.scopeFor(account.did, game.id), 'game-save').catch((err) => { status.textContent = `Couldn't sign in: ${err.message}`; }); },
+            hereNote: survivesReload(account.did) ? KEPT : `Other tabs will reload, and this ${game.what} won't be kept: allow pop-ups and try again to save it.`,
           }));
           return;
         }

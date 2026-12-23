@@ -1003,6 +1003,7 @@ export const SPRITE_GAMES = Object.freeze({
 // JSON, or nested deeper, is refused as invalid before the game's own check and before anyone is asked. profileGapMs: a
 // game's "show this person" (open-profile, RK4) closer than this to its last is ignored.
 export const CONTAGION_COLLECTION = 'cafe.thunderbird.contagion.game';
+export const SHIP_CAPTAIN_CREW_COLLECTION = 'cafe.thunderbird.shipcaptaincrew.game';
 export const GAME_SAVES = Object.freeze({
   cosmicjunkyard: Object.freeze({
     id: 'cosmicjunkyard', name: 'Cosmic Junkyard', what: 'run', collection: COSMIC_JUNKYARD_RUN,
@@ -1044,11 +1045,38 @@ export const GAME_SAVES = Object.freeze({
     tellsPlayer: false,
     repo: 'https://github.com/pyxorium/contagion-tile',
   }),
+  // Ship, Captain, and Crew (claude/ship-captain-crew-plan.md, SC15 to SC21, SC31 to SC34): a game whose declaration is
+  // version 2 (strict: an entry Raku doesn't know is refused). Beyond Contagion's: the declaration's CID goes into each
+  // record; Raku says in its own line, above the game, what it promises (game-promises.js); it counts the player's streak
+  // with the game's engine and tells the game two numbers (savedDays, askStreak); it remembers the game in this browser
+  // (game-keep.js); free play is never saved, nor any file with progress. enginePath and lexiconPath: where the approved
+  // files sit, so Raku knows an approved version before fetching anything.
+  shipcaptaincrew: Object.freeze({
+    id: 'shipcaptaincrew', name: 'Ship, Captain, and Crew', what: 'game', collection: SHIP_CAPTAIN_CREW_COLLECTION,
+    tile: Object.freeze({ did: 'did:plc:6vxjigxrqizmbo56gojxico3', rkey: '3n5c6eujlsc5y' }),
+    recordFrom: declaredRecordFor(SHIP_CAPTAIN_CREW_COLLECTION, 2),
+    declared: Object.freeze({ version: 2, declarationPath: '/declaration.json', enginePath: '/engine.wasm', lexiconPath: '/cafe.thunderbird.shipcaptaincrew.game.json',
+      approved: Object.freeze([Object.freeze({
+        engine: 'bafkreiav43lzidbp46hybo2cft2y2jeyhsoogtluwwfs6dyl2gahuwedx4',
+        declaration: 'bafkreihp6rlkonttbxa4uv37zs4kfjmm3c3pqhzzyvqcnsni2ly2f6oxl4',
+        lexicon: 'bafkreiex2hw2dye3dpp63ks7pqsuobynbwxdubpyncnccukxrqnjj56xpu',
+      })]) }),
+    tellsPlayer: false,
+    repo: 'https://github.com/pyxorium/shipcaptaincrew-tile',
+  }),
 });
 // oncePages, oncePageSize, onceMs, onceBytes: how far Raku reads an account's records of a game to see whether today's
 // daily game is already saved (P8; past that it doesn't save, rather than guess).
 export const GAME_SAVE_LIMITS = Object.freeze({ perLoad: 20, idChars: 64, openGapMs: 1000, recordChars: 64 * 1024, recordDepth: 32, profileGapMs: 1000,
   oncePages: 10, oncePageSize: 100, onceMs: 10000, onceBytes: 2 * 1024 * 1024 });
+// The streak (SC30): how far Raku reads the player's own dailies (all of them, up to 4,000 days), and how long a save's
+// answer waits for the new count.
+export const STREAK = Object.freeze({ days: 4000, pages: 60, pageSize: 100, ms: 10000, bytes: 2 * 1024 * 1024, afterSaveMs: 4000 });
+// Games remembered in this browser (game-keep.js, SC33): localStorage, one entry per game and account; and, for a sign-in
+// "in this tab" (which reloads Raku), the game to bring along (sessionStorage).
+export const GAME_KEEP = Object.freeze({ prefix: 'raku-kept-game:', carryKey: 'raku-kept-carry' });
+// Raku's approvals as public records in thunderbird.cafe (SC17, SC34; scripts/publish-approvals.mjs).
+export const APPROVALS = Object.freeze({ did: 'did:plc:6vxjigxrqizmbo56gojxico3', collection: 'cafe.thunderbird.game.approval' });
 /** A table's or a game's name, by its id (the account menu's "Saves without asking"). */
 export const savesName = (id) => (TABLES[id] || GAME_SAVES[id])?.name || id;
 // Ways (claude/raku-ways-plan.md, RW1 to RW8): Raku carries travellers between tiles with ways, as the travel pages do

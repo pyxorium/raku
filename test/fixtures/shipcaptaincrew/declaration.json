@@ -1,0 +1,129 @@
+{
+  "declaration": 2,
+  "name": "Ship, Captain, and Crew",
+  "about": "What this game tile asks of a host, and promises. A host (Raku, or any other) approves this file, the engine and the lexicon copy together, by their CIDs, and may only narrow what is declared here, never widen it. Version 2: a host refuses a declaration with an entry it doesn't know, so nothing is promised here that a host hasn't agreed to keep.",
+  "statement": "No network. Saves at most one game a day. Isn't told who you are. Each day's dice are picked so there's always a choice to make.",
+  "network": "none",
+  "identity": "none",
+  "engine": {
+    "path": "/engine.wasm",
+    "standard": 1,
+    "imports": "none",
+    "limits": {
+      "bytes": 65536,
+      "memoryBytes": 1048576,
+      "milliseconds": 1000
+    },
+    "essentials": {
+      "daily": {
+        "call": "std_check_daily",
+        "args": [
+          "year",
+          "month",
+          "day",
+          "moveCount"
+        ],
+        "fields": [
+          "mode",
+          "day",
+          "moves"
+        ]
+      }
+    },
+    "moves": {
+      "field": "moves",
+      "input": "std_input",
+      "encoding": "the position of each word in the lexicon's list of moves, one byte each"
+    },
+    "answers": {
+      "result": "std_output: on a valid game, the record's fields as JSON, exactly as the game sends them",
+      "reason": "std_output: on an invalid game, the reason in plain words",
+      "label": "std_label",
+      "line": "std_line"
+    },
+    "streak": {
+      "call": "std_streak",
+      "args": [
+        "dayCount",
+        "year",
+        "month",
+        "day"
+      ],
+      "input": "std_input",
+      "cap": "std_days_cap",
+      "encoding": "each day saved as a whole number of days since 1970-01-01, four bytes, little end first, in any order; then today",
+      "answer": "std_output: {\"current\":17,\"longest\":20}"
+    }
+  },
+  "lexicon": {
+    "path": "/cafe.thunderbird.shipcaptaincrew.game.json",
+    "id": "cafe.thunderbird.shipcaptaincrew.game"
+  },
+  "writes": {
+    "collection": "cafe.thunderbird.shipcaptaincrew.game",
+    "perSave": 1,
+    "maxBytes": 2048,
+    "hostAdds": [
+      "$type",
+      "game",
+      "engine",
+      "declaration",
+      "createdAt"
+    ]
+  },
+  "reads": [
+    {
+      "collection": "cafe.thunderbird.shipcaptaincrew.game",
+      "whose": "the player's own",
+      "by": "the host",
+      "why": [
+        "the once-a-day rule",
+        "the streak"
+      ]
+    }
+  ],
+  "tells": {
+    "streak": [
+      "current",
+      "longest"
+    ]
+  },
+  "remembers": {
+    "what": "the games on the page",
+    "where": "this browser",
+    "by": "the host",
+    "slot": "one for each account, and one for signed out",
+    "maxBytes": 1024,
+    "until": {
+      "daily": "the end of its day",
+      "free": "another free game takes its place"
+    }
+  },
+  "files": "never with progress",
+  "neverSaved": [
+    "free"
+  ],
+  "days": "picked: a day's dice are only used if the crew is in by roll three, so every day has a choice; the harbor's order is dealt from a shuffled deck of ten",
+  "houseRules": {
+    "modes": {
+      "daily": {
+        "requires": [
+          "day"
+        ],
+        "forbids": [
+          "seed"
+        ]
+      }
+    },
+    "daily": {
+      "atMost": 1,
+      "per": "day",
+      "dayField": "day",
+      "timeZone": "America/Denver",
+      "window": [
+        "today",
+        "yesterday"
+      ]
+    }
+  }
+}

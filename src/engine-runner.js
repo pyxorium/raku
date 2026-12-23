@@ -11,7 +11,7 @@
 // No DOM; tested in Node (test/prism-saves.test.mjs) with stand-in workers.
 
 import { base32Lower } from './tile-file.js';
-import { checkDeclaration, checkShape, checkHouseRules, essentials, gameFields, sameValue, rulesFor, RAKU_CEILINGS } from './games/declared-game.js';
+import { checkDeclaration, checkShape, checkHouseRules, essentials, gameFields, sameValue, rulesFor, declaredVersion, RAKU_CEILINGS } from './games/declared-game.js';
 
 /** A blob entry's CID in a tile's manifest ({ src: { $link } } or { src: { ref: { $link } } }), or null. */
 function cidOf(entry) {
@@ -96,7 +96,8 @@ export async function checkWithEngine(game, record, source, { files, makeWorker 
 //   5. the engine is asked the standard question in a worker of its own (standardCheck), within the declaration's limits
 //      (themselves within Raku's), and its full result must equal the record's own fields exactly;
 //   6. the record Raku writes gains `engine`; the prompt's label and description, and the once-a-day rule, come from the
-//      declaration and the engine's answers (rulesFor).
+//      declaration and the engine's answers (rulesFor). A game whose declaration is version 2 (Ship, Captain, and Crew,
+//      claude/ship-captain-crew-plan.md, SC16) also gets `declaration`: the CID of the promises it was saved under.
 
 
 async function fetchChecked(source, entryPath, cid, maxBytes, { files }) {
@@ -107,6 +108,15 @@ async function fetchChecked(source, entryPath, cid, maxBytes, { files }) {
   if (bytes.byteLength > maxBytes) return { problem: `${entryPath} is too big`, error: 'invalid' };
   if ((await rawCid(bytes)) !== cid) return { problem: `${entryPath}'s bytes don't match its CID`, error: 'invalid' };
   return { bytes };
+}
+/**
+ * Which of a game's approved sets these files are, by the CIDs a manifest lists, before anything is fetched: a set, or
+ * null. The paths are the entry's own (declared.declarationPath, and for version 2 declared.enginePath, lexiconPath).
+ */
+export function approvedSet(game, manifest) {
+  const r = manifest && manifest.resources, d = game && game.declared;
+  if (!r || !d || !d.enginePath) return null;
+  return d.approved.find((s) => s.declaration === cidOf(r[d.declarationPath]) && s.engine === cidOf(r[d.enginePath]) && s.lexicon === cidOf(r[d.lexiconPath])) || null;
 }
 const parseJson = (bytes) => { try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { return null; } };
 
@@ -140,8 +150,20 @@ export async function fetchDeclaredSet(game, source, { files, ceilings = RAKU_CE
   return { cids: { declaration: dCid, engine: eCid, lexicon: lCid }, declaration, lexicon, engine: e.bytes };
 }
 
-/** Asks the engine the standard question in a fresh worker, ended afterwards or after timeoutMs. → the worker's answer. */
-export function askInWorker({ makeWorker, bytes, ask, limits, timeoutMs }) {
+/** The engine's limits for a declared game: the declaration's, within Raku's. → { limits, timeoutMs }. */
+const engineLimits = (d, ceilings) => ({
+  limits: { bytes: Math.min(d.engine.limits.bytes, ceilings.engineBytes), memoryBytes: Math.min(d.engine.limits.memoryBytes, ceilings.engineMemoryBytes) },
+  timeoutMs: Math.min(d.engine.limits.milliseconds, ceilings.engineMs),
+});
+
+/** The streak question in a worker of its own (SC18). set: fetchDeclaredSet's. days: whole days since 1970; today:
+ *  [year, month, day]. → { ok: true, current, longest } or { ok: false, problem }. */
+export const askStreak = ({ makeWorker, set, days, today, ceilings = RAKU_CEILINGS }) =>
+  askInWorker({ makeWorker, bytes: set.engine, ask: { days, today }, kind: 'streak', ...engineLimits(set.declaration, ceilings) });
+
+/** Asks the engine a standard question (kind: 'standard', a game's check, or 'streak') in a fresh worker, ended afterwards
+ *  or after timeoutMs. → the worker's answer. */
+export function askInWorker({ makeWorker, bytes, ask, limits, timeoutMs, kind = 'standard' }) {
   let worker;
   try { worker = makeWorker(); } catch { return Promise.resolve({ ok: false, problem: "couldn't start the engine" }); }
   return new Promise((resolve) => {
@@ -150,11 +172,12 @@ export function askInWorker({ makeWorker, bytes, ask, limits, timeoutMs }) {
     const timer = setTimeout(() => end({ ok: false, problem: 'the engine took too long' }), timeoutMs);
     worker.onmessage = (ev) => {
       const d = ev.data || {};
+      if (d.ok === true && kind === 'streak') { end({ ok: true, current: d.current, longest: d.longest }); return; }
       end(d.ok === true ? { ok: true, result: d.result, label: String(d.label || ''), line: String(d.line || '') } : { ok: false, problem: String(d.problem || 'the engine said no') });
     };
     worker.onerror = () => end({ ok: false, problem: 'the engine failed' });
     const copy = bytes.slice();
-    try { worker.postMessage({ id: 1, standard: true, bytes: copy.buffer, ask, limits }, [copy.buffer]); } catch { end({ ok: false, problem: "couldn't start the engine" }); }
+    try { worker.postMessage({ id: 1, [kind]: true, bytes: copy.buffer, ask, limits }, [copy.buffer]); } catch { end({ ok: false, problem: "couldn't start the engine" }); }
   });
 }
 
@@ -173,10 +196,10 @@ export async function checkDeclared(game, record, source, { files, makeWorker, n
   if (house) return { problem: `the record breaks the game's house rules (${house})`, error: 'invalid' };
   const ask = essentials(d, lexicon, record);
   if (ask.problem) return { problem: ask.problem, error: 'invalid' };
-  const limits = { bytes: Math.min(d.engine.limits.bytes, ceilings.engineBytes), memoryBytes: Math.min(d.engine.limits.memoryBytes, ceilings.engineMemoryBytes) };
-  const answer = await askInWorker({ makeWorker, bytes: set.engine, ask, limits, timeoutMs: Math.min(d.engine.limits.milliseconds, ceilings.engineMs) });
+  const answer = await askInWorker({ makeWorker, bytes: set.engine, ask, ...engineLimits(d, ceilings) });
   if (!answer.ok) return { problem: `the engine says no: ${answer.problem}`, error: 'invalid' };
-  if (!sameValue(gameFields(record), answer.result)) return { problem: "the record doesn't match what its moves give", error: 'invalid' };
+  const version = declaredVersion(game);
+  if (!sameValue(gameFields(record, version), answer.result)) return { problem: "the record doesn't match what its moves give", error: 'invalid' };
   const { $type, game: g, ...rest } = record;
-  return { record: { $type, game: g, engine: set.cids.engine, ...rest }, rules: rulesFor(game, d, answer) };
+  return { record: { $type, game: g, engine: set.cids.engine, ...(version === 2 ? { declaration: set.cids.declaration } : {}), ...rest }, rules: rulesFor(game, d, answer) };
 }

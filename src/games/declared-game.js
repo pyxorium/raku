@@ -12,6 +12,13 @@
 // (everything else) both live here, tested in Node (test/contagion-saves.test.mjs).
 //
 // The first such game is Contagion (pyxorium/contagion-tile); a later round can move Prism onto this path (CT2).
+//
+// Version 2 (claude/ship-captain-crew-plan.md, SC31; Ship, Captain, and Crew): strict. Version 1 lets entries it doesn't
+// know go by, so a game could state a promise Raku never keeps; version 2 has one shape, every entry known and agreed,
+// and anything else is refused (checkDeclaration2). New in it: the declaration's own CID in the record, the streak
+// (counted by Raku with the engine, the game told two numbers), a game remembered in this browser, free play never
+// saved, no file with progress, the picked days. A game's entry says which version it speaks (declared.version in
+// config.js; 1 when it doesn't), so Contagion is checked exactly as before.
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
@@ -51,6 +58,7 @@ export function dayBefore(day) {
  * wrong. game: the GAME_SAVES entry (its collection and declared.paths).
  */
 export function checkDeclaration(d, game, ceilings = RAKU_CEILINGS) {
+  if (declaredVersion(game) === 2) return checkDeclaration2(d, game.collection, ceilings);
   if (!isObj(d) || d.declaration !== 1) return 'not a version 1 declaration';
   if (typeof d.statement !== 'string' || !d.statement.trim() || d.statement.length > 300) return 'statement';
   if (d.network !== 'none') return 'network: Raku saves only games that use no network';
@@ -85,6 +93,59 @@ export function checkDeclaration(d, game, ceilings = RAKU_CEILINGS) {
     if (!Array.isArray(daily.window) || !daily.window.length || !daily.window.every((x) => ceilings.dailyWindow.includes(x))) return 'house rules: daily window beyond today and yesterday';
   }
   return null;
+}
+
+// ---------- the declaration, version 2 (SC31): strict ----------
+
+/** The version of the declaration this game speaks (GAME_SAVES[...].declared.version): 1 unless its entry says 2. */
+export const declaredVersion = (game) => (game && game.declared && game.declared.version === 2 ? 2 : 1);
+
+/** Raku's limits on what version 2 adds: a remembered game's size, and how many days a streak is counted from. */
+export const RAKU_CEILINGS_2 = Object.freeze({ rememberBytes: 4096, streakDays: 4000 });
+
+const whole = (lo, hi) => (v) => isInt(v, lo, hi);
+const is = (want) => (v) => JSON.stringify(v) === JSON.stringify(want);
+const words = (max) => (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+const filePath = (v) => typeof v === 'string' && /^\/[\w.-]+$/.test(v);
+
+// The only shape a version 2 declaration may have (as test/declaration-v2.mjs in pyxorium/shipcaptaincrew-tile): a
+// function checks a value, an object an object's exact entries.
+const version2 = (collection, c) => ({
+  declaration: is(2), name: words(100), about: words(1000), statement: words(300),
+  network: is('none'), identity: is('none'),
+  engine: {
+    path: filePath, standard: is(1), imports: is('none'),
+    limits: { bytes: whole(1, c.engineBytes), memoryBytes: whole(1, c.engineMemoryBytes), milliseconds: whole(1, c.engineMs) },
+    essentials: { daily: { call: is('std_check_daily'), args: is(['year', 'month', 'day', 'moveCount']), fields: is(['mode', 'day', 'moves']) } },
+    moves: { field: is('moves'), input: is('std_input'), encoding: words(200) },
+    answers: { result: words(200), reason: words(200), label: is('std_label'), line: is('std_line') },
+    streak: { call: is('std_streak'), args: is(['dayCount', 'year', 'month', 'day']), input: is('std_input'), cap: is('std_days_cap'), encoding: words(300), answer: words(200) },
+  },
+  lexicon: { path: filePath, id: is(collection) },
+  writes: { collection: is(collection), perSave: is(1), maxBytes: whole(1, c.recordBytes), hostAdds: is(HOST_FIELDS_2) },
+  reads: is([{ collection, whose: "the player's own", by: 'the host', why: ['the once-a-day rule', 'the streak'] }]),
+  tells: { streak: is(['current', 'longest']) },
+  remembers: { what: is('the games on the page'), where: is('this browser'), by: is('the host'), slot: is('one for each account, and one for signed out'),
+    maxBytes: whole(1, RAKU_CEILINGS_2.rememberBytes), until: { daily: is('the end of its day'), free: is('another free game takes its place') } },
+  files: is('never with progress'),
+  neverSaved: is(['free']),
+  days: words(300),
+  houseRules: { modes: { daily: { requires: is(['day']), forbids: is(['seed']) } },
+    daily: { atMost: is(1), per: is('day'), dayField: is('day'), timeZone: is('America/Denver'), window: is(['today', 'yesterday']) } },
+});
+
+/** null when Raku can honour this version 2 declaration whole, else the entry it can't (or doesn't know). */
+export function checkDeclaration2(d, collection, ceilings = RAKU_CEILINGS) {
+  const look = (rule, v, at) => {
+    if (typeof rule === 'function') return rule(v) ? null : at;
+    if (!isObj(v)) return at || 'not an object';
+    const under = at ? `${at}.` : '';
+    for (const k of Object.keys(v)) if (!Object.hasOwn(rule, k)) return `${under}${k} (an entry Raku doesn't know)`;
+    for (const k of Object.keys(rule)) { const bad = look(rule[k], v[k], `${under}${k}`); if (bad) return bad; }
+    return null;
+  };
+  if (!isObj(d) || d.declaration !== 2) return 'not a version 2 declaration';
+  return look(version2(collection, ceilings), d, '');
 }
 
 // ---------- the record's shape, from the lexicon (CT6) ----------
@@ -155,15 +216,17 @@ function value(lex, p, v, at) {
 // ---------- what Raku takes from a tile, and the house rules ----------
 
 const HOST_FIELDS = ['$type', 'game', 'engine', 'createdAt'];
+const HOST_FIELDS_2 = ['$type', 'game', 'engine', 'declaration', 'createdAt'];      // (SC16: the declaration's CID too)
+const hostFields = (version) => (version === 2 ? HOST_FIELDS_2 : HOST_FIELDS);
 
 /**
  * The record Raku would write for a declared game's write-record, before its files are fetched (decideWrite runs this):
  * the game's own fields (never the ones the host adds), the game's address and version from the tile Raku actually ran,
  * and when. Its shape, house rules and meaning are checked next, with the game's own files (checkDeclared).
  */
-export const hostRecordFor = (collection) => (sent, { game, now = new Date() }) => {
+export const hostRecordFor = (collection, version = 1) => (sent, { game, now = new Date() }) => {
   if (!isObj(sent)) return { problem: 'not an object' };
-  const taken = HOST_FIELDS.find((k) => k in sent);
+  const taken = hostFields(version).find((k) => k in sent);
   if (taken) return { problem: `the game sent ${taken}, which only the host fills in` };
   return { record: { $type: collection, game: { uri: game.uri, cid: game.cid }, ...structuredClone(sent), createdAt: now.toISOString() } };
 };
@@ -212,7 +275,7 @@ export function essentials(d, lexicon, record) {
 }
 
 /** The game's own fields of a record (what the engine answers with): everything but what the host adds. */
-export const gameFields = (record) => Object.fromEntries(Object.entries(record).filter(([k]) => !HOST_FIELDS.includes(k)));
+export const gameFields = (record, version = 1) => Object.fromEntries(Object.entries(record).filter(([k]) => !hostFields(version).includes(k)));
 
 /** The same JSON value, whatever the order of object keys. */
 export function sameValue(a, b) {
@@ -265,6 +328,43 @@ export async function standardCheck(bytes, ask, limits) {
     const label = read(x.std_label()).slice(0, 120);
     const line = read(x.std_line()).slice(0, 200);
     return { ok: true, result, label, line };
+  } catch (err) {
+    return { ok: false, problem: `the engine failed (${err && err.message})` };
+  }
+}
+
+/** The day as a whole number of days since 1970-01-01, as the streak question takes it; null if it isn't a real day. */
+export function dayNumber(day) {
+  const p = parseDay(day);
+  return p ? Date.UTC(p[0], p[1] - 1, p[2]) / 86400000 : null;
+}
+
+/**
+ * Inside the engine's worker: the streak question (SC18, SC30). ask: { days: whole days since 1970, today: [y, m, d] }.
+ * The rule lives in the engine; Raku only lists the days. → { ok: true, current, longest } or { ok: false, problem }.
+ */
+export async function standardStreak(bytes, ask, limits) {
+  try {
+    const buf = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes;
+    if (buf.byteLength > limits.bytes) return { ok: false, problem: 'the engine is too big' };
+    const module = await WebAssembly.compile(buf);
+    if (WebAssembly.Module.imports(module).length !== 0) return { ok: false, problem: 'the engine asks for imports' };
+    const x = (await WebAssembly.instantiate(module, {})).exports;
+    if (!(x.memory instanceof WebAssembly.Memory) || x.memory.buffer.byteLength > limits.memoryBytes) return { ok: false, problem: 'the engine asks for too much memory' };
+    for (const f of ['std_version', 'std_input', 'std_output', 'std_output_len', 'std_days_cap', 'std_streak']) if (typeof x[f] !== 'function') return { ok: false, problem: `the engine has no ${f}` };
+    if (x.std_version() !== 1) return { ok: false, problem: 'the engine speaks another version of the standard questions' };
+    const n = ask.days.length;
+    if (n > x.std_days_cap()) return { ok: false, problem: 'too many days' };
+    const view = new DataView(x.memory.buffer, x.std_input(), n * 4);
+    ask.days.forEach((d, i) => view.setInt32(i * 4, d, true));
+    const ok = x.std_streak(n, ...ask.today);
+    const len = x.std_output_len();
+    if (!isInt(len, 0, 1024)) return { ok: false, problem: 'an answer too long' };
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(x.memory.buffer, x.std_output(), len));
+    if (ok !== 1) return { ok: false, problem: text.slice(0, 200) || 'the engine said no' };
+    const { current, longest } = JSON.parse(text);
+    if (!isInt(longest, 0, n) || !isInt(current, 0, longest)) return { ok: false, problem: 'a streak that can\'t be' };
+    return { ok: true, current, longest };
   } catch (err) {
     return { ok: false, problem: `the engine failed (${err && err.message})` };
   }

@@ -75,6 +75,8 @@ import { createPrefetcher } from './prefetch.js';
 import { readStateMessage, startMessage, createStateHost, SAVE_STATE_WORDS, SAVE_FILE_WORDS } from './save-state.js';
 import { readSaveMessage, gamesForTile, runningTile, runningSource, canSaveMessage, statusMessage as saveStatusMessage, resultMessage, decideWrite, decideOpen, createSaveBudget, savedBefore } from './game-saves.js';
 import { checkWithEngine, checkDeclared } from './engine-runner.js';
+import { createDeclaredPlay, neverInFiles } from './declared-play.js';
+import { createKeeps } from './game-keep.js';
 import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
@@ -85,7 +87,7 @@ import { readPrivateTile, spaceTileLoader, privateTileIcon, PrivateTileError, PR
   savePrivateTile, publicOverlap, fileUploads, cleanSavedFrom } from './private-tiles.js';
 import { newTid as newWorldKey } from './tables/daisy-shared/tid.js';
 import { SignInNeeded } from './auth.js';
-import { GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP, WORLD_SCOPE, WORLD_SCREEN } from './config.js';
+import { GAME_SAVES, GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP, WORLD_SCOPE, WORLD_SCREEN } from './config.js';
 import { buildSpecks, screenPack } from './world-screen.js';
 import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, createBuilderMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
 import { drawWorlds, listWorlds } from './world-pages.js';
@@ -523,6 +525,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.playedBy = null;                 // a song's or a video's: shown once its renderer is running
     p.ways = null;
     p.spriteGame = null;
+    declaredPlay.end(p);
     if (p.gameSave) { p.gameSave.saver.dispose(); p.gameSave = null; }
     if (p.worldSave) { p.worldSave.saver.dispose(); p.worldSave = null; }
     p.worldOpen = null;
@@ -826,6 +829,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (!TILE_POPUPS) frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads');
     p.frame = frame;
     p.el.prepend(frame);
+    if (!spaceTile) declaredPlay.start(p);             // (a game Raku makes promises about: its line above the frame, SC15)
     if (spaceTile) loadPrivateIcon(p, spaceTile, d.manifest, alive);
     else loadIcon(p, did, pds, d.manifest, alive);
     // A tile with ways (a /ways.json): Raku is its host (ways.js). Not a private tile's (E-5: later).
@@ -919,7 +923,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     say('');
     // Its saved state (tile save state, rung 2): handed to the tile's first hello in this tab, once, as rung 1 hands a
     // new tab its state (fromState); a state Raku won't hand over starts the tile fresh, with the reason. No state: as before.
-    const st = r.state || { status: 'none' };
+    // (a game whose declaration says no file carries progress, SC20: whatever the file holds, the tile starts afresh)
+    const st = neverInFiles(Object.values(GAME_SAVES), r.manifest) ? { status: 'none' } : r.state || { status: 'none' };
     const entry = st.status === 'ok' ? { uri, data: st.data, note: 'file' }
       : st.status !== 'none' ? { uri, over: true, note: `file-${st.status}` } : null;
     const tab = tabs.active;
@@ -1067,7 +1072,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const p = paneFor(tabs.active);
     if (!p.saveSource && !p.saveFile && !tableSaves(p)) return;
     if (!saveBox.hidden) { toggleSaveBox(false); return; }
-    if (tableSaves(p) || (p.frame && p.stateHello)) { toggleSaveBox(true); return; }
+    // (no "With your progress" for a game whose declaration rules it out, SC20)
+    const plainOnly = neverInFiles(Object.values(GAME_SAVES), p.saveSource ? p.saveSource.tile : p.saveFile && p.saveFile.manifest);
+    if (tableSaves(p) || (p.frame && p.stateHello && !plainOnly)) { toggleSaveBox(true); return; }
     saveNow(p, false);
   }
   let saveBoxPane = null;
@@ -1474,6 +1481,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     frame.setAttribute('referrerpolicy', 'no-referrer');
     if (!TILE_POPUPS) frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-downloads');
     pane.frame = frame;
+    declaredPlay.start(pane);           // (a game Raku makes promises about, SC15)
     pane.slot.prepend(frame);           // (under the screen between places, which stays on top while it shows)
     if (d.manifest.resources?.['/ways.json']) hostWays(pane, did, pds, d.manifest);
   }
@@ -2523,6 +2531,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       feedGame(pane, true);
       // A game that may save its own records here (CJ2-14: an addition a host can leave out) is told so.
       if (games.length) sendGame(pane, canSaveMessage(games));
+      declaredPlay.gameHello(pane);                    // (its player's streak, SC18, once Raku has counted it)
       return;
     }
     if (pane.spriteGame && pane.spriteGame.attempt === pane.attempt && pane.spriteGame.blind) return;      // (CT9: nothing about who's playing)
@@ -2603,9 +2612,27 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // A pane's game states, gone with its tile (a tab's clearPane does the same; a post's frame ends: endPost, runInPost).
   function endGame(pane) {
     pane.spriteGame = null;
+    declaredPlay.end(pane);
     if (pane.gameSave) { const g = pane.gameSave; pane.gameSave = null; g.saver.dispose(); }
     if (pane.worldSave) { const w = pane.worldSave; pane.worldSave = null; w.saver.dispose(); }
   }
+  // A game with a version 2 declaration (Ship, Captain, and Crew; declared-play.js): Raku's own line above it with what
+  // Raku promises, the player's streak, and the game remembered in this browser, one slot per account.
+  const keeps = createKeeps(storage);
+  keeps.sweep();
+  const declaredPlay = createDeclaredPlay({
+    auth, files, makeWorker: makeEngineWorker, keeps, session,
+    pdsFor: async (did) => (await resolver.account(did)).pds,
+    send: sendGame, gamesIn: runningGames, sourceOf: runningSource,
+    restart: (pane) => {
+      if (!pane.post) { const tab = paneTab(pane); if (tab) reload(tab.id); return; }
+      if (playing !== pane) return;
+      const first = !pane.trail.travelled;
+      if (first) pane.onState('starting');
+      runInPost(pane, pane.trail.here, { first });
+    },
+    onAbout: () => { goAbout(); setTimeout(() => paneFor(tabs.active).el.querySelector('[data-part="promises"]')?.scrollIntoView({ block: 'start' }), 0); },
+  });
   auth.onChange(feedAllGames);
   character.onChange(feedAllGames);
 
@@ -2623,12 +2650,14 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         // A tile post's game (PG2): the prompt over Raku's window, not in the post's small slot; when it closes, the
         // keys back to the tile (its ring, PH4), unless the post has stopped or moved on meanwhile.
         saver: pane.post
-          ? createGameSaver({ auth, host: stage, wide: true, say, vet: vetSave, beforeOpen: () => { leaveFullscreen(); },        // (PG7)
+          ? createGameSaver({ auth, host: stage, wide: true, say, vet: vetSave, ...keptOverReload(pane), beforeOpen: () => { leaveFullscreen(); },        // (PG7)
               onClosed: () => { if (playing === pane) focusPost(pane); } })
-          : createGameSaver({ auth, host: pane.el, say, vet: vetSave }) };
+          : createGameSaver({ auth, host: pane.el, say, vet: vetSave, ...keptOverReload(pane) }) };
     }
     return pane.gameSave;
   }
+  // A sign-in "in this tab" reloads Raku: a game Raku remembers comes back (SC33), and the box says so.
+  const keptOverReload = (pane) => ({ survivesReload: (did) => declaredPlay.survivesReload(pane, did), beforeReload: () => declaredPlay.leaving(pane) });
   // Once per key per account (Prism's daily game, P8): just before writing, a look in the account's own repo.
   async function vetSave(account, game, record) {
     const key = game.oncePer ? game.oncePer(record) : null;
@@ -2663,8 +2692,15 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const ask = (record, game = decided.game) => g.saver.request({ game, record, tell: (state, extra) => {
       if (state === 'asking' || state === 'saving') { reply(saveStatusMessage(msg.id, state)); return; }
       g.budget.end();
-      if (state === 'saved') { g.written.add(extra.uri); reply(resultMessage(msg.id, { ok: true, uri: extra.uri, handle: extra.handle })); }
-      else reply(resultMessage(msg.id, { ok: false, error: ['declined', 'not-allowed'].includes(state) ? state : 'failed' }));
+      if (state === 'saved') {
+        g.written.add(extra.uri);
+        const done = () => reply(resultMessage(msg.id, { ok: true, uri: extra.uri, handle: extra.handle }));
+        // (a game that's told its streak: the new count first, SC30, so its card never shows the old one)
+        if (pane.declared) declaredPlay.saved(pane, { uri: extra.uri, record }).then(done, done); else done();
+        return;
+      }
+      reply(resultMessage(msg.id, { ok: false, error: ['declined', 'not-allowed'].includes(state) ? state : 'failed' }));
+      if (mine === pane.attempt) declaredPlay.notSaved(pane);
     } });
     if (decided.game.declared) {
       // A game that declares itself (Contagion, CT2): its approved declaration, lexicon and engine checked first, off
@@ -2675,12 +2711,13 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
           console.warn(`[raku] a ${decided.game.name} ${decided.game.what} was refused (${r.problem})`);
           g.budget.end();
           reply(resultMessage(msg.id, { ok: false, error: r.error || 'invalid' }));
+          declaredPlay.notSaved(pane);
           return;
         }
         ask(r.record, { ...decided.game, ...r.rules });
       }).catch((err) => {
         console.error('[raku] checking a declared game failed', err);
-        if (mine === pane.attempt && g === pane.gameSave) { g.budget.end(); reply(resultMessage(msg.id, { ok: false, error: 'failed' })); }
+        if (mine === pane.attempt && g === pane.gameSave) { g.budget.end(); reply(resultMessage(msg.id, { ok: false, error: 'failed' })); declaredPlay.notSaved(pane); }
       });
       return;
     }
@@ -3148,11 +3185,14 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       const tab = tabId ? tabs.list.find((t) => t.id === tabId) : null;
       let entry = tab ? stateHost.take(tabId) : null;
       if (entry && entry.uri !== current(tab)) entry = null;
+      // A game Raku remembers (SC33): what this browser kept, and no note (nothing is lost when the tab closes).
+      if (declaredPlay.stateHello(pane, entry && entry.data !== undefined ? entry.data : null)) return;
       pane.frame.contentWindow.postMessage(startMessage(entry && entry.data !== undefined ? entry.data : null), '*');
       if (entry) stateNote(pane, entry.note || (entry.over ? 'over' : 'moved'));
       return;
     }
     if (st.type === 'state') stateHost.answer(st, pane);
+    if (st.type === 'keep') declaredPlay.keepState(pane, st.data);
   }
   // The tab's line about it (SS4, SS7): a note at the bottom of the tile, as Raku's other notes, with ×.
   function stateNote(p, kind) {

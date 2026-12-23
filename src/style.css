@@ -1138,6 +1138,23 @@ a { color: var(--glaze-light); }
 .panel-list li.drop { color: var(--warn); }
 /* ordinary tiles: the panel over the tile's right side, its button as a small pill */
 .pane > .panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; box-shadow: -8px 0 24px rgba(var(--shadow-rgb),.4); }
+/* Raku's own line above a game, and what it promises (claude/ship-captain-crew-plan.md, SC15, SC32; game-promises.js):
+   outside the game's frame, which takes the room that's left; the list opens over the game, under the line. */
+.pane.has-promises, .tp-slot.has-promises { display: flex; flex-direction: column; }
+.pane.has-promises { overflow: hidden; }
+.has-promises > .tile-frame, .has-promises > .tp-frame { position: relative; inset: auto; flex: 1 1 0; height: 0; min-height: 0; order: 1; }
+.game-promises { flex: none; order: 0; position: relative; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 36px; padding: 4px 14px;
+  background: var(--card); border-bottom: 1px solid var(--line); color: var(--text); font-size: 13px; line-height: 1.4; }
+.gp-btn { padding: 4px 0; border: 0; background: none; color: var(--glaze-light); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.gp-box { position: absolute; left: 0; right: 0; z-index: 5; overflow: auto; padding: 12px 16px 14px; background: var(--raised); border-bottom: 1px solid var(--line);
+  color: var(--text); font-size: 13.5px; line-height: 1.45; box-shadow: 0 10px 24px rgba(var(--shadow-rgb),.35); outline: none; }
+.gp-box[hidden], .gp-btn[hidden] { display: none; }
+.gp-title { margin: 0 36px 6px 0; font-weight: 600; }
+.gp-box ul { margin: 0 0 8px; padding-left: 18px; max-width: 76ch; }
+.gp-box li { margin: 4px 0; }
+.gp-x { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+.tp-slot > .game-promises { padding: 3px 122px 3px 10px; min-height: 40px; font-size: 12.5px; }
+.tp-slot.expanded > .game-promises { padding-right: 14px; }
 .panel-pill-wrap { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 4px; }
 .panel-pill-wrap[hidden] { display: none; }
 .panel-pill { background: rgba(var(--kiln-rgb),.92); }

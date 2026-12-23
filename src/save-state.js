@@ -13,6 +13,11 @@
 // whose move failed opens fresh in the new tab with "This tile started over." (SS7, SS15); a tile that never says hello
 // is untouched. Raku treats the state as opaque and keeps it nowhere else.
 //
+// A game Raku has promised to remember (game-keep.js; claude/ship-captain-crew-plan.md, SC33) adds one message:
+//   tile → Raku   tiles-protocol-up-state-payload     { type: "keep", data }           after every move, unasked, since a
+//                                                                                      reload gives no warning
+// and gets what was kept back in its start. From any other tile a keep is let go quietly.
+//
 // No DOM here (tested in Node); app.js sends the messages and discover.js asks on the click.
 
 export const STATE_UP = 'tiles-protocol-up-state-payload';
@@ -46,7 +51,7 @@ export const SAVE_FILE_WORDS = Object.freeze({
 const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
   && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
 
-/** A tile's message → { type: 'hello' } | { type: 'state', id, data } | { type: 'other' } (ours, not understood: let
+/** A tile's message → { type: 'hello' } | { type: 'state', id, data } | { type: 'keep', data } | { type: 'other' } (ours, not understood: let
  *  go quietly) | null (not this protocol). */
 export function readStateMessage(d) {
   if (!d || d.action !== STATE_UP) return null;
@@ -54,6 +59,7 @@ export function readStateMessage(d) {
   if (!plain(p)) return { type: 'other' };
   if (p.type === 'hello' && p.version === SAVE_STATE.version) return { type: 'hello' };
   if (p.type === 'state' && typeof p.id === 'string' && 'data' in p) return { type: 'state', id: p.id, data: p.data };
+  if (p.type === 'keep' && 'data' in p) return { type: 'keep', data: p.data };
   return { type: 'other' };
 }
 

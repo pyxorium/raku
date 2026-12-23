@@ -6,7 +6,7 @@
 // Keep it true: when Raku starts talking to another server, or keeps something new in the browser, this page
 // changes in the same commit.
 
-import { SITE, TAKEDOWNS_PAGE, SOURCE_CODE, MADE_BY, BLOG_POST, SIGNIN_PROMISE } from './config.js';
+import { SITE, APPROVALS, TAKEDOWNS_PAGE, recordLink, SOURCE_CODE, MADE_BY, BLOG_POST, SIGNIN_PROMISE } from './config.js';
 import { accountPageUri } from './address.js';
 import { h } from './cards.js';
 
@@ -41,6 +41,11 @@ export const MESSAGES_LINE = 'A tile can only talk to Raku. If it sends anything
 export const SAVES_LINE = 'A game can ask Raku to save a record of its own kind to your account (Cosmic Junkyard: a run). Raku shows what it will save and asks first, unless you chose “Always” for that game; the game never gets your sign-in.';
 // (claude/raku-atmochi-sprites-plan.md, AS8: general words, the menu's own name for the choice)
 export const GAMES_LINE = 'A tile you play learns which account is playing (its handle) and gets your character while you’re signed in, unless you choose Off under “Character in tiles” in the account menu: then it hears that no one is signed in.';
+
+// What Raku promises a game (claude/ship-captain-crew-plan.md, SC15, SC32): the fine print behind "Raku blocks this game
+// from the network", linked from the list above the game (checked Dec 22 2026: no browser has the policy that would close it).
+export const PROMISES_LINE = 'Some games carry a file saying what they ask of Raku and what they promise (Ship, Captain, and Crew is the first shown this way). Raku checks that file, and says above the game what it promises in return.';
+export const PROMISES_FINE_PRINT = 'In Firefox and Safari, one way out isn’t fully closed yet: WebRTC, the part of a browser made for calls. Those browsers don’t give Raku a way to shut it off inside a tile. Ship, Captain, and Crew doesn’t use it.';
 
 /** Play here (Nov 2026): when a tile runs on Discover. */
 // "You don't need an account" (since WP11, Nov 2026: one sign-in, tile posts; the promise word for word).
@@ -82,6 +87,7 @@ export function drawAbout(ctx) {
         h('li', {}, h('b', {}, 'Your last visits'), ' to Following and Recent tiles, for the "New" marks.'),
         h('li', {}, h('b', {}, 'The app you chose'), ' for opening posts, and the accounts you’ve signed in with.'),
         h('li', {}, 'A seat at a Daisy table you’ve joined, for a day.'),
+        h('li', {}, h('b', {}, 'A game you’re playing'), ', for a game that asks for it (Ship, Captain, and Crew): today’s until the day ends in Denver, a free one until you start another. Each account has its own.'),
         h('li', {}, h('b', {}, 'A room you’re in'), ', for that tab only, so a reload brings you back in (for the host, also the host key).'),
         h('li', {}, h('b', {}, 'The name you typed'), ' for rooms, for next time.'),
         h('li', {}, 'The character each of your accounts plays as in tiles (or Off), and the games you chose “Always” for.'),
@@ -100,6 +106,10 @@ export function drawAbout(ctx) {
         h('li', {}, ARTICLE_LINE),
         h('li', {}, 'Raku asks for your microphone only when you unmute in a room, and for your screen only when you choose to share it.')),
       h('div', { class: 'ab-exception' }, h('b', {}, 'One exception:'), ` ${EXCEPTION}`)),
+    h('section', { class: 'ab-part', 'data-part': 'promises' }, h('h2', {}, 'What Raku promises a game'),
+      h('p', {}, PROMISES_LINE),
+      h('p', {}, h('b', {}, '“Raku blocks this game from the network”:'), ` ${PROMISES_FINE_PRINT}`),
+      h('p', {}, 'Which versions of which games Raku has approved, and what it promises each, are in ', outLink(recordLink(`at://${APPROVALS.did}/${APPROVALS.collection}`), 'a public list of records ↗'), '. It’s Raku’s own statement, not proof that Raku keeps its promises.')),
     sect('Install Raku',
       h('p', {}, INSTALL_INTRO),
       h('ul', {}, ...INSTALL_STEPS.map(([where, how]) => h('li', {}, h('b', {}, where), how))),

@@ -16,8 +16,9 @@
 // running (CJ2-9), and checks the record exactly (the game's lexicon) before asking (CJ2-10).
 
 import { UP, DOWN } from './renderers.js';
-import { GAME_SAVES, GAME_SAVE_LIMITS } from './config.js';
+import { GAME_SAVES, GAME_SAVE_LIMITS, STREAK } from './config.js';
 import { fetchJson } from './net.js';
+import { parseDay } from './games/declared-game.js';
 
 export const SAVE_STATES = Object.freeze(['asking', 'saving']);
 export const SAVE_ERRORS = Object.freeze(['declined', 'not-allowed', 'invalid', 'failed']);
@@ -109,6 +110,36 @@ export async function savedBefore({ pds, did, game, key, fetchImpl = globalThis.
   }
   return { unknown: true };
 }
+
+/**
+ * The days this account has saved a daily of this game (claude/ship-captain-crew-plan.md, SC18, SC30), for the streak: its
+ * own records of the game's type that name this game's address (any version of it), with a real day not after today; a
+ * day saved twice counts once; the newest STREAK.days of them. → ["2026-12-22", …], or null when Raku couldn't read them
+ * all (then there is no streak line, never a false one).
+ */
+export async function savedDays({ pds, did, game, today, dayField = 'day', fetchImpl = globalThis.fetch, limits = STREAK }) {
+  const uri = `at://${game.tile.did}/${TILES}/${game.tile.rkey}`;
+  const days = new Set();
+  let cursor = null;
+  for (let page = 0; page < limits.pages; page++) {
+    let url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${encodeURIComponent(game.collection)}&limit=${limits.pageSize}`;
+    if (cursor) url += `&cursor=${encodeURIComponent(cursor)}`;
+    let r;
+    try { r = await fetchJson(url, { timeoutMs: limits.ms, maxBytes: limits.bytes, fetchImpl }); } catch { return null; }
+    if (!r.ok || !r.json || !Array.isArray(r.json.records)) return null;
+    for (const rec of r.json.records) {
+      const v = rec && rec.value;
+      if (!isObj(v) || !isObj(v.game) || v.game.uri !== uri) continue;
+      const day = v[dayField];
+      if (parseDay(day) && day <= today) days.add(day);
+    }
+    cursor = typeof r.json.cursor === 'string' && r.json.cursor ? r.json.cursor : null;
+    if (!cursor || r.json.records.length === 0 || days.size >= limits.days) return [...days].sort().slice(-limits.days);
+  }
+  return null;
+}
+/** The streak, told to a game whose declaration asks for it: two numbers, nothing else; null takes back the last ones. */
+export const streakMessage = (s) => ({ action: DOWN, payload: { kind: 'streak', current: s ? s.current : null, longest: s ? s.longest : null } });
 
 export const canSaveMessage = (games) => ({ action: DOWN, payload: { kind: 'can-save', collections: games.map((g) => g.collection) } });
 export function statusMessage(id, state) {
