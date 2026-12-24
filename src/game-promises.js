@@ -29,7 +29,7 @@ export const PROMISE_WORDS = Object.freeze({
   replays: 'Raku replays each game with the game’s own engine before saving it.',
   streak: 'Raku reads your past dailies of this game to work out your streak. The game only sees the two numbers.',
   remembers: 'Raku remembers your game in this browser, so a reload picks up where you were.',
-  scores: 'Raku can show you scores from a Bluesky list you pick. The game never sees the list or the scores.',
+  scores: 'Raku can show you scores from a list you pick. The game never sees the list or the scores.',
 });
 
 /**
@@ -79,7 +79,8 @@ export const potTop = (pot, height) => (pot.small && height <= pot.small.under ?
  * onChange, start(), show(on), end() }), with how many are in; its panel opens in the same box. From the pot, the box has
  * both as tabs. word: known from the start, so its room is kept and nothing moves; the line never changes height, so the
  * game can't tell there is a list. Not on a tile post's small card, where there's no room (and nothing is read for it).
- * On a computer the words are at the right end, and the box is about as wide as its words, under them or under the pot;
+ * On a computer the words start above the box's left edge, Fold is at the right, and the box is about as wide as its
+ * words, under them or under the pot;
  * on a phone it fills the width.
  * → { checked(lines), add(port), redraw(), close(), remove() }.
  */

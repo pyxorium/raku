@@ -90,7 +90,7 @@ export function drawAbout(ctx) {
         h('li', {}, 'A seat at a Daisy table you’ve joined, for a day.'),
         h('li', {}, h('b', {}, 'A game you’re playing'), ', for a game that asks for it (Ship, Captain, and Crew): today’s until the day ends in Denver, a free one until you start another. Each account has its own.'),
         h('li', {}, 'Whether you folded the line above a game (“Saves one game a day”) down to Raku’s pot.'),
-        h('li', {}, h('b', {}, 'The Bluesky list you picked'), ' for a game’s scores (“In port”), for each account.'),
+        h('li', {}, h('b', {}, 'The list you picked'), ' for a game’s scores (“In port”), for each account.'),
         h('li', {}, h('b', {}, 'A room you’re in'), ', for that tab only, so a reload brings you back in (for the host, also the host key).'),
         h('li', {}, h('b', {}, 'The name you typed'), ' for rooms, for next time.'),
         h('li', {}, 'The character each of your accounts plays as in tiles (or Off), and the games you chose “Always” for.'),
