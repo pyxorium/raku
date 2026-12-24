@@ -1198,11 +1198,15 @@ a { color: var(--glaze-light); }
 .ip-btn { flex: none; padding: 5px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
 .ip-btn:hover, .ip-pick:hover { border-color: var(--glaze); }
 .ip-btn.primary { background: var(--glaze-btn); border-color: var(--glaze-btn); color: var(--glaze-ink); font-weight: 600; }
-.ip table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.ip th { padding: 2px 0; color: var(--faint); font-size: 12px; font-weight: 500; text-align: right; }
+/* (the rows, their lines and your row's tint reach 8 px past the words on both sides; so do the lines below them) */
+.ip table { width: calc(100% + 16px); margin: 0 -8px; border-collapse: collapse; table-layout: fixed; }
+.ip th, .ip td { padding-inline: 0; }
+.ip tr > :first-child { padding-left: 8px; }
+.ip tr > :last-child { padding-right: 8px; }
+.ip th { padding-block: 2px; color: var(--faint); font-size: 12px; font-weight: 500; text-align: right; }
 .ip th:nth-child(2) { width: 60px; }
-.ip th:nth-child(3) { width: 88px; }
-.ip td { padding: 7px 0; border-top: 1px solid var(--edge); text-align: right; }
+.ip th:nth-child(3) { width: 96px; }
+.ip td { padding-block: 7px; border-top: 1px solid var(--edge); text-align: right; }
 .ip td.ip-who { text-align: left; }
 .ip-who { overflow: hidden; }
 .ip-name { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
@@ -1211,14 +1215,12 @@ a { color: var(--glaze-light); }
 .ip td.ip-score { font-size: 16px; font-weight: 700; }
 .ip td.ip-streak { color: var(--muted); font-size: 13.5px; }
 .ip-me td { background: rgba(var(--glaze-rgb),.12); }
-.ip-me td:first-child { box-shadow: -8px 0 0 rgba(var(--glaze-rgb),.12); }
-.ip-me td:last-child { box-shadow: 8px 0 0 rgba(var(--glaze-rgb),.12); }
-.ip .ip-sea { margin: 0; padding: 7px 0; border-top: 1px solid var(--edge); color: var(--muted); }
+.ip .ip-sea { margin: 0 -8px; padding: 7px 8px; border-top: 1px solid var(--edge); color: var(--muted); }
 .ip .ip-quiet { color: var(--muted); font-size: 13px; }
 .ip .ip-warn { color: var(--warn); }
 .ip-list { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .ip-list span { min-width: 0; overflow-wrap: anywhere; }
-.ip .ip-honor { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--edge); color: var(--faint); font-size: 12.5px; }
+.ip .ip-honor { margin: 8px -8px 6px; padding: 8px 8px 0; border-top: 1px solid var(--edge); color: var(--faint); font-size: 12.5px; }
 .ip-pick { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; margin: 6px 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .ip-pick span { min-width: 0; overflow-wrap: anywhere; }
 .ip-pick small { flex: none; color: var(--muted); }
