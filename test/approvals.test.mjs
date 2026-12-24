@@ -17,7 +17,7 @@ test('one record per game, saying only what is true of it (SC21): the ladder', (
   assert.deepEqual(Object.keys(v('prism')), ['engine', 'approvedAt'], 'an engine, no declaration');
   assert.deepEqual(Object.keys(v('contagion')), ['engine', 'declaration', 'lexicon', 'approvedAt']);
   const counts = Object.values(RECORDS).map((r) => r.promises.length);
-  assert.deepEqual(counts, [2, 4, 6, 9], 'each game promises what the one before did, and more');
+  assert.deepEqual(counts, [2, 4, 6, 10], 'each game promises what the one before did, and more');
   for (const r of Object.values(RECORDS)) for (const p of r.promises) assert.ok(promiseWords.includes(p), p);
   const text = LEX.defs.main.record.properties.promises.description;
   for (const w of promiseWords) assert.ok(text.includes(`${w}: `), `${w} is explained in the lexicon`);

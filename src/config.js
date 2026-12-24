@@ -1052,7 +1052,8 @@ export const GAME_SAVES = Object.freeze({
   // (game-keep.js); free play is never saved, nor any file with progress. enginePath and lexiconPath: where the approved
   // files sit, so Raku knows an approved version before fetching anything. pot: how far down the game Raku's pot sits when
   // its line is folded (SC40): as far under the game's Rules button as Rules is under Raku's bar buttons; `small` for the
-  // game's tighter layout, at most that tall (its own @container rule).
+  // game's tighter layout, at most that tall (its own @container rule). port: the game has "In port" (SC54; in-port.js):
+  // the scores of people on a list the player picks, drawn by Raku, in this game's own words (the game is never told).
   shipcaptaincrew: Object.freeze({
     id: 'shipcaptaincrew', name: 'Ship, Captain, and Crew', what: 'game', collection: SHIP_CAPTAIN_CREW_COLLECTION,
     tile: Object.freeze({ did: 'did:plc:6vxjigxrqizmbo56gojxico3', rkey: '3n5c6eujlsc5y' }),
@@ -1065,6 +1066,8 @@ export const GAME_SAVES = Object.freeze({
       })]) }),
     tellsPlayer: false,
     pot: Object.freeze({ top: 58, small: Object.freeze({ under: 520, top: 40 }) }),
+    port: Object.freeze({ word: 'In port', today: 'In port today', yesterday: 'In port yesterday', choose: 'See who else is in port', loading: 'Looking in port…',
+      first: 'You’re first in port today.', none: 'No one was in port yesterday.', away: 'still at sea', awayThen: 'stayed at sea' }),
     repo: 'https://github.com/pyxorium/shipcaptaincrew-tile',
   }),
 });
@@ -1080,6 +1083,11 @@ export const STREAK = Object.freeze({ days: 4000, pages: 60, pageSize: 100, ms: 
 export const GAME_KEEP = Object.freeze({ prefix: 'raku-kept-game:', carryKey: 'raku-kept-carry' });
 // Raku's line above a game, folded down to its pot (SC40; game-promises.js): localStorage, '1' when folded.
 export const PROMISES_FOLD_KEY = 'raku-promises-folded';
+// "In port" (in-port.js; SC41 to SC63): the first `people` on a list (SC56), read `atOnce` at a time, each one's games up to
+// `pages` pages; answers kept keepMs; key: localStorage, the list each account picked. listPages: how many of your lists
+// (100 a page) are offered.
+export const IN_PORT = Object.freeze({ key: 'raku-score-lists', people: 100, atOnce: 6, pages: 20, pageSize: 100, days: 4000, ms: 8000, bytes: 2 * 1024 * 1024,
+  keepMs: 2 * 60 * 1000, listPages: 3, nameChars: 100 });
 // Raku's approvals as public records in thunderbird.cafe (SC17, SC34; scripts/publish-approvals.mjs).
 export const APPROVALS = Object.freeze({ did: 'did:plc:6vxjigxrqizmbo56gojxico3', collection: 'cafe.thunderbird.game.approval' });
 /** A table's or a game's name, by its id (the account menu's "Saves without asking"). */

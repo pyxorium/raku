@@ -231,8 +231,11 @@ export const hostRecordFor = (collection, version = 1) => (sent, { game, now = n
   return { record: { $type: collection, game: { uri: game.uri, cid: game.cid }, ...structuredClone(sent), createdAt: now.toISOString() } };
 };
 
-/** The house rules (the declaration's houseRules), checked on a record. → null, or what breaks them. */
-export function checkHouseRules(d, record, now = new Date()) {
+/**
+ * The house rules (the declaration's houseRules), checked on a record. → null, or what breaks them. until: for a game
+ * already saved, some time ago ("In port", SC49): any real day up to this one, not only the window for saving.
+ */
+export function checkHouseRules(d, record, now = new Date(), { until = null } = {}) {
   const modes = d.houseRules.modes;
   const m = modes[record.mode];
   if (!m) return 'mode';
@@ -242,6 +245,7 @@ export function checkHouseRules(d, record, now = new Date()) {
     const r = d.houseRules.daily;
     const day = record[r.dayField];
     if (!parseDay(day)) return 'day';
+    if (until !== null) return day <= until ? null : 'day (after today)';
     const today = dayIn(r.timeZone, now);
     const allowed = r.window.map((w) => (w === 'today' ? today : dayBefore(today)));
     if (!allowed.includes(day)) return `day (only ${r.window.join(' or ')}'s daily game)`;
@@ -298,9 +302,9 @@ export function sameValue(a, b) {
 export async function standardCheck(bytes, ask, limits) {
   let x;
   try {
-    const buf = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes;
-    if (buf.byteLength > limits.bytes) return { ok: false, problem: 'the engine is too big' };
-    const module = await WebAssembly.compile(buf);
+    // (standardChecks hands over the engine compiled, its size checked)
+    const module = bytes instanceof WebAssembly.Module ? bytes : await compileEngine(bytes, limits);
+    if (!module) return { ok: false, problem: 'the engine is too big' };
     if (WebAssembly.Module.imports(module).length !== 0) return { ok: false, problem: 'the engine asks for imports' };
     const instance = await WebAssembly.instantiate(module, {});
     x = instance.exports;
@@ -331,6 +335,22 @@ export async function standardCheck(bytes, ask, limits) {
   } catch (err) {
     return { ok: false, problem: `the engine failed (${err && err.message})` };
   }
+}
+
+async function compileEngine(bytes, limits) {
+  const buf = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes;
+  return buf.byteLength > limits.bytes ? null : WebAssembly.compile(buf);
+}
+
+/** Inside the engine's worker: many saved games, one after another, each in the engine started afresh ("In port", SC49).
+ *  → [standardCheck's answer, …], in order; or { problem } when the engine wouldn't load at all. */
+export async function standardChecks(bytes, asks, limits) {
+  let module;
+  try { module = await compileEngine(bytes, limits); } catch (err) { return { problem: `the engine wouldn't load (${err && err.message})` }; }
+  if (!module) return { problem: 'the engine is too big' };
+  const out = [];
+  for (const ask of asks) out.push(await standardCheck(module, ask, limits));
+  return out;
 }
 
 /** The day as a whole number of days since 1970-01-01, as the streak question takes it; null if it isn't a real day. */

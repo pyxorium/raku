@@ -78,6 +78,8 @@ import { checkWithEngine, checkDeclared } from './engine-runner.js';
 import { createDeclaredPlay, neverInFiles } from './declared-play.js';
 import { createKeeps } from './game-keep.js';
 import { createFold } from './game-promises.js';
+import { createInPort, createBlueskyLists, createListChoice } from './in-port.js';
+import { createPortPanel } from './in-port-panel.js';
 import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
@@ -2544,6 +2546,10 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const why = answerRequest(a, a ? character.isOn(a.did) : false);
     // A game in a tile post (claude/raku-play-here-games-plan.md): out of full screen first (PG7: the menu is outside the
     // post); expanded, Raku's bar comes over the expanded view while the menu is open (PG6), the post staying expanded.
+    openMenuOver(pane, why);
+  }
+  // The account menu, asked for from a game's pane.
+  function openMenuOver(pane, why) {
     if (!pane.post) { menu.openFor(why); return; }
     leaveFullscreen().then(() => {
       if (pane.expanded()) { barOver(true); menu.whenClosed(() => barOver(false)); }
@@ -2621,8 +2627,16 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // Raku promises, the player's streak, and the game remembered in this browser, one slot per account.
   const keeps = createKeeps(storage);
   keeps.sweep();
+  // "In port" (SC41 to SC63; in-port.js): the people on a Bluesky list, picked per account in this browser; what was read
+  // is shared by every open copy of the game.
+  const portNames = createBlueskyLists({ didFor: resolver.didFor }), portChoice = createListChoice(storage), portCache = new Map();
+  const makePort = ({ game, set, source, pane }) => {
+    const port = createInPort({ game, set, source, names: portNames, choice: portChoice, moderation, auth, files, makeWorker: makeEngineWorker, cache: portCache,
+      pdsFor: async (did) => (await resolver.account(did)).pds });
+    return { saved: port.saved, panel: createPortPanel({ port, words: game.port, onSignIn: () => openMenuOver(pane, 'signin') }) };
+  };
   const declaredPlay = createDeclaredPlay({
-    auth, files, makeWorker: makeEngineWorker, keeps, session, fold: createFold(storage),
+    auth, files, makeWorker: makeEngineWorker, keeps, session, fold: createFold(storage), makePort,
     pdsFor: async (did) => (await resolver.account(did)).pds,
     send: sendGame, gamesIn: runningGames, sourceOf: runningSource,
     restart: (pane) => {

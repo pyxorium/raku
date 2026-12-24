@@ -161,7 +161,7 @@ const engineLimits = (d, ceilings) => ({
 export const askStreak = ({ makeWorker, set, days, today, ceilings = RAKU_CEILINGS }) =>
   askInWorker({ makeWorker, bytes: set.engine, ask: { days, today }, kind: 'streak', ...engineLimits(set.declaration, ceilings) });
 
-/** Asks the engine a standard question (kind: 'standard', a game's check, or 'streak') in a fresh worker, ended afterwards
+/** Asks the engine a standard question (kind: 'standard', a game's check, 'standards', many of them, or 'streak') in a fresh worker, ended afterwards
  *  or after timeoutMs. → the worker's answer. */
 export function askInWorker({ makeWorker, bytes, ask, limits, timeoutMs, kind = 'standard' }) {
   let worker;
@@ -173,6 +173,7 @@ export function askInWorker({ makeWorker, bytes, ask, limits, timeoutMs, kind = 
     worker.onmessage = (ev) => {
       const d = ev.data || {};
       if (d.ok === true && kind === 'streak') { end({ ok: true, current: d.current, longest: d.longest }); return; }
+      if (d.ok === true && kind === 'standards') { end({ ok: true, answers: Array.isArray(d.answers) ? d.answers : [] }); return; }
       end(d.ok === true ? { ok: true, result: d.result, label: String(d.label || ''), line: String(d.line || '') } : { ok: false, problem: String(d.problem || 'the engine said no') });
     };
     worker.onerror = () => end({ ok: false, problem: 'the engine failed' });
@@ -202,4 +203,47 @@ export async function checkDeclared(game, record, source, { files, makeWorker, n
   if (!sameValue(gameFields(record, version), answer.result)) return { problem: "the record doesn't match what its moves give", error: 'invalid' };
   const { $type, game: g, ...rest } = record;
   return { record: { $type, game: g, engine: set.cids.engine, ...(version === 2 ? { declaration: set.cids.declaration } : {}), ...rest }, rules: rulesFor(game, d, answer) };
+}
+
+// ---------- games saved earlier, anyone's ("In port", claude/ship-captain-crew-plan.md, SC49, SC58) ----------
+const PAST_AT_ONCE = 200;           // games replayed by one worker
+
+/**
+ * Saved games replayed with the game's approved engine: each must fit the lexicon and the house rules (any real day up to
+ * today) and be exactly what its moves give. set: fetchDeclaredSet's, for the version running (from source). records: the
+ * records as their owners' servers hand them back; nothing in them is trusted. One that names no engine is replayed with
+ * the running one; one that names another engine Raku has approved, with that one; any other name fails (SC58).
+ * → [true or false, …], in order, or null when Raku couldn't tell (an engine that couldn't be fetched, or didn't answer).
+ */
+export async function checkPastGames({ game, set, records, today, source = null, files = null, makeWorker, ceilings = RAKU_CEILINGS }) {
+  const { declaration: d, lexicon } = set, version = declaredVersion(game);
+  const good = records.map(() => false), byEngine = new Map();
+  records.forEach((record, i) => {
+    let ask;
+    try {
+      const engine = record.engine ?? set.cids.engine;
+      if (!game.declared.approved.some((s) => s.engine === engine)) return;
+      if (JSON.stringify(record).length > d.writes.maxBytes || checkShape(lexicon, record) || checkHouseRules(d, record, undefined, { until: today })) return;
+      ask = essentials(d, lexicon, record);
+      if (ask.problem) return;
+      if (!byEngine.has(engine)) byEngine.set(engine, []);
+      byEngine.get(engine).push({ i, ask });
+    } catch { /* not a game */ }
+  });
+  const { limits, timeoutMs } = engineLimits(d, ceilings);
+  for (const [cid, asks] of byEngine) {
+    let bytes = set.engine;
+    if (cid !== set.cids.engine) {
+      const got = source && files ? await fetchChecked(source, 'an earlier engine', cid, limits.bytes, { files }) : {};
+      if (!got.bytes) return null;
+      bytes = got.bytes;
+    }
+    for (let at = 0; at < asks.length; at += PAST_AT_ONCE) {
+      const some = asks.slice(at, at + PAST_AT_ONCE);
+      const r = await askInWorker({ makeWorker, bytes, ask: some.map((x) => x.ask), limits, timeoutMs: timeoutMs * 5, kind: 'standards' });
+      if (!r.ok || r.answers.length !== some.length) return null;
+      some.forEach(({ i }, n) => { good[i] = r.answers[n].ok === true && sameValue(gameFields(records[i], version), r.answers[n].result); });
+    }
+  }
+  return good;
 }

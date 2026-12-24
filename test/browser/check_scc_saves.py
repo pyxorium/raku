@@ -5,7 +5,9 @@
 # reload carrying on, before and after saving; free play never saved; a second daily refused; signing in from signed out
 # bringing the game along; "Use another account" in the prompt; switching accounts restarting; no file with progress; an
 # unapproved version getting no promises; a tile post; the phone; the line folded to Raku's pot (SC40), where it sits on five
-# screens, remembered, and put back.
+# screens, remembered, and put back. "In port" (round 3, SC41 to SC63): a list chosen or pasted, the count, today's scores
+# hidden until you've saved, Yesterday, a game that fails, a server that doesn't answer, long lists, two accounts seeing the
+# same order, five screens, and the game's own frame and messages the same with a list as without.
 #
 # Usage: python3 test/browser/check_scc_saves.py <work folder> <tiles-loading-server folder> <shipcaptaincrew-tile folder>
 #   (needs what check_contagion_saves.py needs)
@@ -64,6 +66,13 @@ POSTS = {T: [{'uri': f'at://{T}/{POST_COLL}/3n5cscctilepost', 'cid': 'bafyreipos
               'value': {'$type': POST_COLL, 'text': 'Play Ship, Captain, and Crew', 'tile': {'uri': f'at://{T}/{TILE}/{RKEY}', 'cid': CID},
                         'createdAt': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time() - 3600))}}]}
 calls = []; puts = []; written = {}
+# People for "In port": each one's DID, handle, and saved games; the lists they are on (stand-ins for Bluesky's).
+def fake(n): return 'did:plc:' + ('friend' + n).ljust(24, 'x')
+MATES = {n: fake(n) for n in ('harbor', 'mossy', 'kestrel', 'tide', 'cheat', 'never', 'hidden')}
+CROWD = {fake('n' + chr(97 + i // 26) + chr(97 + i % 26)) for i in range(200)}
+LISTS = {}; LIST_COLL = 'app.bsky.graph.list'; DOWN = set(); HIDDEN = {MATES['hidden']}
+def make_list(owner, key, name, dids, total=None, purpose='app.bsky.graph.defs#curatelist'):
+    LISTS[f'at://{owner}/{LIST_COLL}/{key}'] = {'uri': f'at://{owner}/{LIST_COLL}/{key}', 'name': name, 'purpose': purpose, 'dids': dids, 'listItemCount': total or len(dids)}
 
 COPY = W / 'raku'
 if COPY.exists(): shutil.rmtree(COPY)
@@ -81,7 +90,7 @@ servers = subprocess.Popen(['node', str(COPY / 'test' / 'browser' / 'servers.mjs
 replica = subprocess.Popen(['node', str(COPY / 'test' / 'browser' / 'loader-replica.mjs'), str(LOADING_SERVER)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 time.sleep(1.5)
 
-HANDLES = {T: T_H, P: P_H}
+HANDLES = {T: T_H, P: P_H, **{d: f'{n}.example' for n, d in MATES.items()}, **{d: f'{d[14:17]}.example' for d in CROWD}}
 def route(r):
     url = r.request.url
     calls.append(url)
@@ -98,7 +107,12 @@ def route(r):
         if u.path.endswith('resolveHandle'):
             did = {v: k for k, v in HANDLES.items()}.get(q.get('handle'))
             return js({'did': did}) if did else js({'error': 'InvalidRequest'}, 400)
-        if u.path.endswith('getProfiles'): return js({'profiles': [{'did': d, 'handle': HANDLES.get(d, 'handle.invalid'), 'labels': []} for d in parse_qs(u.query).get('actors', [])]})
+        if u.path.endswith('getLists'): return js({'lists': [{k: v for k, v in l.items() if k != 'dids'} for l in LISTS.values() if l['uri'].startswith(f"at://{q.get('actor')}/")]})
+        if u.path.endswith('getList'):
+            l = LISTS.get(q.get('list'))
+            if not l: return js({'error': 'InvalidRequest', 'message': 'List not found'}, 400)
+            return js({'list': {k: v for k, v in l.items() if k != 'dids'}, 'items': [{'uri': 'x', 'subject': {'did': d, 'handle': HANDLES.get(d, 'handle.invalid')}} for d in l['dids'][:int(q.get('limit', 50))]]})
+        if u.path.endswith('getProfiles'): return js({'profiles': [{'did': d, 'handle': HANDLES.get(d, 'handle.invalid'), 'labels': [{'src': 'did:plc:ar7c4by46qjdydhdevvrndac', 'val': '!hide'}] if d in HIDDEN else []} for d in parse_qs(u.query).get('actors', [])]})
         if u.path.endswith('getProfile'): return js({'did': q.get('actor'), 'handle': HANDLES.get(q.get('actor'), 'handle.invalid'), 'labels': []})
         return js({})
     if u.hostname == 'lexicographer.space' and u.path == '/hidden-tiles.json':
@@ -113,6 +127,7 @@ def route(r):
             written.setdefault((body['repo'], body['collection']), []).insert(0, {'uri': uri, 'cid': 'bafyreiwritten' + body['rkey'], 'value': body['record']})
             return js({'uri': uri, 'cid': 'bafyreiwritten' + body['rkey']})
         if u.path.endswith('listRecords'):
+            if q.get('repo') in DOWN: return js({'error': 'InternalServerError'}, 502)
             if q.get('collection') == POST_COLL: return js({'records': POSTS.get(q.get('repo'), [])})
             return js({'records': written.get((q.get('repo'), q.get('collection')), [])})
         if u.path.endswith('getRecord'):
@@ -259,7 +274,7 @@ try:
         box = A.evaluate('() => { const s = document.querySelector(".pane.front .game-promises").getBoundingClientRect(), f = document.querySelector(".pane.front .tile-frame").getBoundingClientRect(), p = document.querySelector(".pane.front").getBoundingClientRect(); return [s.top - p.top, f.top - s.bottom, p.bottom - f.bottom, s.height]; }')
         check('...on top, the game filling the rest', abs(box[0]) < 1 and abs(box[1]) < 1 and abs(box[2]) < 1 and box[3] < 60, str(box))
         got = promises(A)
-        check('the six promises, in order', len(got) == 6 and got[0].startswith('Raku isn’t telling') and 'asks you first' in got[2] and got[4].endswith('two numbers.') and 'reload' in got[5], str(got))
+        check('the seven promises, in order', len(got) == 7 and got[6] == 'Raku can show you scores from a Bluesky list you pick. The game never sees the list or the scores.' and got[0].startswith('Raku isn’t telling') and 'asks you first' in got[2] and got[4].endswith('two numbers.') and 'reload' in got[5], str(got))
         A.click('.gp-btn'); A.screenshot(path=str(OUT / 'scc-promises.png'))
         A.keyboard.press('Escape'); check('...Escape closes the list', not A.is_visible('.gp-box'))
         check('...the approved files, by their CIDs', all(fetched(c) for c in (DECLARATION_CID, ENGINE_CID, LEXICON_CID)))
@@ -327,7 +342,7 @@ try:
             check('...its right side in line with ' + ('Post' if w < 700 else 'Rules'), abs(s['pot'][2] - (s['post'][0] if w < 700 else s['pane'][0] + r[1])) <= 1, str(s))
             F.screenshot(path=str(OUT / f'scc-pot-{w}.png'))
             F.click('.gp-pot')
-            check('...a press opens the six promises', F.is_visible('.gp-box') and F.locator('.gp-box li').count() == 6)
+            check('...a press opens the seven promises, with In port beside them', F.is_visible('.gp-box') and F.locator('.gp-box li').count() == 7 and F.eval_on_selector_all('.gp-tab', 'l => l.map((e) => e.textContent)') == ['Promises', 'In port'])
             if w == 390: F.screenshot(path=str(OUT / 'scc-pot-open.png'))
             F.keyboard.press('Escape'); check('...Escape closes them, the pot has the keys', not F.is_visible('.gp-box') and F.evaluate('() => document.activeElement.className') == 'gp-pot')
             if w in (1280, 390):
@@ -407,6 +422,126 @@ try:
         check('a version Raku hasn’t approved: no line, no promises', D.locator('.game-promises').count() == 0)
         check('...and it can’t save', ask(D, 'loose', sent) == [(False, 'not-allowed')] and not fetched(raw_cid(LOOSE)))
         check('no errors on the page (D)', not errsD, str(errsD)); ctx.close()
+
+        # ---- G: "In port" (SC41 to SC63) ----
+        written.clear(); puts.clear()
+        records[(T, TILE, RKEY)] = (CID, tile_record(T, tile_resources(T)))
+        days = {k: back(k) for k in range(0, 12)}
+        (W / 'games.mjs').write_text(f'''import {{ readFileSync }} from 'node:fs';
+const {{ loadEngine }} = await import({json.dumps((TILE_DIR / 'engine.js').as_uri())});
+const e = await loadEngine(readFileSync({json.dumps(str(TILE_DIR / 'engine.wasm'))})), out = {{}};
+for (const d of JSON.parse(process.argv[2])) for (const how of ['stop', 'left', 'right']) {{ e.startDaily(d); while (e.state().phase === 'hunt') e.move('roll'); if (how !== 'stop') e.move(how); if (e.state().phase === 'cargo') e.move('stop'); out[d + ' ' + how] = e.result(); }}
+console.log(JSON.stringify(out));''')
+        GAMES = json.loads(subprocess.run(['node', str(W / 'games.mjs'), json.dumps(list(days.values()))], capture_output=True, text=True, check=True).stdout)
+        def give(did, ago, how='stop', **over):
+            d = days[ago]
+            written.setdefault((did, GAME), []).append({'uri': f'at://{did}/{GAME}/g{ago}{how}', 'cid': 'bafyreifriend', 'value': {'$type': GAME, 'game': {'uri': f'at://{T}/{TILE}/{RKEY}', 'cid': CID}, 'engine': ENGINE_CID, 'declaration': DECLARATION_CID, **GAMES[f'{d} {how}'], 'createdAt': f'{d}T20:00:00.000Z', **over}})
+        for n, agos in {'harbor': [0, 1, 2, 3], 'mossy': [0, 1], 'kestrel': [0], 'tide': [1, 2], 'hidden': [0], 'cheat': [2]}.items():
+            for a in agos: give(MATES[n], a, 'left' if n == 'mossy' else 'stop')
+        give(T, 1); give(P, 3)
+        FRIENDS = [MATES[n] for n in ('harbor', 'mossy', 'kestrel', 'tide', 'never', 'hidden')] + [T, P]
+        make_list(T, 'night', 'Game night', FRIENDS); make_list(T, 'blocked', 'People I avoid', [MATES['cheat']], purpose='app.bsky.graph.defs#modlist')
+        make_list(T, 'long', '<b>Dice people</b>', [MATES[n] for n in ('harbor', 'cheat', 'tide', 'kestrel')] + [fake('n' + chr(97 + i // 26) + chr(97 + i % 26)) for i in range(200)], total=204)
+        def port_text(page): return page.inner_text('.ip') if page.locator('.ip').count() else ''
+        def names(page): return page.eval_on_selector_all('.ip-name', 'l => l.map((e) => e.textContent)')
+        def scores(page): return page.eval_on_selector_all('.ip tbody tr', 'l => l.map((r) => [...r.querySelectorAll("td")].map((t) => t.textContent))')
+        def count(page): return page.evaluate('() => { const e = document.querySelector(".gp-port .gp-count"); return e && getComputedStyle(e).visibility === "visible" ? e.textContent : ""; }')
+        WATCH = '() => { window.__sizes = []; new ResizeObserver(() => window.__sizes.push([innerWidth, innerHeight])).observe(document.documentElement); }'
+
+        ctx, G, errsG, logsG = new_page(seed([T, P])); boot(G); listen(G); game(G).evaluate(WATCH); G.wait_for_timeout(200)
+        wait_for(lambda: G.is_visible('.gp-port'), 8); size0 = game(G).evaluate('() => [innerWidth, innerHeight]')
+        words_at = lambda page: page.eval_on_selector('.gp-line', 'e => e.getBoundingClientRect().left')
+        at0 = words_at(G)
+        check('In port: beside Promises, no count, nothing asked about lists before it is opened', G.inner_text('.gp-port').strip() == 'In port' and count(G) == '' and not [c for c in calls if 'graph.getList' in c])
+        G.click('.gp-port')
+        check('...with no list, it opens on choosing one', wait_for(lambda: 'Game night' in port_text(G), 8) and 'See who else is in port' in port_text(G), port_text(G))
+        check('...your own ordinary lists, no moderation lists; a name is only text', 'People I avoid' not in port_text(G) and '<b>Dice people</b>' in port_text(G) and '8 people' in port_text(G))
+        G.screenshot(path=str(OUT / 'port-choose.png'))
+        for bad, want in (('hello there', 'isn’t a link to a list'), (f'https://bsky.app/profile/{T_H}/lists/blocked', 'moderation list'), (f'https://bsky.app/profile/{T_H}/lists/gone', 'couldn’t find that list')):
+            G.fill('.ip-link', bad); G.press('.ip-link', 'Enter')
+            check(f'...a bad link says why ({want})', wait_for(lambda: want in port_text(G), 8) and G.input_value('.ip-link') == bad, port_text(G))
+        G.click('.ip-pick:has-text("Game night")')
+        check('a list picked: how many are in, and no names or scores until you save', wait_for(lambda: '3 people on your list have played. Save your game to see their scores.' in port_text(G), 12) and names(G) == [] and scores(G) == [], port_text(G))
+        check('...none of their scores anywhere on Raku’s page', not [n for n in ('harbor', 'mossy', 'kestrel') if n in G.evaluate('() => document.body.innerHTML')])
+        check('...the count beside In port; the words didn’t move', count(G) == '3' and abs(words_at(G) - at0) < 0.5, f'{count(G)} {words_at(G)} {at0}')
+        G.screenshot(path=str(OUT / 'port-before.png'))
+        check('...the hidden account isn’t asked about', not [c for c in calls if 'listRecords' in c and MATES['hidden'] in c])
+        G.click('.ip-swap')
+        check('Yesterday, before saving today: names, scores, streaks', wait_for(lambda: 'In port yesterday' in port_text(G), 5) and sorted(names(G)) == ['@harbor.example', '@mossy.example', f'@{T_H}', '@tide.example'], str(names(G)))
+        yday = names(G)
+        check('...as the engine gives them', sorted(scores(G)) == sorted([[f'@harbor.example', str(GAMES[f'{days[1]} stop']['score']), '3 days'], ['@mossy.example', str(GAMES[f'{days[1]} left']['score']), '1 day'], [f'@{T_H}you', str(GAMES[f'{days[1]} stop']['score']), '1 day'], ['@tide.example', str(GAMES[f'{days[1]} stop']['score']), '2 days']]), str(scores(G)))
+        check('...who stayed at sea', '1 stayed at sea' in port_text(G), port_text(G))
+        G.click('.gp-x'); check('× closes it, the keys back on In port', not G.is_visible('.gp-box') and G.evaluate('() => document.activeElement.className').find('gp-port') >= 0)
+        play(G); game(G).click('#save'); wait_for(lambda: G.is_visible('.rk-dialog button:text-is("Allow once")'), 12); G.click('.rk-dialog button:text-is("Allow once")'); wait_for(lambda: mine(T), 8)
+        G.click('.rk-dialog button:text-is("Close")'); G.click('.gp-port')
+        check('saved: everyone in today, you among them', wait_for(lambda: len(names(G)) == 4, 12) and sorted(names(G)) == ['@harbor.example', '@kestrel.example', '@mossy.example', f'@{T_H}'] and G.inner_text('.ip-me .ip-name') == f'@{T_H}', str(names(G)))
+        check('...the streaks', {r[0]: r[2] for r in scores(G)} == {'@harbor.example': '4 days', '@mossy.example': '2 days', '@kestrel.example': '1 day', f'@{T_H}you': '2 days'}, str(scores(G)))
+        check('...still at sea: only those who have played before; all checked; on honor', all(t in port_text(G) for t in ('2 still at sea', 'they all check out', 'runs on honor')) and 'never.example' not in port_text(G), port_text(G))
+        check('...the count is of the others, not you', count(G) == '3', count(G))
+        G.wait_for_timeout(200); G.screenshot(path=str(OUT / 'port-saved.png')); today_order = names(G)
+        r = G.evaluate('() => { const b = document.querySelector(".gp-box").getBoundingClientRect(), s = document.querySelector(".pane.front .game-promises").getBoundingClientRect(), p = document.querySelector(".pane.front").getBoundingClientRect(), f = document.querySelector(".gp-fold").getBoundingClientRect(); return [b.width, p.right - b.right, b.top - s.bottom, p.right - f.right, s.width - p.width]; }')
+        check('a computer: a box about as wide as its words, at the right, under the line; the strip full width, its words at the right', r[0] == 480 and r[1] == 8 and abs(r[2]) < 1 and r[3] < 20 and abs(r[4]) < 1, str(r))
+        sizes = game(G).evaluate('() => window.__sizes'); told = json.dumps(heard(G))
+        check('the game: its frame never changed size, a list chosen, counted, opened and saved', all(x == size0 for x in sizes), f'{size0} {sizes}')
+        check('...and it was told no list, name or score', not [w for w in ('Game night', 'example', 'getList', *MATES.values(), T) if w in told.replace(f'at://{T}/', '').replace(T_H, '')] and {m.get('kind') or m.get('type') for m in heard(G)} <= {'host', 'can-save', 'start', 'write-record-status', 'write-record-result', 'streak'}, told[:400])
+        # the long list, with a game that fails and a server that doesn't answer
+        give(MATES['cheat'], 0, score=24); DOWN.add(MATES['tide']); calls.clear()
+        G.click('.ip-list .linkish'); wait_for(lambda: G.is_visible('.ip-pick'), 8); G.click('.ip-pick:has-text("Dice people")')
+        check('a long list: the first 100, said so', wait_for(lambda: 'This list has 204 people. Raku checked the first 100.' in port_text(G), 40), port_text(G))
+        check('...a game that fails: left out, unnamed; never "all check out"', 'One game didn’t check out, so it isn’t shown.' in port_text(G) and 'cheat' not in port_text(G) and 'all check out' not in port_text(G))
+        check('...a server that doesn’t answer: said, and not "at sea"', 'couldn’t reach' in port_text(G) and 'couldn’t reach one person’s server' in port_text(G) and 'at sea' not in port_text(G), port_text(G))
+        check('...a list’s name stays text', G.locator('.ip b').count() == 0 and 'List: <b>Dice people</b>' in port_text(G))
+        G.screenshot(path=str(OUT / 'port-odd.png')); DOWN.clear()
+        # another account: its own choice; the same order
+        switch(G, P_H); wait_for(lambda: ready(G) and G.is_visible('.gp-port'), 25); G.click('.gp-port')
+        check('another account picks for itself', wait_for(lambda: 'don’t have any Bluesky lists yet' in port_text(G), 8), port_text(G))
+        G.fill('.ip-link', f'https://bsky.app/profile/{T_H}/lists/night'); G.click('.ip-paste button')
+        check('...by a link to someone else’s', wait_for(lambda: '4 people on your list have played.' in port_text(G), 12), port_text(G))
+        G.click('.ip-swap'); check('...yesterday in the same order as the first account saw', [n for n in names(G) if n != f'@{P_H}'] == yday, f'{names(G)} {yday}')
+        G.click('.gp-x'); play(G); game(G).click('#save'); wait_for(lambda: G.is_visible('.rk-dialog button:text-is("Allow once")'), 12); G.click('.rk-dialog button:text-is("Allow once")'); wait_for(lambda: mine(P), 8)
+        G.click('.rk-dialog button:text-is("Close")'); G.click('.gp-port')
+        check('...and today, once saved', wait_for(lambda: len(names(G)) == 5, 12) and [n for n in names(G) if n != f'@{P_H}'] == today_order, f'{names(G)} {today_order}')
+        G.reload(); wait_for(lambda: ready(G), 25)
+        check('Raku reloaded: the list remembered, the count back by itself', wait_for(lambda: count(G) == '4', 15), count(G))
+        check('no errors on the page (G)', not errsG, str(errsG)); ctx.close()
+
+        # folded, on five screens; the box in reach, nothing cut
+        pick = lambda did: f"try {{ localStorage.setItem('raku-score-lists', {json.dumps(json.dumps({did: {'ref': f'at://{T}/{LIST_COLL}/night', 'name': 'Game night'}}))}); }} catch {{}}"
+        for w, tall in ((1600, 900), (1280, 900), (412, 830), (390, 780), (360, 640), (320, 568)):
+            ctx, H, errsH, logsH = new_page(seed([T]) + pick(T), w, tall); boot(H)
+            check(f'{w} wide: the line on one row, with the count', wait_for(lambda: count(H) == '4', 15) and H.eval_on_selector('.pane.front .game-promises', 'e => e.offsetHeight <= 37 && e.scrollWidth <= e.clientWidth'), H.evaluate('() => { const e = document.querySelector(".pane.front .game-promises"); return JSON.stringify([e.offsetHeight, e.scrollWidth, e.clientWidth]); }'))
+            H.screenshot(path=str(OUT / f'port-line-{w}.png'))
+            H.click('.gp-fold'); H.wait_for_timeout(400)
+            check('...folded: the pot plain, no count (SC55)', H.locator('.gp-pot .gp-count').count() == 0 and not H.is_visible('.gp-port'))
+            H.click('.gp-pot'); H.click('.gp-tab:has-text("In port")')
+            check('...the pot, then the In port tab', wait_for(lambda: len(names(H)) == 5, 8) and H.eval_on_selector('.gp-tab[aria-pressed=true]', 'e => e.textContent') == 'In port4', str(names(H)))
+            r = H.evaluate('() => { const q = (s) => document.querySelector(".pane.front " + s).getBoundingClientRect(), b = q(".gp-box"), p = document.querySelector(".pane.front").getBoundingClientRect(), t = q(".gp-pot img"), e = document.querySelector(".pane.front .gp-box"); return { over: e.scrollWidth - e.clientWidth, left: b.left - p.left, right: p.right - b.right, below: b.top - t.bottom, bottom: p.bottom - b.bottom, w: b.width }; }')
+            check('...' + ('a box under the pot, the pot still there' if w > 640 else 'as wide as the phone') + ', nothing cut', r['over'] <= 0 and r['bottom'] >= -1 and ((r['w'] == 480 and r['right'] == 8 and 0 <= r['below'] <= 14) if w > 640 else (abs(r['left']) < 1 and abs(r['right']) < 1)), str(r))
+            H.screenshot(path=str(OUT / f'port-pot-{w}.png'))
+            if w == 1280:
+                H.click('.gp-pot'); check('...the pot again closes it', not H.is_visible('.gp-box'))
+                H.click('.gp-pot'); H.keyboard.press('Escape'); check('...so does Escape', not H.is_visible('.gp-box'))
+            check(f'no errors on the page (H {w})', not errsH, str(errsH)); ctx.close()
+        # first in port; signed out
+        for n in ('harbor', 'mossy', 'kestrel'): written[(MATES[n], GAME)] = [x for x in written[(MATES[n], GAME)] if x['value']['day'] != days[0]]
+        written[(P, GAME)] = []
+        ctx, I, errsI, logsI = new_page(seed([T]) + pick(T), 390, 780); boot(I); I.click('.gp-port')
+        check('first in port: you, and the way to yesterday', wait_for(lambda: 'You’re first in port today.' in port_text(I), 12) and names(I) == [f'@{T_H}'] and count(I) == '', port_text(I))
+        I.screenshot(path=str(OUT / 'port-first.png')); I.click('.ip .linkish:has-text("See yesterday")'); check('...it goes there', 'In port yesterday' in port_text(I)); ctx.close()
+        ctx, J, errsJ, logsJ = new_page(seed([])); boot(J); calls.clear(); J.click('.gp-port')
+        check('signed out: a way to sign in, and no one asked anything', 'Sign in to pick a list' in port_text(J) and not [c for c in calls if 'graph' in c or 'listRecords' in c], port_text(J))
+        J.click('.ip .primary'); check('...which opens the account menu', J.is_visible('.account-menu')); ctx.close()
+        # a tile post: not on the small card, there once expanded
+        calls.clear(); ctx, K, errsK, logsK = new_page(seed([T]) + pick(T))
+        K.goto(RAKU + '?loader=' + LOADER + '#t=raku%3Adiscover%2Fposts&a=0'); K.wait_for_selector('.discover')
+        wait_for(lambda: K.is_visible(f'{PP} .tp-play'), 20); K.click(f'{PP} .tp-play'); wait_for(lambda: ready(K) and heading(K) == LINE, 25); K.wait_for_timeout(600)
+        check('a tile post’s small card: no In port, and no list read for it (SC61)', not K.is_visible('.gp-port') and not [c for c in calls if 'graph.getList' in c])
+        K.click(f'{PP} .tp-expand'); K.wait_for_timeout(900)
+        check('...expanded: there', wait_for(lambda: K.is_visible('.gp-port'), 5) and wait_for(lambda: [c for c in calls if 'graph.getList' in c], 5)); K.click('.gp-port')
+        check('...and it opens', wait_for(lambda: names(K) == [f'@{T_H}'], 10), port_text(K)); K.screenshot(path=str(OUT / 'port-post.png'))
+        K.click('.gp-x'); K.click('.gp-port'); K.locator('.tp-slot.expanded').evaluate('() => 0'); K.click('.gp-x'); K.keyboard.press('Escape'); K.wait_for_timeout(900)
+        check('...small again: gone', not K.is_visible('.gp-port') and not K.is_visible('.gp-box'))
+        check('no errors on the page (I, J, K)', not errsI + errsJ + errsK, str(errsI + errsJ + errsK)); ctx.close()
         b.close()
 finally:
     servers.terminate(); replica.terminate()

@@ -1336,7 +1336,7 @@ Planned in `claude/ship-captain-crew-plan.md` (stage 4: SC15 to SC21, SC30 to SC
 declaration**: strict, every entry one Raku knows and agrees to, anything else refused (`checkDeclaration2` in
 `src/games/declared-game.js`; `declared.version` in `GAME_SAVES`). Contagion's version 1 is checked exactly as before.
 
-- **Raku's own line above the game** (`src/game-promises.js`): "Saves one game a day.", **Promises** and **Fold**. Folded
+- **Raku's own line above the game** (`src/game-promises.js`): "Saves one game a day.", **Promises**, **In port** and **Fold**. Folded
   (SC40), only Raku's pot is left, faint, over the game's top right corner, and opens the promises; remembered in this browser
   (`raku-promises-folded`). Where the pot goes is the game's entry's `pot`: change it with the game's layout. Each promise shows only when Raku has checked the entry it answers. The fine
   print (WebRTC in Firefox and Safari) is on the About page.
@@ -1356,8 +1356,19 @@ declaration**: strict, every entry one Raku knows and agrees to, anything else r
   `approvals/`; TXT `_lexicon.game`. `--dry-run` shows, `--check` compares the live records with the list (run it before a
   release). `npm test` compares the list with the committed copy, `approvals-published.json`. A new approved version needs
   its date in `APPROVED_AT`; a withdrawn one moves to `WITHDRAWN`, so it stays listed.
-- Tests: `test/shipcaptaincrew.test.mjs` (with `test/fixtures/shipcaptaincrew/`), `test/approvals.test.mjs`; browser:
-  `test/browser/check_scc_saves.py` (94 checks: `<work> <tiles-loading-server> <shipcaptaincrew-tile>`).
+- **"In port"** (round 3, SC41 to SC63): beside Promises, the scores and streaks of the people on a Bluesky list the player
+  picks, for a game whose entry has `port` (its own words). Raku draws it; the game gets no list, name or score, and its
+  frame never changes size for it. `src/in-port.js`: the names (`createBlueskyLists`, kept apart so another source can feed
+  it), each person's games read from their own server and replayed with the approved engine (`readPerson`,
+  `checkPastGames` in `src/engine-runner.js`, many to a worker), one day's view in an order shuffled by the date
+  (`dayView`). `src/in-port-panel.js` draws it in the promises' box. Today's scores wait for the player's own save;
+  Yesterday doesn't. The first 100 people on a list; the choice is kept per account in this browser (`raku-score-lists`).
+  Not on a tile post's small card. It adds the promise `list-scores-not-told-to-game` to the approval lexicon and this
+  game's record: run `scripts/publish-approvals.mjs` before pushing. When a second version of a game is approved, keep the
+  first in `approved`: games saved under it are replayed with its engine, fetched by its CID from the tile's account, and a
+  person whose games can't be replayed is said to be unread, not wrong.
+- Tests: `test/shipcaptaincrew.test.mjs` (with `test/fixtures/shipcaptaincrew/`), `test/in-port.test.mjs`,
+  `test/approvals.test.mjs`; browser: `test/browser/check_scc_saves.py` (166 checks: `<work> <tiles-loading-server> <shipcaptaincrew-tile>`).
 
 ## Tile files (Nov 2026): opening a .tile file
 

@@ -5,17 +5,24 @@
 // A game that declares itself (Contagion, claude/contagion-tile-plan.md, CT7) is asked the standard question instead
 // (standardCheck): the page hands over the essentials and the limits, and the answer comes back with the engine's full
 // result, label and line, for the page to compare with the record. Ship, Captain, and Crew's is also asked for the
-// player's streak (standardStreak; claude/ship-captain-crew-plan.md, SC18): the days in, two numbers out.
+// player's streak (standardStreak; claude/ship-captain-crew-plan.md, SC18): the days in, two numbers out; and to replay
+// many saved games at once (standardChecks; "In port", SC49).
 import { checkInEngine } from './games/prism-game.js';
-import { standardCheck, standardStreak } from './games/declared-game.js';
+import { standardCheck, standardChecks, standardStreak } from './games/declared-game.js';
 
 const CHECKS = { prism: checkInEngine };
 
 self.onmessage = async (ev) => {
-  const { id, game, bytes, record, standard, streak, ask, limits } = ev.data || {};
+  const { id, game, bytes, record, standard, standards, streak, ask, limits } = ev.data || {};
   if (streak) {
     const r = await standardStreak(bytes, ask, limits);
     self.postMessage(r.ok ? { id, ok: true, current: r.current, longest: r.longest } : { id, ok: false, problem: String(r.problem) });
+    return;
+  }
+  if (standards) {
+    let r;
+    try { r = await standardChecks(bytes, ask, limits); } catch (err) { r = { problem: `the engine failed (${err && err.message})` }; }
+    self.postMessage(Array.isArray(r) ? { id, ok: true, answers: r.map((a) => (a.ok ? { ok: true, result: a.result } : { ok: false, problem: String(a.problem) })) } : { id, ok: false, problem: String(r.problem) });
     return;
   }
   if (standard) {

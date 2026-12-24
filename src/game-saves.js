@@ -112,31 +112,51 @@ export async function savedBefore({ pds, did, game, key, fetchImpl = globalThis.
 }
 
 /**
+ * An account's own records of a game's type that name this game's address (any version of it), a page at a time, as
+ * their server hands them back: [{ uri, value }, …]. Ends with null when a page couldn't be read, or when there are more
+ * than limits.pages of them (what was read is then not all there is).
+ */
+async function* gamePages({ pds, did, game, fetchImpl, limits }) {
+  const uri = `at://${game.tile.did}/${TILES}/${game.tile.rkey}`;
+  let cursor = null;
+  for (let page = 0; page < limits.pages; page++) {
+    let url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${encodeURIComponent(game.collection)}&limit=${limits.pageSize}`;
+    if (cursor) url += `&cursor=${encodeURIComponent(cursor)}`;
+    let r;
+    try { r = await fetchJson(url, { timeoutMs: limits.ms, maxBytes: limits.bytes, fetchImpl }); } catch { yield null; return; }
+    if (!r.ok || !r.json || !Array.isArray(r.json.records)) { yield null; return; }
+    yield r.json.records.filter((rec) => rec && isObj(rec.value) && isObj(rec.value.game) && rec.value.game.uri === uri)
+      .map((rec) => ({ uri: String(rec.uri ?? ''), value: rec.value }));
+    cursor = typeof r.json.cursor === 'string' && r.json.cursor ? r.json.cursor : null;
+    if (!cursor || r.json.records.length === 0) return;
+  }
+  yield null;
+}
+
+/**
  * The days this account has saved a daily of this game (claude/ship-captain-crew-plan.md, SC18, SC30), for the streak: its
  * own records of the game's type that name this game's address (any version of it), with a real day not after today; a
  * day saved twice counts once; the newest STREAK.days of them. → ["2026-12-22", …], or null when Raku couldn't read them
  * all (then there is no streak line, never a false one).
  */
 export async function savedDays({ pds, did, game, today, dayField = 'day', fetchImpl = globalThis.fetch, limits = STREAK }) {
-  const uri = `at://${game.tile.did}/${TILES}/${game.tile.rkey}`;
   const days = new Set();
-  let cursor = null;
-  for (let page = 0; page < limits.pages; page++) {
-    let url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${encodeURIComponent(game.collection)}&limit=${limits.pageSize}`;
-    if (cursor) url += `&cursor=${encodeURIComponent(cursor)}`;
-    let r;
-    try { r = await fetchJson(url, { timeoutMs: limits.ms, maxBytes: limits.bytes, fetchImpl }); } catch { return null; }
-    if (!r.ok || !r.json || !Array.isArray(r.json.records)) return null;
-    for (const rec of r.json.records) {
-      const v = rec && rec.value;
-      if (!isObj(v) || !isObj(v.game) || v.game.uri !== uri) continue;
-      const day = v[dayField];
-      if (parseDay(day) && day <= today) days.add(day);
-    }
-    cursor = typeof r.json.cursor === 'string' && r.json.cursor ? r.json.cursor : null;
-    if (!cursor || r.json.records.length === 0 || days.size >= limits.days) return [...days].sort().slice(-limits.days);
+  for await (const games of gamePages({ pds, did, game, fetchImpl, limits })) {
+    if (!games) return null;
+    for (const { value } of games) if (parseDay(value[dayField]) && value[dayField] <= today) days.add(value[dayField]);
+    if (days.size >= limits.days) break;
   }
-  return null;
+  return [...days].sort().slice(-limits.days);
+}
+
+/** Every saved game of this account's (SC49, "In port"), unchecked: [{ uri, value }], or null when they couldn't all be read. */
+export async function savedGames({ pds, did, game, fetchImpl = globalThis.fetch, limits }) {
+  const out = [];
+  for await (const games of gamePages({ pds, did, game, fetchImpl, limits })) {
+    if (!games) return null;
+    out.push(...games);
+  }
+  return out;
 }
 /** The streak, told to a game whose declaration asks for it: two numbers, nothing else; null takes back the last ones. */
 export const streakMessage = (s) => ({ action: DOWN, payload: { kind: 'streak', current: s ? s.current : null, longest: s ? s.longest : null } });

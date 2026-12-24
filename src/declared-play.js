@@ -5,7 +5,9 @@
 //   - the game is remembered in this browser (game-keep.js, SC33): its state after every move, handed back on a reload;
 //   - the player's streak (SC18, SC30): Raku lists the days of their own past dailies, the game's engine counts, and the
 //     game is told two numbers, when it says hello and again before a save is answered; signed out, or when Raku couldn't
-//     read them, nothing (and the last numbers are taken back).
+//     read them, nothing (and the last numbers are taken back);
+//   - "In port" (SC41 to SC63; in-port.js): the scores of people on a list the player picks, drawn beside the promises. It
+//     hears from here that a game was saved; nothing goes from it to the game (send is never handed to it).
 // The accounts (SC33): each has its own slot. Signing in from signed out brings the game on screen along; switching from
 // one account to another (or signing out) restarts the tile with that account's game. While a save is being asked about,
 // a switch waits: "Use another account" saves this game there, and then it is that account's; otherwise the restart comes.
@@ -29,10 +31,11 @@ const within = (promise, ms) => new Promise((resolve) => {
  * auth, files, makeWorker, keeps (createKeeps), session (sessionStorage, or null), pdsFor(did) → Promise<url>;
  * send(pane, message); gamesIn(pane), sourceOf(pane): game-saves.js's runningGames and runningSource for the pane;
  * restart(pane): start its tile again; onAbout(): open the About page at the fine print; fold: game-promises.js's
- * createFold (whether the line is folded, in this browser).
+ * createFold (whether the line is folded, in this browser); makePort({ game, set, source, pane }): the "In port" panel
+ * for a game whose entry has one (createPortPanel's, with saved()), or null.
  */
 export function createDeclaredPlay({ auth, files, makeWorker, keeps, session = null, pdsFor, send, gamesIn, sourceOf, restart, onAbout, fold,
-  readDays = savedDays, makeLine = createPromiseLine, now = () => new Date() }) {
+  makePort = null, readDays = savedDays, makeLine = createPromiseLine, now = () => new Date() }) {
   const open = new Set();              // the panes with such a game
   const me = () => auth.current()?.did ?? null;
   const live = (pane, d) => !!d && pane.declared === d && open.has(pane);
@@ -52,7 +55,8 @@ export function createDeclaredPlay({ auth, files, makeWorker, keeps, session = n
     const game = gamesIn(pane).find((g) => g.declared && declaredVersion(g) === 2);
     if (!game || !source || !approvedSet(game, source.manifest)) return;
     const d = { game, set: null, slot: me(), last: undefined, hello: false, told: false, days: null, turn: 0,
-      line: makeLine({ host: pane.el, name: game.name, onAbout, fold, pot: game.pot }) };
+      port: null,
+      line: makeLine({ host: pane.el, name: game.name, onAbout, fold, pot: game.pot, word: makePort && game.port ? game.port.word : null }) };
     pane.declared = d;
     open.add(pane);
     d.ready = fetchDeclaredSet(game, source, { files }).then((set) => {
@@ -62,7 +66,8 @@ export function createDeclaredPlay({ auth, files, makeWorker, keeps, session = n
       // A sign-in "in this tab" reloaded Raku with a signed-out game on screen: it comes along (as signing in does).
       if (carry.take(game.id) && d.slot) { const was = kept(d, null); if (was) { keep(d, d.slot, was); keeps.remove(game.id, null); } }
       if (d.last !== undefined) keep(d, d.slot, d.last);
-      d.line.checked(() => promisesFor(set.declaration, { always: !!me() && auth.accounts.hasAlways(me(), game.id), keeps: keeps.works() }));
+      d.line.checked(() => promisesFor(set.declaration, { always: !!me() && auth.accounts.hasAlways(me(), game.id), keeps: keeps.works(), scores: !!(makePort && game.port) }));
+      if (makePort && game.port) { d.port = makePort({ game, set, source, pane }); d.line.add(d.port.panel); }
       if (d.hello) tellStreak(pane);
       return set;
     }, () => { if (live(pane, d)) d.line.remove(); return null; });
@@ -136,6 +141,7 @@ export function createDeclaredPlay({ auth, files, makeWorker, keeps, session = n
     const did = (/^at:\/\/([^/]+)\//.exec(uri || '') || [])[1];
     if (!did) return;
     if (did === me()) d.slot = did;
+    d.port?.saved({ uri, record });
     await tellStreak(pane, { did, day: record[d.set.declaration.houseRules.daily.dayField] });
   }
   /** A save ended without writing: an account switched to meanwhile gets its own game now. */

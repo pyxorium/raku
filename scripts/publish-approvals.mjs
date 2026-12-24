@@ -42,7 +42,7 @@ export function promisesOf(g) {
   return ['no-network', 'asks-before-saving',
     (g.engine || d) && 'replayed-by-engine', (g.oncePer || d) && 'one-daily-a-day',
     g.tellsPlayer === false && 'not-told-who-you-are', d && 'declaration-approved',
-    two && 'declaration-in-record', two && 'streak-as-two-numbers', two && 'remembered-in-this-browser'].filter(Boolean);
+    two && 'declaration-in-record', two && 'streak-as-two-numbers', two && 'remembered-in-this-browser', g.port && 'list-scores-not-told-to-game'].filter(Boolean);
 }
 
 /** The records Raku's built-in list makes: { [game id, the record's key]: record }. */

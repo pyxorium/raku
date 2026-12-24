@@ -15,7 +15,8 @@ const outLink = (href, text) => h('a', { href, target: '_blank', rel: 'noopener 
 /** Who Raku talks to, and why: [who, what]. */
 export const TALKS_TO = Object.freeze([
   ["Each tile's own account", "The tile itself, its pictures, the newest tiles of accounts on your shelf, tile posts, hearts and comments on them, votes in polls in articles, and posts you open (their text and pictures). Fetched from the author's own server."],
-  ["Bluesky's public servers", 'Moderation labels on accounts, Tile news posts and the Bluesky posts an article embeds, profile pictures, finding accounts by handle, and which accounts have tile posts, hearts, comments and votes (its relay).'],
+  ["Bluesky's public servers", 'Moderation labels on accounts, Tile news posts and the Bluesky posts an article embeds, profile pictures, finding accounts by handle, and which accounts have tile posts, hearts, comments and votes (its relay). When you pick a list for a game’s scores (“In port”): your lists, and who is on the one you picked.'],
+  ['The servers of people on a list you pick', 'Only for a game with “In port” (Ship, Captain, and Crew), once you’ve picked a list: each person’s saved games of that game, read when you open it. Their servers see a request from your browser, as with any public record.'],
   ['plc.directory', "Finding which server holds an account's data, and, for a signed video, which keys its signer's account listed and when."],
   ['appmosphe.re', 'Only when you search (just the words you typed), the Recent tiles list, and pictures for the picks, Recent tiles and search results.'],
   ['lexicographer.space', 'A coded copy of its hide list, checked here in your browser, so nobody learns which tiles you open.'],
@@ -89,6 +90,7 @@ export function drawAbout(ctx) {
         h('li', {}, 'A seat at a Daisy table you’ve joined, for a day.'),
         h('li', {}, h('b', {}, 'A game you’re playing'), ', for a game that asks for it (Ship, Captain, and Crew): today’s until the day ends in Denver, a free one until you start another. Each account has its own.'),
         h('li', {}, 'Whether you folded the line above a game (“Saves one game a day”) down to Raku’s pot.'),
+        h('li', {}, h('b', {}, 'The Bluesky list you picked'), ' for a game’s scores (“In port”), for each account.'),
         h('li', {}, h('b', {}, 'A room you’re in'), ', for that tab only, so a reload brings you back in (for the host, also the host key).'),
         h('li', {}, h('b', {}, 'The name you typed'), ' for rooms, for next time.'),
         h('li', {}, 'The character each of your accounts plays as in tiles (or Off), and the games you chose “Always” for.'),

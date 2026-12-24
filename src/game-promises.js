@@ -29,13 +29,15 @@ export const PROMISE_WORDS = Object.freeze({
   replays: 'Raku replays each game with the game’s own engine before saving it.',
   streak: 'Raku reads your past dailies of this game to work out your streak. The game only sees the two numbers.',
   remembers: 'Raku remembers your game in this browser, so a reload picks up where you were.',
+  scores: 'Raku can show you scores from a Bluesky list you pick. The game never sees the list or the scores.',
 });
 
 /**
  * The promises Raku can make about a game with this declaration (one checkDeclaration has passed), in order. always: the
- * person chose "Always" for it; keeps: this browser can remember a game.
+ * person chose "Always" for it; keeps: this browser can remember a game; scores: Raku shows "In port" for this game
+ * (SC53: Raku's own feature, so it answers no entry of the declaration; the game's entry in config.js says it).
  */
-export function promisesFor(d, { always = false, keeps = true } = {}) {
+export function promisesFor(d, { always = false, keeps = true, scores = false } = {}) {
   if (!d || d.declaration !== 2) return [];
   const w = PROMISE_WORDS;
   return [
@@ -45,6 +47,7 @@ export function promisesFor(d, { always = false, keeps = true } = {}) {
     d.engine?.standard === 1 && w.replays,
     !!d.engine?.streak && Array.isArray(d.tells?.streak) && w.streak,
     d.remembers?.by === 'the host' && keeps && w.remembers,
+    scores && w.scores,
   ].filter(Boolean);
 }
 
@@ -70,46 +73,92 @@ export const potTop = (pot, height) => (pot.small && height <= pot.small.under ?
 /**
  * The line and its list, put in `host` (a tab's pane, or a tile post's slot) above the game's frame. It takes its room
  * at once, so the game doesn't move, and says nothing until checked(lines) is called: lines() gives the promises as they
- * are now. fold: createFold's; pot: the game's own (potTop). → { checked(lines), redraw(), close(), remove() }.
+ * are now. fold: createFold's; pot: the game's own (potTop).
+ *
+ * "In port" (SC54, SC61 to SC63): add(port) puts a second word beside Promises (in-port-panel.js's { el, word, count(),
+ * onChange, start(), show(on), end() }), with how many are in; its panel opens in the same box. From the pot, the box has
+ * both as tabs. word: known from the start, so its room is kept and nothing moves; the line never changes height, so the
+ * game can't tell there is a list. Not on a tile post's small card, where there's no room (and nothing is read for it).
+ * On a computer the words are at the right end, and the box is about as wide as its words, under them or under the pot;
+ * on a phone it fills the width.
+ * → { checked(lines), add(port), redraw(), close(), remove() }.
  */
-export function createPromiseLine({ host, name, onAbout, fold = createFold(null), pot = { top: 8 } }) {
-  let lines = null;
+export function createPromiseLine({ host, name, onAbout, fold = createFold(null), pot = { top: 8 }, word = null }) {
+  let lines = null, port = null, tab = 'promises', unport = null;
   const words = h('span', { class: 'gp-line' });
-  const btn = h('button', { type: 'button', class: 'gp-btn', 'aria-expanded': 'false', hidden: true, 'aria-label': PROMISE_WORDS.name, onclick: () => toggle(box.hidden) }, PROMISE_WORDS.button);
+  const btn = h('button', { type: 'button', class: 'gp-btn', 'aria-expanded': 'false', hidden: true, 'aria-label': PROMISE_WORDS.name, onclick: () => press('promises') }, PROMISE_WORDS.button);
+  const counted = () => { const n = port ? port.count() : 0; return h('span', { class: 'gp-count', hidden: !n }, n ? String(n) : ''); };
+  const portBtn = word ? h('button', { type: 'button', class: 'gp-btn gp-port', 'aria-expanded': 'false', hidden: true, onclick: () => press('port') }) : null;
+  const drawCount = () => { if (portBtn) portBtn.replaceChildren(h('span', { class: 'gp-word' }, word), counted()); };
+  drawCount();
   const foldBtn = h('button', { type: 'button', class: 'gp-fold', hidden: true, title: 'Leave only Raku’s pot over the game', onclick: () => { toggle(false); fold.set(true); potBtn.focus({ preventScroll: true }); } }, PROMISE_WORDS.fold);
-  const potBtn = h('button', { type: 'button', class: 'gp-pot', 'aria-expanded': 'false', 'aria-label': PROMISE_WORDS.name, title: PROMISE_WORDS.name, hidden: true, onclick: () => toggle(box.hidden) }, brandPot());
-  const strip = h('div', { class: 'game-promises', role: 'note', 'aria-label': `What Raku says about ${name}` }, words, btn, foldBtn);
+  const potBtn = h('button', { type: 'button', class: 'gp-pot', 'aria-expanded': 'false', 'aria-label': word ? `${PROMISE_WORDS.name}, and ${word}` : PROMISE_WORDS.name, title: word ? `${PROMISE_WORDS.name}, and ${word}` : PROMISE_WORDS.name, hidden: true, onclick: () => (box.hidden ? toggle('promises') : toggle(false)) }, brandPot());
+  const strip = h('div', { class: 'game-promises', role: 'note', 'aria-label': `What Raku says about ${name}` }, words, btn, portBtn, foldBtn);
   const box = h('div', { class: 'gp-box', role: 'group', 'aria-label': PROMISE_WORDS.name, tabindex: '-1' });
   box.hidden = true;
-  // (the button to give the keys back to: whichever of the two is showing)
-  const opener = () => (strip.offsetHeight ? btn : potBtn);
-  const draw = () => box.replaceChildren(
-    h('p', { class: 'gp-title' }, PROMISE_WORDS.title),
-    h('button', { type: 'button', class: 'gp-x', 'aria-label': 'Close', title: 'Close', onclick: () => { toggle(false); opener().focus(); } }, icon('close', 14)),
-    h('ul', {}, ...lines().map((t) => h('li', {}, t))),
-    h('button', { type: 'button', class: 'linkish gp-about', onclick: () => { toggle(false); onAbout(); } }, PROMISE_WORDS.about),
-    strip.offsetHeight ? '' : h('button', { type: 'button', class: 'linkish gp-unfold', onclick: () => { toggle(false); fold.set(false); btn.focus(); } }, PROMISE_WORDS.unfold));
-  function toggle(open) {
-    if (open && lines) { draw(); box.style.top = `${strip.offsetHeight}px`; box.style.maxHeight = `calc(100% - ${strip.offsetHeight}px)`; }
-    box.hidden = !open || !lines;
-    for (const b of [btn, potBtn]) b.setAttribute('aria-expanded', String(!box.hidden));
-    if (!box.hidden) box.focus({ preventScroll: true });
+  // A tile post's small card: no "In port" there (SC61).
+  const roomy = () => !host.classList.contains('tp-slot') || host.classList.contains('expanded');
+  // (the button to give the keys back to: whichever is showing)
+  const opener = () => (!strip.offsetHeight ? potBtn : tab === 'port' && portBtn && roomy() ? portBtn : btn);
+  const shut = () => { const back = opener(); toggle(false); back.focus(); };
+  const tabBtn = (id, ...kids) => h('button', { type: 'button', class: 'gp-tab', 'aria-pressed': String(tab === id), onclick: () => { toggle(id); box.querySelector('.gp-tab[aria-pressed="true"]')?.focus(); } }, ...kids);
+  const draw = () => {
+    const folded = !strip.offsetHeight, tabs = folded && port && roomy();
+    box.setAttribute('aria-label', tab === 'port' ? word : PROMISE_WORDS.name);
+    box.classList.toggle('gp-tabbed', !!tabs);
+    // (append: replaceChildren writes null as a word)
+    box.replaceChildren(...[
+      tabs ? h('div', { class: 'gp-tabs' }, tabBtn('promises', PROMISE_WORDS.button), tabBtn('port', word, counted())) : null,
+      h('button', { type: 'button', class: 'gp-x', 'aria-label': 'Close', title: 'Close', onclick: shut }, icon('close', 14)),
+      ...(tab === 'port' ? [port.el] : [
+        h('p', { class: 'gp-title' }, PROMISE_WORDS.title),
+        h('ul', {}, ...lines().map((t) => h('li', {}, t))),
+        h('button', { type: 'button', class: 'linkish gp-about', onclick: () => { toggle(false); onAbout(); } }, PROMISE_WORDS.about),
+        folded ? h('button', { type: 'button', class: 'linkish gp-unfold', onclick: () => { toggle(false); fold.set(false); btn.focus(); } }, PROMISE_WORDS.unfold) : null]),
+    ].filter(Boolean));
+  };
+  const press = (id) => toggle(!box.hidden && tab === id ? false : id);
+  /** Where the box goes: under the line; from the pot, under the pot on a computer and over it on a phone. */
+  function placeBox() {
+    const under = strip.offsetHeight, wide = !under && (host.ownerDocument.defaultView?.innerWidth ?? 0) > 640;
+    const top = wide ? potTop(pot, host.clientHeight) + 30 : under;
+    box.style.top = `${top}px`; box.style.maxHeight = `calc(100% - ${top + (wide ? 8 : 0)}px)`;
   }
-  const onKey = (e) => { if (e.key === 'Escape' && !box.hidden) { e.stopPropagation(); toggle(false); opener().focus(); } };
+  /** open: 'promises', 'port', or false. */
+  function toggle(open) {
+    const show = !!open && !!lines && (open !== 'port' || !!port);
+    if (show) { tab = open; draw(); placeBox(); }
+    box.hidden = !show;
+    port?.show(show && tab === 'port');
+    btn.setAttribute('aria-expanded', String(show && tab === 'promises'));
+    portBtn?.setAttribute('aria-expanded', String(show && tab === 'port'));
+    potBtn.setAttribute('aria-expanded', String(show));
+    if (show) box.focus({ preventScroll: true });
+  }
+  const onKey = (e) => { if (e.key === 'Escape' && !box.hidden) { e.stopPropagation(); shut(); } };
   strip.addEventListener('keydown', onKey);
   box.addEventListener('keydown', onKey);
   host.classList.add('has-promises');
   host.append(strip, box, potBtn);
-  const place = () => { potBtn.style.top = `${potTop(pot, host.clientHeight)}px`; };
+  const place = () => {
+    potBtn.style.top = `${potTop(pot, host.clientHeight)}px`;
+    if (port && roomy()) port.start();
+    if (!box.hidden) { if (tab === 'port' && !roomy()) toggle(false); else placeBox(); }
+  };
   const follow = () => { host.classList.toggle('gp-folded', fold.on); place(); };
   follow();
   const unfollow = fold.onChange(() => { toggle(false); follow(); });
   const size = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
   size?.observe(host);
   return {
-    checked(fn) { lines = fn; words.textContent = PROMISE_WORDS.line; btn.hidden = foldBtn.hidden = potBtn.hidden = false; },
-    redraw() { if (!box.hidden) draw(); },
+    checked(fn) { lines = fn; words.textContent = PROMISE_WORDS.line; btn.hidden = foldBtn.hidden = potBtn.hidden = false; if (portBtn) portBtn.hidden = !port; },
+    add(p) {
+      port = p; portBtn.hidden = !lines;
+      unport = p.onChange(() => { drawCount(); const t = box.querySelector('.gp-tabs .gp-count'); t?.replaceWith(counted()); });
+      place();
+    },
+    redraw() { if (!box.hidden && tab === 'promises') draw(); },
     close: () => toggle(false),
-    remove() { unfollow(); size?.disconnect(); strip.remove(); box.remove(); potBtn.remove(); host.classList.remove('has-promises', 'gp-folded'); },
+    remove() { unfollow(); size?.disconnect(); unport?.(); port?.end(); strip.remove(); box.remove(); potBtn.remove(); host.classList.remove('has-promises', 'gp-folded'); },
   };
 }
