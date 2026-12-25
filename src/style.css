@@ -2462,6 +2462,18 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
 }
 .wh-paste-row button.primary { background: var(--glaze-btn); border-color: var(--glaze-btn); color: var(--glaze-ink); font-weight: 600; }
 .wh-paste-row button:disabled { opacity: .5; cursor: default; }
+/* its link tool (claude/raku-wheel-link-plan.md, Dec 24 2026): the result under the paste box */
+.wh-link { margin-bottom: 28px; }
+.wh-link .wh-paste { margin-bottom: 6px; }
+.wh-result { padding: 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); }
+.wh-result[hidden], .wh-address-row button[hidden] { display: none; }
+.wh-found { margin: 0 0 10px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.wh-found b { color: var(--text); font-weight: 650; }
+.wh-format-row { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.wh-format { height: 38px; max-width: 100%; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: 13.5px; }
+.wh-format:focus { outline: none; border-color: var(--glaze); box-shadow: 0 0 0 2px rgba(var(--glaze-rgb),.25); }
+.wh-result .rk-status:empty { display: none; }
+.wh-notes .wh-line { margin: 6px 0 0; }
 .wh-account { margin: 0 0 10px; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); }
 .wh-account > summary {
   display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; cursor: pointer; list-style: none; color: var(--text);
@@ -2504,4 +2516,9 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
   .wh-n { display: none; }
   .wh-paste-row { flex-wrap: wrap; }
   .wh-paste-row button { flex: 1; }
+  .wh-link .wh-paste-row { flex-wrap: nowrap; }
+  .wh-link .wh-paste-row button { flex: none; }
+  .wh-result .wh-address-row { flex-wrap: wrap; }
+  .wh-result .wh-address { flex: 1 0 100%; }
+  .wh-result .wh-address-row button { flex: 1; }
 }

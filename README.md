@@ -1730,10 +1730,10 @@ session's live messages still reach every copy in the room; the gate is the hone
 - Unit tests: `test/room-private.test.mjs`. Against Bluesky's own server code: the chat's
   `claude/blocks-private-worlds-tools/check-s3-pds.mjs`.
 
-## The Wheel (Dec 2026): copying a tile to another of your accounts
+## The Wheel (Dec 2026): getting a link to a tile, and copying a tile to another of your accounts
 
 The Wheel (`claude/raku-copy-tile-plan.md`, the owner's idea, Dec 15 2026) is Raku's workshop: a place in Discover, right
-under Make a tile (`raku:discover/wheel`, a wheel icon), for tools that work on your own tiles and accounts. Its first
+under Make a tile (`raku:discover/wheel`, a wheel icon), for tools that work on tiles and accounts. Its first
 tool copies one of your tiles to another of your accounts: the same tile, every file the same, at a new address (begun
 as a workaround when Colibri stopped showing tiles kept on Bluesky's servers, whose `getBlob` now redirects to Cloudflare
 R2; useful for backups, moving server, publishing under a project account).
@@ -1758,8 +1758,22 @@ R2; useful for backups, moving server, publishing under a project account).
 - `src/auth.js`: `createRecord`, `coversTileCopy`, and `keepUploads` keeping copying when an account that may copy signs
   in again for anything else. `src/config.js`: `TILE_COPY_SCOPE`, `copyScope()`, `declaredScope()` (and deploy.yml's
   line with it).
-- Unit tests: `test/copy-tile.test.mjs`. Browser check: `test/browser/check_wheel.py` (26 checks; file reads answered
+- Unit tests: `test/copy-tile.test.mjs`. Browser check: `test/browser/check_wheel.py` (both tools; file reads answered
   with a 307 to another host, as Bluesky's servers do).
+
+**Get a link to a tile** (`claude/raku-wheel-link-plan.md`, Dec 24 2026), first on the page: paste a tile's address in any
+form Raku reads, Convert, and get a link to give someone. No sign-in.
+- **The forms** (`src/tile-links.js`, no DOM or network): Raku (first every time; a tile in the front tab plays by itself),
+  lexicographer.space, webtil.es, appmosphe.re, PDSls, Taproot, the plain address. The list shows only those that fit: a
+  record that isn't a tile gets Raku only if it opens there, then the explorers. Always with the account's DID, so a link
+  survives a handle change. Open goes to a new Raku tab, or through the link message.
+- **The result** (`src/wheel-page.js` `drawLinkTool`) names the tile and its account; a missing tile gets no link; one whose
+  server doesn't answer gets the link and a line saying it wasn't checked.
+- **Private tiles and worlds** (`at:space/…`): Raku, PDSls, Taproot and the plain address (the two explorers tried with a
+  real private tile). The tool never reads them, so it says "A private tile"; it says that the link adds nobody, what the
+  other person needs, and where people are added. For another app's space, Raku is left out.
+- `src/address.js`: an `at:space/…` address inside a PDSls or Taproot link is read back, in the address box too.
+- Unit tests: `test/tile-links.test.mjs`.
 
 ## Saving a tile's state (Dec 2026): a tile post's new-tab arrows carry it
 
@@ -1870,7 +1884,8 @@ and open http://127.0.0.1:5181/.
 | `src/tabs.js` | the tabs as data (history with a state beside each place, the cap, the page address) |
 | `src/app.js` | the page: tab strip, address bar, panes, the first screen |
 | `src/picks.js`, `src/picks.baked.js` | the first screen's picks as baked by `npm run bake-picks` (`scripts/bake-picks.mjs`; banners in `public/picks/`) |
-| `src/wheel-page.js` | the Wheel in Discover: the copy tool's gallery, paste box and sheet |
+| `src/wheel-page.js` | the Wheel in Discover: the link tool; the copy tool's gallery, paste box and sheet |
+| `src/tile-links.js` | the link tool's forms: which links fit a pasted address, and what to say beside them |
 | `src/save-state.js` | saving a tile's state: the messages, what's worth carrying, the one-second question, a new tab handed its state once (no DOM) |
 | `src/copy-tile.js` | copying a tile to another of your accounts: reading, checking and uploading its files, writing its record (no DOM) |
 | `src/frame-guard.js` | refusing to run inside another site's frame |

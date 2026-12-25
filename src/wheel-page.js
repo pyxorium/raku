@@ -9,6 +9,10 @@
 // sheet ("Sign in again to allow copying tiles", copyScope()).
 //
 // The work itself is copy-tile.js (stage 1).
+//
+// Its second tool, first on the page since it takes less room (owner, Dec 24 2026; claude/raku-wheel-link-plan.md): Get a
+// link to a tile. Paste any form of a tile's address, Convert, and a list picks which app the link is for, Raku first
+// every time. No sign-in. The forms and the words are tile-links.js.
 
 import { COLLECTION, copyScope } from './config.js';
 import { parseTarget } from './address.js';
@@ -17,10 +21,11 @@ import { h, bannerCid } from './cards.js';
 import { icon } from './icons.js';
 import { openDialog, signInForm, blockedBox, avatarEl } from './signin-ui.js';
 import { copyPlan, copyTile, findCopy, blobReaderFor, CopyTileError, COPY_TILE_WORDS } from './copy-tile.js';
+import { LINK_WORDS, readForLink, linkFormats, linkNotes } from './tile-links.js';
 
 export const WHEEL_WORDS = Object.freeze({
   title: 'The Wheel',
-  intro: 'Raku’s workshop: tools for your own tiles and accounts. More will turn up here over time.',
+  intro: 'Raku’s workshop: tools for tiles and accounts. More will turn up here over time.',
   copyTitle: 'Copy a tile to another account',
   copyIntro: 'Puts a copy of one of your tiles in another of your accounts: the same tile, every file the same, at a new address. The original stays where it is, and links and posts to it keep working. Handy for a backup, for moving to another server, or for publishing under a project account.',
   copyHow: 'Choose one of your tiles below, or paste its address. Then choose which of your other accounts it goes to.',
@@ -49,10 +54,89 @@ const filesLine = (plan) => `${plan.files.length} file${plan.files.length === 1 
 /** The Wheel, drawn into Discover's centre. ctx: the page context (app.js pageContext). */
 export function drawWheel(ctx, into) {
   into.append(h('div', { class: 'dv-head' }, h('h1', {}, WHEEL_WORDS.title), h('p', { class: 'sub' }, WHEEL_WORDS.intro)));
-  const tool = h('section', { class: 'dv-part wh-tool', 'aria-labelledby': 'wh-copy-h' });
-  into.append(tool);
+  const link = h('section', { class: 'dv-part wh-tool wh-link', 'aria-labelledby': 'wh-link-h' });
+  const tool = h('section', { class: 'dv-part wh-tool wh-copy', 'aria-labelledby': 'wh-copy-h' });
+  into.append(link, tool);
+  drawLinkTool(ctx, link);
   drawCopyTool(ctx, tool);
 }
+
+// ---------- Get a link to a tile ----------
+
+function drawLinkTool(ctx, into) {
+  const { resolver, alive } = ctx;
+  const input = h('input', { type: 'text', class: 'wh-paste-input', name: 'address', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off',
+    placeholder: LINK_WORDS.placeholder, 'aria-label': LINK_WORDS.paste });
+  const status = h('p', { class: 'rk-status', role: 'status', 'aria-live': 'polite' });
+  const result = h('div', { class: 'wh-result', hidden: true });
+  let turn = 0;                                   // (only the newest Convert may draw)
+  const form = h('form', { class: 'wh-paste', onsubmit: async (e) => {
+    e.preventDefault();
+    const mine = ++turn;
+    result.hidden = true;
+    result.replaceChildren();
+    const r = readForLink(input.value);
+    if (!r.ok) { status.textContent = r.reason; return; }
+    status.textContent = LINK_WORDS.looking;
+    let out;
+    try { out = await lookUp(resolver, r); } catch (err) { out = { reason: err?.message || 'Couldn’t find that just now.' }; }
+    if (mine !== turn || !alive()) return;
+    status.textContent = out.reason || '';
+    if (!out.reason) { result.replaceChildren(...drawResult(ctx, r, out)); result.hidden = false; }
+  } }, h('label', { class: 'wh-paste-label' }, LINK_WORDS.paste),
+  h('div', { class: 'wh-paste-row' }, input, h('button', { type: 'submit', class: 'primary' }, LINK_WORDS.convert)), status);
+  into.replaceChildren(h('h2', { id: 'wh-link-h' }, icon('link', 18), LINK_WORDS.title), h('p', { class: 'wh-line' }, LINK_WORDS.intro), form, result);
+}
+
+/** What the result says it is, and what the links need: { name, by, did, plays, note } or { reason }. */
+async function lookUp(resolver, r) {
+  if (r.kind === 'private') {
+    // (its name needs a sign-in to read, so none is said; whose space it is stands in the address itself)
+    const handle = await resolver.checkedHandle(r.authority);
+    return { name: `A private ${r.what}`, by: handle ? at(handle) : r.authority };
+  }
+  const did = await resolver.didFor(r.actor);     // (no such account: said, no link)
+  const checked = resolver.checkedHandle(did);
+  const by = async () => { const hd = await checked; return hd ? at(hd) : did; };
+  let rec;
+  try { rec = r.kind === 'tile' ? await resolver.tileRecord(did, r.rkey) : await resolver.record(did, r.collection, r.rkey); } catch (err) {
+    if (err?.code === 'not-found') return { reason: err.message };
+    return { did, name: r.kind === 'tile' ? 'A tile' : 'A record', by: await by(), note: LINK_WORDS.notChecked };
+  }
+  if (r.kind === 'tile') {
+    const d = describeTile(rec);
+    return { did, name: d.ok ? d.name : 'A tile', by: await by(), plays: d.ok, note: d.ok ? '' : d.reason };
+  }
+  const v = rec.value;
+  const name = [v.title, v.name].find((x) => typeof x === 'string' && x.trim());
+  return { did, name: name ? name.trim().slice(0, 120) : 'A record', by: await by(), note: `Not a tile: a ${r.collection} record.` };
+}
+
+function drawResult(ctx, r, { name, by, did, plays, note }) {
+  const formats = linkFormats(r, { did, plays });
+  let f = formats[0];
+  const status = h('p', { class: 'rk-status', role: 'status' });
+  const field = h('input', { type: 'text', class: 'wh-address', readonly: true, 'aria-label': 'The link', onfocus: (e) => e.target.select() });
+  const select = h('select', { class: 'wh-format', 'aria-label': LINK_WORDS.format, onchange: () => { f = formats.find((x) => x.id === select.value) || formats[0]; draw(); } },
+    formats.map((x) => h('option', { value: x.id }, x.name)));
+  const open = btn('Open', () => {
+    if (f.open === 'raku') ctx.openNew(f.uri);
+    else if (f.open) ctx.linkMessage.show({ url: f.link, from: 'A link you made in the Wheel.' });
+  });
+  const notes = h('div', { class: 'wh-notes' });
+  const draw = () => {
+    field.value = f.link;
+    status.textContent = '';
+    open.hidden = !f.open;
+    notes.replaceChildren(...[note, ...linkNotes(r, f)].filter(Boolean).map((x) => h('p', { class: 'wh-line small' }, x)));
+  };
+  draw();
+  return [h('p', { class: 'wh-found' }, h('b', {}, name), h('span', {}, ` · ${by}`)),
+    h('label', { class: 'wh-format-row' }, LINK_WORDS.format, ' ', select),
+    h('div', { class: 'wh-address-row' }, field, copyButton(field, status), open), status, notes];
+}
+
+// ---------- Copy a tile to another account ----------
 
 function drawCopyTool(ctx, into) {
   const { auth, alive } = ctx;
@@ -344,10 +428,13 @@ export function openCopySheet(ctx, { record, from }) {
 
 function addressBox(uri, status) {
   const field = h('input', { type: 'text', class: 'wh-address', readonly: true, value: uri, 'aria-label': 'The tile’s address', onfocus: (e) => e.target.select() });
+  return h('div', { class: 'wh-address-row' }, field, copyButton(field, status));
+}
+function copyButton(field, status) {
   const copy = btn('Copy', async () => {
-    try { await navigator.clipboard.writeText(uri); status.textContent = ''; copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1500); } catch { field.focus(); field.select(); status.textContent = 'Press Ctrl+C to copy it.'; }
+    try { await navigator.clipboard.writeText(field.value); status.textContent = ''; copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1500); } catch { field.focus(); field.select(); status.textContent = 'Press Ctrl+C to copy it.'; }
   });
-  return h('div', { class: 'wh-address-row' }, field, copy);
+  return copy;
 }
 const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, label);
 const actions = (...b) => h('div', { class: 'actions' }, b.filter(Boolean));

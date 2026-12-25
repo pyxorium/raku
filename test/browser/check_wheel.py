@@ -11,6 +11,11 @@
 # row in red, the plain message, the leftover note, "Try this file again", which carries on without uploading the first
 # file again; no errors. Screenshots in <work>/shots (dark, light, a phone).
 #
+# Then the link tool (claude/raku-wheel-link-plan.md, Dec 24 2026): first on the page; a handle's address and the other
+# apps' links give Raku's link with the DID; the list, Copy, Open (a Raku tab, or the link message for the others); an
+# account, a missing tile and words refused; a record that isn't a tile; a server that doesn't answer; a private tile (four
+# forms, what each says, never read); another app's space (no Raku); signed out; a phone.
+#
 # Usage: python3 test/browser/check_wheel.py <work folder> <raku folder>   (needs Playwright with Chromium, esbuild, and
 #   the raku folder's node_modules with @dasl/tile-loader, the @atproto lex packages, renderer-host and rooms-lab)
 import base64, hashlib, io, json, os, shutil, subprocess, sys, time
@@ -172,8 +177,8 @@ try:
     wait_for(lambda: page.eval_on_selector('.dv-centre h1', 'e => e.textContent') == 'The Wheel', page=page)
     check('...it opens the Wheel (raku:discover/wheel), its icon a wheel', page.eval_on_selector('.dv-centre h1', 'e => e.textContent') == 'The Wheel'
           and page.eval_on_selector('.dv-src[data-source="wheel"] svg', 's => s.querySelectorAll("path").length') == 8)
-    check('...the copy tool, explained there', page.eval_on_selector('.wh-tool h2', 'e => e.textContent') == 'Copy a tile to another account'
-          and 'original stays where it is' in page.inner_text('.wh-tool'))
+    check('...the copy tool, explained there', page.eval_on_selector('.wh-copy h2', 'e => e.textContent') == 'Copy a tile to another account'
+          and 'original stays where it is' in page.inner_text('.wh-copy'))
     wait_for(lambda: len(page.query_selector_all(f'.wh-account[data-did="{T}"] .wh-card')) == 2, page=page)
     names = page.eval_on_selector_all(f'.wh-account[data-did="{T}"] .card-title', 'els => els.map(e => e.textContent)')
     check('a gallery per account: the account in use open, its tiles there', page.eval_on_selector(f'.wh-account[data-did="{T}"]', 'd => d.open') and sorted(names) == ['A mixtape', 'Thunderbird Blocks'], str(names))
@@ -188,11 +193,11 @@ try:
     page.screenshot(path=str(OUT / 'wheel-dark.png'))
 
     # the paste box
-    page.fill('.wh-paste-input', 'hello there'); page.click('.wh-paste button')
-    check('the paste box: not a tile, said plainly', 'isn’t a tile’s address' in page.inner_text('.wh-paste .rk-status'))
-    page.fill('.wh-paste-input', f'at://{C_H}/{TILE}/3n3colocube22'); page.click('.wh-paste button')
-    wait_for(lambda: 'isn’t signed in here' in page.inner_text('.wh-paste .rk-status'), page=page)
-    check('...someone else\'s tile: only your own accounts', f'@{C_H}, which isn’t signed in here' in page.inner_text('.wh-paste .rk-status'), page.inner_text('.wh-paste .rk-status'))
+    page.fill('.wh-copy .wh-paste-input', 'hello there'); page.click('.wh-copy .wh-paste button')
+    check('the paste box: not a tile, said plainly', 'isn’t a tile’s address' in page.inner_text('.wh-copy .wh-paste .rk-status'))
+    page.fill('.wh-copy .wh-paste-input', f'at://{C_H}/{TILE}/3n3colocube22'); page.click('.wh-copy .wh-paste button')
+    wait_for(lambda: 'isn’t signed in here' in page.inner_text('.wh-copy .wh-paste .rk-status'), page=page)
+    check('...someone else\'s tile: only your own accounts', f'@{C_H}, which isn’t signed in here' in page.inner_text('.wh-copy .wh-paste .rk-status'), page.inner_text('.wh-copy .wh-paste .rk-status'))
 
     # pick a tile
     page.click(f'.wh-account[data-did="{T}"] .wh-card:has-text("Thunderbird Blocks") .card-main')
@@ -274,6 +279,82 @@ try:
     wait_for(lambda: 'already has this tile' in pg2.inner_text('.rk-dialog-box') or 'Copy' == pg2.eval_on_selector('.rk-dialog .actions button.primary', 'b => b.textContent'), page=pg2)
     pg2.screenshot(path=str(OUT / 'wheel-phone-sheet.png'))
     check('a phone, the light look: the page and the sheet draw (an account that may already copy goes straight on)', pg2.query_selector('.rk-dialog-box') is not None)
+
+    # ---- Get a link to a tile ----
+    lk = new_ctx('', permissions=['clipboard-read', 'clipboard-write'])
+    p3 = lk.new_page(); p3.on('pageerror', lambda e: errors.append(str(e)))
+    p3.goto(WHEEL_URL); p3.wait_for_selector('.wh-link')
+    check('the link tool is first in the Wheel, above copying, and needs no sign-in', p3.eval_on_selector_all('.wh-tool h2', 'els => els.map(e => e.textContent)') == ['Get a link to a tile', 'Copy a tile to another account'])
+    check('...the Wheel\'s intro no longer says "your own"', 'tools for tiles and accounts' in p3.inner_text('.dv-centre .sub'))
+    box_h = lambda pg, sel: pg.eval_on_selector(sel, 'e => e.getBoundingClientRect().height')
+    def convert(pg, text):
+        pg.fill('.wh-link .wh-paste-input', text); pg.click('.wh-link .wh-paste button')
+        wait_for(lambda: pg.text_content('.wh-link .wh-paste .rk-status') != 'Looking for it…', page=pg)
+        return pg.text_content('.wh-link .wh-paste .rk-status')
+    link = lambda pg: pg.eval_on_selector('.wh-result .wh-address', 'i => i.value')
+    opts = lambda pg: pg.eval_on_selector_all('.wh-format option', 'els => els.map(e => e.textContent)')
+    shown = lambda pg: box_h(pg, '.wh-result') > 0
+    URI = f'at://{T}/{TILE}/3n3blocksblk2'
+    RLINK = 'https://raku.lexicographer.space/#t=' + quote(URI, safe='') + '&a=0'
+    check('nothing shown before Convert', not shown(p3))
+    convert(p3, f'at://{T_H}/{TILE}/3n3blocksblk2')
+    check('a handle\'s address: named, and Raku\'s link with the DID', shown(p3) and 'Thunderbird Blocks · @thunderbird.cafe' in p3.text_content('.wh-found') and link(p3) == RLINK, link(p3))
+    check('...every form for a tile, Raku first', opts(p3) == ['Raku', 'lexicographer.space', 'webtil.es', 'appmosphe.re', 'PDSls', 'Taproot', 'The plain address'], str(opts(p3)))
+    p3.screenshot(path=str(OUT / 'link-tile-dark.png'))
+    p3.click('.wh-result button:text-is("Copy")')
+    wait_for(lambda: p3.query_selector('.wh-result button:text-is("Copied")'), page=p3)
+    check('...Copy copies it', p3.evaluate('() => navigator.clipboard.readText()') == RLINK)
+    want = {'viewer': f'https://lexicographer.space/@{T}/3n3blocksblk2', 'webtiles': f'https://webtil.es/browser/#url={URI}', 'appmosphere': f'https://appmosphe.re/@{T}/3n3blocksblk2',
+            'pdsls': f'https://pdsls.dev/{URI}', 'taproot': f'https://atproto.at/uri/{URI}', 'address': URI}
+    got = {}
+    for k in want: p3.select_option('.wh-format', k); got[k] = link(p3)
+    check('...the list changes the link', got == want, str(got))
+    check('...the plain address has no Open (measured)', box_h(p3, '.wh-result button:text-is("Open")') == 0)
+    p3.select_option('.wh-format', 'pdsls'); p3.click('.wh-result button:text-is("Open")')
+    check('...Open for another app: the link message first', p3.text_content('.link-msg-url') == want['pdsls'])
+    p3.click('.link-msg .actions button:text-is("Cancel")')
+    back = {k: (convert(p3, v), link(p3) == RLINK, p3.eval_on_selector('.wh-format', 's => s.value')) for k, v in {**want, 'raku': RLINK}.items()}
+    check('every form pasted back gives Raku\'s link again, Raku chosen each time', all(v == ('', True, 'raku') for v in back.values()), str(back))
+    for text, words, what in [('hello there', 'isn’t an address', 'words'), ('', 'first', 'nothing'), (f'@{T_H}', 'That’s an account', 'an account'), (f'at://{T}/{TILE}/3n3notthere22', 'no tile at that address', 'a missing tile'),
+                              (f'at://{T}/app.bsky.feed.post', 'whole list', 'a collection'), ('at://nobody.example/ing.dasl.masl/3n3x', 'Couldn\'t find the account', 'no such account')]:
+        said = convert(p3, text)
+        check(f'refused plainly, no link left showing: {what}', words in said and not shown(p3), said)
+    RECS[T]['3n3placeplc22'] = {'$type': 'com.example.thing', 'title': 'A thing'}
+    convert(p3, f'at://{T}/com.example.thing/3n3placeplc22')
+    check('a record that isn\'t a tile and Raku can\'t open: no Raku, no tile viewers', opts(p3) == ['PDSls', 'Taproot', 'The plain address'] and 'A thing' in p3.text_content('.wh-found') and 'Not a tile' in p3.text_content('.wh-notes'), str(opts(p3)))
+    lk.unroute('https://pds.fakepds.net/**'); lk.route('https://pds.fakepds.net/**', lambda r: r.fulfill(status=500, headers={'access-control-allow-origin': '*'}, body='{}'))
+    convert(p3, f'at://{C}/{TILE}/3n3colocube22')
+    check('a server that doesn\'t answer: the link anyway, said to be unchecked', shown(p3) and opts(p3)[0] == 'Raku' and 'couldn’t check it' in p3.text_content('.wh-notes'))
+    lk.unroute('https://pds.fakepds.net/**'); lk.route('https://pds.fakepds.net/**', route)
+    # private
+    PRIV = f'at:space/{P}/cafe.thunderbird.tile.privateTile/3n4kl254z5ksz/{P}/{TILE}/3n4kl254z5ku7'
+    n = len(calls)
+    convert(p3, PRIV)
+    check('a private tile: "A private tile", whose it is, Raku\'s link', p3.text_content('.wh-found') == 'A private tile · @pyxorium.com' and link(p3) == 'https://raku.lexicographer.space/#t=' + quote(PRIV, safe='') + '&a=0', p3.text_content('.wh-found'))
+    check('...four forms', opts(p3) == ['Raku', 'PDSls', 'Taproot', 'The plain address'], str(opts(p3)))
+    check('...says the link adds nobody, what others see, where to add people', all(w in p3.text_content('.wh-notes') for w in ['adds nobody', 'This tile is private', 'Share in My tiles']))
+    check('...nothing asked of its server', not [c for c in calls[n:] if 'fakepds' in c], str(calls[n:]))
+    p3.screenshot(path=str(OUT / 'link-private-dark.png'))
+    p3.select_option('.wh-format', 'pdsls')
+    check('...PDSls: the link tried by hand, and that they need to sign in there', link(p3) == f'https://pdsls.dev/{PRIV}' and 'sign in to PDSls' in p3.text_content('.wh-notes'))
+    p3.click('.wh-result button:text-is("Open")')
+    check('...its Open keeps the address whole', p3.text_content('.link-msg-url') == f'https://pdsls.dev/{PRIV}', p3.text_content('.link-msg-url'))
+    p3.click('.link-msg .actions button:text-is("Cancel")')
+    p3.select_option('.wh-format', 'taproot')
+    check('...Taproot', link(p3) == f'https://atproto.at/uri/{PRIV}')
+    ok = []
+    for v in (f'https://pdsls.dev/{PRIV}', f'https://atproto.at/uri/{PRIV}'): convert(p3, v); ok.append(link(p3) == 'https://raku.lexicographer.space/#t=' + quote(PRIV, safe='') + '&a=0')
+    check('...a private link copied from either is read back', ok == [True, True])
+    convert(p3, f'at:space/{P}/com.example.space/k1/{P}/com.example.note/n1')
+    check('another app\'s space: Raku left out', opts(p3) == ['PDSls', 'Taproot', 'The plain address'] and 'the app the space belongs to' in p3.text_content('.wh-notes'), str(opts(p3)))
+    convert(p3, f'at://{T}/{TILE}/3n3blocksblk2'); tabs0 = len(p3.query_selector_all('[role=tab]'))
+    p3.click('.wh-result button:text-is("Open")')
+    wait_for(lambda: quote(URI, safe='') in p3.evaluate('() => location.hash'), page=p3)
+    check('Open for Raku: a new Raku tab with the tile', quote(URI, safe='') in p3.evaluate('() => location.hash') and quote('raku:discover/wheel', safe='') in p3.evaluate('() => location.hash'), p3.evaluate('() => location.hash'))
+    p4 = new_ctx('', color_scheme='light', viewport={'width': 390, 'height': 844}).new_page(); p4.on('pageerror', lambda e: errors.append(str(e)))
+    p4.goto(WHEEL_URL); p4.wait_for_selector('.wh-link'); convert(p4, PRIV)
+    check('a phone: the result fits the width', p4.eval_on_selector('.wh-result', 'e => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth'))
+    p4.screenshot(path=str(OUT / 'link-phone-light.png'))
 
     check('no errors on the page', not errors, '; '.join(errors)[:300])
     b.close()

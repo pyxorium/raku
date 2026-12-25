@@ -215,6 +215,7 @@ export function parsePost(input) {
 //   at://<did or handle>/<collection>          kind 'collection'   (ing.dasl.masl: the account's tiles, as before)
 // Explorer links are read back to the AT URI they carry, then taken as if it had been typed:
 //   https://pdsls.dev/at://…  https://pds.ls/at://…  https://atproto.at/uri/at://…
+//   (and at:space/… in the same places, a private tile or world, since Dec 24 2026)
 // A profile link on its own, https://<any app>/profile/<did or handle>, is that account's tiles (OL2).
 // Collection names (NSIDs): dot-separated, at least three parts, a letter-led last part.
 const NSID = /^(?=.{5,317}$)[a-zA-Z]([a-zA-Z0-9-]{0,62}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,62}[a-zA-Z0-9])?)+\.[a-zA-Z][a-zA-Z0-9]{0,62}$/;
@@ -340,7 +341,9 @@ function otherRecord(s) {
   return { ok: true, kind: 'record', actor: a.actor, collection, rkey, uri: `at://${a.actor}/${collection}/${rkey}` };
 }
 
-// The AT URI inside an explorer's link or a webtil.es link, or null when the link isn't one.
+// The AT URI inside an explorer's link or a webtil.es link, or null when the link isn't one. The explorers read private
+// spaces too (tried with a private tile, Dec 24 2026, claude/raku-wheel-link-plan.md), so an at:space/… address inside
+// one of theirs is read back as well.
 function carriedAtUri(u) {
   const host = u.hostname.toLowerCase();
   if (WEBTILES_HOSTS.has(host)) {
@@ -351,9 +354,10 @@ function carriedAtUri(u) {
   if (!ex || !u.pathname.startsWith(ex.prefix)) return null;
   let rest;
   try { rest = decodeURIComponent(u.pathname.slice(ex.prefix.length)); } catch { return null; }
-  return /^at:\/\//i.test(rest) ? rest : null;
+  return /^at:(\/\/|space\/)/i.test(rest) ? rest : null;
 }
-function linkAtUri(s) {
+/** The address a PDSls, Taproot or webtil.es link carries (at://…, or at:space/… from the first two), or null. */
+export function linkAtUri(s) {
   let u;
   try { u = new URL(s); } catch { return null; }
   return u.protocol === 'https:' || u.protocol === 'http:' ? carriedAtUri(u) : null;
