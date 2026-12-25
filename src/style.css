@@ -2465,11 +2465,15 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
 /* its link tool (claude/raku-wheel-link-plan.md, Dec 24 2026): the result under the paste box */
 .wh-link { margin-bottom: 28px; }
 .wh-link .wh-paste { margin-bottom: 6px; }
-.wh-result { padding: 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); }
+.wh-result { display: flex; flex-direction: column; padding: 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); }
 .wh-result[hidden], .wh-address-row button[hidden] { display: none; }
-.wh-found { margin: 0 0 10px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.wh-result .wh-address-row { margin: 0 0 10px; }
+.wh-result-foot { display: flex; align-items: center; gap: 16px; }
+.wh-found { flex: 1; min-width: 0; display: flex; margin: 0; color: var(--muted); font-size: 14px; white-space: pre; }
+.wh-found b, .wh-found span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wh-found span { flex: none; max-width: 60%; }
 .wh-found b { color: var(--text); font-weight: 650; }
-.wh-format-row { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.wh-format-row { flex: none; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .wh-format { height: 38px; max-width: 100%; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: 13.5px; }
 .wh-format:focus { outline: none; border-color: var(--glaze); box-shadow: 0 0 0 2px rgba(var(--glaze-rgb),.25); }
 .wh-result .rk-status:empty { display: none; }
@@ -2518,7 +2522,10 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
   .wh-paste-row button { flex: 1; }
   .wh-link .wh-paste-row { flex-wrap: nowrap; }
   .wh-link .wh-paste-row button { flex: none; }
-  .wh-result .wh-address-row { flex-wrap: wrap; }
+  .wh-result .wh-address-row { flex-wrap: wrap; margin: 0; }
+  .wh-result-foot { order: -1; display: block; }
+  .wh-found { display: block; margin: 0 0 10px; white-space: normal; overflow-wrap: anywhere; }
+  .wh-format-row { margin: 0 0 8px; }
   .wh-result .wh-address { flex: 1 0 100%; }
   .wh-result .wh-address-row button { flex: 1; }
 }

@@ -301,6 +301,17 @@ try:
     check('a handle\'s address: named, and Raku\'s link with the DID', shown(p3) and 'Thunderbird Blocks · @thunderbird.cafe' in p3.text_content('.wh-found') and link(p3) == RLINK, link(p3))
     check('...every form for a tile, Raku first', opts(p3) == ['Raku', 'lexicographer.space', 'webtil.es', 'appmosphe.re', 'PDSls', 'Taproot', 'The plain address'], str(opts(p3)))
     p3.screenshot(path=str(OUT / 'link-tile-dark.png'))
+    BOXES = '''() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, m: (b.top + b.bottom) / 2 }; };
+      return { res: r('.wh-result'), addr: r('.wh-result .wh-address'), copy: r('.wh-result .wh-address-row button'), name: r('.wh-found'), sel: r('.wh-format') }; }'''
+    def two_rows(x): return abs(x['addr']['m'] - x['copy']['m']) < 2 and x['addr']['b'] < x['sel']['t'] and abs(x['name']['m'] - x['sel']['m']) < 2 and x['name']['r'] < x['sel']['l'] and x['sel']['r'] <= x['res']['r']
+    bx = p3.evaluate(BOXES)
+    check('...two rows on a computer: the link, Copy and Open; under them the name on the left, the list on the right', two_rows(bx), str(bx))
+    RECS[T]['3n3longname22'] = tile('A tile with a very long name that goes on and on ' * 3, (9, 9, 9))
+    convert(p3, f'at://{T}/{TILE}/3n3longname22')
+    bx = p3.evaluate(BOXES)
+    check('...a long name is cut short, the account and the list keep their room', two_rows(bx) and p3.eval_on_selector('.wh-found b', 'e => e.scrollWidth > e.clientWidth') and p3.eval_on_selector('.wh-found span', 'e => e.scrollWidth <= e.clientWidth'), str(bx))
+    p3.screenshot(path=str(OUT / 'link-long-dark.png'))
+    convert(p3, f'at://{T_H}/{TILE}/3n3blocksblk2')
     p3.click('.wh-result button:text-is("Copy")')
     wait_for(lambda: p3.query_selector('.wh-result button:text-is("Copied")'), page=p3)
     check('...Copy copies it', p3.evaluate('() => navigator.clipboard.readText()') == RLINK)
@@ -354,6 +365,8 @@ try:
     p4 = new_ctx('', color_scheme='light', viewport={'width': 390, 'height': 844}).new_page(); p4.on('pageerror', lambda e: errors.append(str(e)))
     p4.goto(WHEEL_URL); p4.wait_for_selector('.wh-link'); convert(p4, PRIV)
     check('a phone: the result fits the width', p4.eval_on_selector('.wh-result', 'e => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth'))
+    bx = p4.evaluate(BOXES)
+    check('...the name first there, then the list, then the link', bx['name']['b'] <= bx['sel']['t'] and bx['sel']['b'] <= bx['addr']['t'] and bx['addr']['b'] <= bx['copy']['t'], str(bx))
     p4.screenshot(path=str(OUT / 'link-phone-light.png'))
 
     check('no errors on the page', not errors, '; '.join(errors)[:300])

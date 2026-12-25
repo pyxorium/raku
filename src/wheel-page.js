@@ -131,9 +131,12 @@ function drawResult(ctx, r, { name, by, did, plays, note }) {
     notes.replaceChildren(...[note, ...linkNotes(r, f)].filter(Boolean).map((x) => h('p', { class: 'wh-line small' }, x)));
   };
   draw();
-  return [h('p', { class: 'wh-found' }, h('b', {}, name), h('span', {}, ` · ${by}`)),
-    h('label', { class: 'wh-format-row' }, LINK_WORDS.format, ' ', select),
-    h('div', { class: 'wh-address-row' }, field, copyButton(field, status), open), status, notes];
+  // (owner, Dec 24: two rows on a computer, the link on top, the name and the list under it, so the open list falls below;
+  // a phone shows the name and the list first, style.css)
+  return [h('div', { class: 'wh-address-row' }, field, copyButton(field, status), open),
+    h('div', { class: 'wh-result-foot' }, h('p', { class: 'wh-found', title: `${name} · ${by}` }, h('b', {}, name), h('span', {}, ` · ${by}`)),
+      h('label', { class: 'wh-format-row' }, LINK_WORDS.format, ' ', select)),
+    status, notes];
 }
 
 // ---------- Copy a tile to another account ----------
