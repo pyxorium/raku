@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTarget } from '../src/address.js';
-import { TALKS_TO, EXCEPTION, MESSAGES_LINE, NO_ACCOUNT_LINE, SAVES_LINE } from '../src/about-page.js';
+import { TALKS_TO, EXCEPTION, WEBRTC_EXCEPTION, WEBRTC_TESTING, PROMISES_FINE_PRINT, MESSAGES_LINE, NO_ACCOUNT_LINE, SAVES_LINE } from '../src/about-page.js';
 import { TYPEAHEAD_URL } from '../src/typeahead.js';
 import { SIGNIN_PROMISE, PLC_DIRECTORY, HIDE_LIST_URL, SEARCH, RECENT, TILE_LOAD_DOMAIN, TABLES, ROOMS, MADE_BY, SOURCE_CODE, BLOG_POST, TILE_POPUPS } from '../src/config.js';
 
@@ -32,6 +32,16 @@ test("the exception (owner's wording, Oct 22) matches the decision on tiles' new
   assert.equal(TILE_POPUPS, true, 'if new windows are ever blocked, the About page must change too');
   assert.equal(MADE_BY, 'thunderbird.cafe');
   assert.equal(SOURCE_CODE, 'https://github.com/pyxorium/raku');
+});
+
+test('the second exception, WebRTC in Firefox (Dec 24 2026): what could get out, what stays out of reach, dated, never "safe"', () => {
+  assert.match(WEBRTC_EXCEPTION, /WebRTC/);
+  assert.match(WEBRTC_EXCEPTION, /your IP address, or what you type into the tile/);
+  assert.match(WEBRTC_EXCEPTION, /can’t reach your account, your shelf or your other tiles/);
+  assert.match(WEBRTC_EXCEPTION, /Safari to be like Firefox, but haven’t tested it/);
+  assert.match(WEBRTC_TESTING, /December 2026/);
+  assert.match(PROMISES_FINE_PRINT, /WebRTC, the second exception above/);
+  for (const line of [WEBRTC_EXCEPTION, WEBRTC_TESTING, PROMISES_FINE_PRINT]) assert.doesNotMatch(line, /\bsafe\b/i);
 });
 
 test('the Messages line says when the button shows, and the page links to the blog post (Oct 23)', () => {

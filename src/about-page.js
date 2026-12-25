@@ -1,6 +1,6 @@
 // About Raku (raku:about; going-public plan, Q134, claude/raku-launch-plan.md): what Raku is, what it keeps in
-// this browser, who it talks to and why, how tiles are kept in their box (with the one exception: a tile's
-// links in a new tab, Q133), and how to report a tile. A page inside a tab, like Your shelf; linked from the
+// this browser, who it talks to and why, how tiles are kept in their box (with the two exceptions: a tile's
+// links in a new tab, Q133, and WebRTC in Firefox), and how to report a tile. A page inside a tab, like Your shelf; linked from the
 // first screen's last line, the account menu and Discover's right column.
 //
 // Keep it true: when Raku starts talking to another server, or keeps something new in the browser, this page
@@ -46,7 +46,7 @@ export const GAMES_LINE = 'A tile you play learns which account is playing (its 
 // What Raku promises a game (claude/ship-captain-crew-plan.md, SC15, SC32): the fine print behind "Raku blocks this game
 // from the network", linked from the list above the game (checked Dec 22 2026: no browser has the policy that would close it).
 export const PROMISES_LINE = 'Some games carry a file saying what they ask of Raku and what they promise (Ship, Captain, and Crew is the first shown this way). Raku checks that file, and says above the game what it promises in return.';
-export const PROMISES_FINE_PRINT = 'In Firefox and Safari, one way out isn’t fully closed yet: WebRTC, the part of a browser made for calls. Those browsers don’t give Raku a way to shut it off inside a tile. Ship, Captain, and Crew doesn’t use it.';
+export const PROMISES_FINE_PRINT = 'In Firefox, and probably Safari, one way out isn’t closed yet: WebRTC, the second exception above. Ship, Captain, and Crew doesn’t use it.';
 
 /** Play here (Nov 2026): when a tile runs on Discover. */
 // "You don't need an account" (since WP11, Nov 2026: one sign-in, tile posts; the promise word for word).
@@ -56,6 +56,10 @@ export const ARTICLE_LINE = 'The exception: in posts made of tiles (articles, su
 export const PLAY_LINE = 'A tile runs only when you open it, or press Play here on a tile post (or, if you turn on Autoplay, when a tile post has been on screen a moment: it is off unless you turn it on, a tile that starts by itself gets the keys only when you click it, and browsers hold back its sound until then); one plays in a post at a time, and it stops when you scroll away from it.';
 
 export const EXCEPTION = 'a tile can open a link in a new tab when you click it, and that link could carry information about what you did in the tile. It’s the same as clicking a link on any web page, so use the same care.';
+
+// WebRTC (claude/tile-watch-blog-notes.md, TB1; tested Dec 2026 from outside, claude/tile-watch-plan.md). Never "safe".
+export const WEBRTC_EXCEPTION = 'a tile could use WebRTC, the part of a browser made for voice and video calls, to contact another server. That could share your IP address, or what you type into the tile. It can’t reach your account, your shelf or your other tiles. Firefox doesn’t give hosts like Raku a way to shut this off inside a tile. In Chrome and Edge, Raku jams it shut before the tile starts. We expect Safari to be like Firefox, but haven’t tested it.';
+export const WEBRTC_TESTING = 'We tested Firefox in December 2026 and are still testing. As always, don’t type anything private into a tile you don’t trust.';
 
 /** Installing Raku (stage 9, S3): the steps for each kind of browser, [where, how]. */
 export const INSTALL_STEPS = Object.freeze([
@@ -100,7 +104,7 @@ export function drawAbout(ctx) {
     sect('How tiles are kept in their box',
       h('ul', {},
         h('li', {}, 'Every tile runs on its own address, apart from Raku and from other tiles. It can’t read your shelf, your sign-in, or another tile.'),
-        h('li', {}, 'A tile can’t reach the internet on its own: no fetching, no pictures from elsewhere, no tracking pixels. What it shows comes from its author’s account.'),
+        h('li', {}, 'A tile can’t reach the internet on its own: no fetching, no pictures from elsewhere, no tracking pixels. What it shows comes from its author’s account. (Two exceptions are below.)'),
         h('li', {}, MESSAGES_LINE),
         h('li', {}, GAMES_LINE),
         h('li', {}, SAVES_LINE),
@@ -108,7 +112,10 @@ export function drawAbout(ctx) {
         h('li', {}, PLAY_LINE),
         h('li', {}, ARTICLE_LINE),
         h('li', {}, 'Raku asks for your microphone only when you unmute in a room, and for your screen only when you choose to share it.')),
-      h('div', { class: 'ab-exception' }, h('b', {}, 'One exception:'), ` ${EXCEPTION}`)),
+      h('div', { class: 'ab-exception' }, h('b', {}, 'Two exceptions:'),
+        h('ul', {},
+          h('li', {}, h('b', {}, 'Links:'), ` ${EXCEPTION}`),
+          h('li', {}, h('b', {}, 'WebRTC, in Firefox:'), ` ${WEBRTC_EXCEPTION} ${WEBRTC_TESTING}`)))),
     h('section', { class: 'ab-part', 'data-part': 'promises' }, h('h2', {}, 'What Raku promises a game'),
       h('p', {}, PROMISES_LINE),
       h('p', {}, h('b', {}, '“Raku blocks this game from the network”:'), ` ${PROMISES_FINE_PRINT}`),
