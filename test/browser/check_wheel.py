@@ -299,7 +299,7 @@ try:
     check('nothing shown before Convert', not shown(p3))
     convert(p3, f'at://{T_H}/{TILE}/3n3blocksblk2')
     check('a handle\'s address: named, and Raku\'s link with the DID', shown(p3) and 'Thunderbird Blocks · @thunderbird.cafe' in p3.text_content('.wh-found') and link(p3) == RLINK, link(p3))
-    check('...every form for a tile, Raku first', opts(p3) == ['Raku', 'lexicographer.space', 'webtil.es', 'appmosphe.re', 'PDSls', 'Taproot', 'The plain address'], str(opts(p3)))
+    check('...every form for a tile, Raku first', opts(p3) == ['Raku', 'lexicographer.space', 'appmosphe.re', 'PDSls', 'Taproot', 'The plain address'], str(opts(p3)))
     p3.screenshot(path=str(OUT / 'link-tile-dark.png'))
     BOXES = '''() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, m: (b.top + b.bottom) / 2 }; };
       return { res: r('.wh-result'), addr: r('.wh-result .wh-address'), copy: r('.wh-result .wh-address-row button'), name: r('.wh-found'), sel: r('.wh-format') }; }'''
@@ -315,7 +315,7 @@ try:
     p3.click('.wh-result button:text-is("Copy")')
     wait_for(lambda: p3.query_selector('.wh-result button:text-is("Copied")'), page=p3)
     check('...Copy copies it', p3.evaluate('() => navigator.clipboard.readText()') == RLINK)
-    want = {'viewer': f'https://lexicographer.space/@{T}/3n3blocksblk2', 'webtiles': f'https://webtil.es/browser/#url={URI}', 'appmosphere': f'https://appmosphe.re/@{T}/3n3blocksblk2',
+    want = {'viewer': f'https://lexicographer.space/@{T}/3n3blocksblk2', 'appmosphere': f'https://appmosphe.re/@{T}/3n3blocksblk2',
             'pdsls': f'https://pdsls.dev/{URI}', 'taproot': f'https://atproto.at/uri/{URI}', 'address': URI}
     got = {}
     for k in want: p3.select_option('.wh-format', k); got[k] = link(p3)
@@ -324,7 +324,7 @@ try:
     p3.select_option('.wh-format', 'pdsls'); p3.click('.wh-result button:text-is("Open")')
     check('...Open for another app: the link message first', p3.text_content('.link-msg-url') == want['pdsls'])
     p3.click('.link-msg .actions button:text-is("Cancel")')
-    back = {k: (convert(p3, v), link(p3) == RLINK, p3.eval_on_selector('.wh-format', 's => s.value')) for k, v in {**want, 'raku': RLINK}.items()}
+    back = {k: (convert(p3, v), link(p3) == RLINK, p3.eval_on_selector('.wh-format', 's => s.value')) for k, v in {**want, 'raku': RLINK, 'an old webtil.es link': f'https://webtil.es/browser/#url={URI}'}.items()}
     check('every form pasted back gives Raku\'s link again, Raku chosen each time', all(v == ('', True, 'raku') for v in back.values()), str(back))
     for text, words, what in [('hello there', 'isn’t an address', 'words'), ('', 'first', 'nothing'), (f'@{T_H}', 'That’s an account', 'an account'), (f'at://{T}/{TILE}/3n3notthere22', 'no tile at that address', 'a missing tile'),
                               (f'at://{T}/app.bsky.feed.post', 'whole list', 'a collection'), ('at://nobody.example/ing.dasl.masl/3n3x', 'Couldn\'t find the account', 'no such account')]:

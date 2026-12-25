@@ -1764,7 +1764,8 @@ R2; useful for backups, moving server, publishing under a project account).
 **Get a link to a tile** (`claude/raku-wheel-link-plan.md`, Dec 24 2026), first on the page: paste a tile's address in any
 form Raku reads, Convert, and get a link to give someone. No sign-in.
 - **The forms** (`src/tile-links.js`, no DOM or network): Raku (first every time; a tile in the front tab plays by itself),
-  lexicographer.space, webtil.es, appmosphe.re, PDSls, Taproot, the plain address. The list shows only those that fit: a
+  lexicographer.space, appmosphe.re, PDSls, Taproot, the plain address (not webtil.es, whose tile page is gone; its old
+  links are still read). The list shows only those that fit: a
   record that isn't a tile gets Raku only if it opens there, then the explorers. Always with the account's DID, so a link
   survives a handle change. Open goes to a new Raku tab, or through the link message.
 - **The result** (`src/wheel-page.js` `drawLinkTool`) names the tile and its account; a missing tile gets no link; one whose

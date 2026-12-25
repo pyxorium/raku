@@ -19,11 +19,13 @@ test('a tile: every form, Raku first, always with the DID; each pasted back is t
   const r = readForLink('at://thunderbird.cafe/ing.dasl.masl/3n3vbeimuc2ai');
   assert.deepEqual([r.kind, r.actor], ['tile', 'thunderbird.cafe']);
   const fs = linkFormats(r, { did: T });
-  assert.deepEqual(ids(fs), ['raku', 'viewer', 'webtiles', 'appmosphere', 'pdsls', 'taproot', 'address']);
+  assert.deepEqual(ids(fs), ['raku', 'viewer', 'appmosphere', 'pdsls', 'taproot', 'address']);
   for (const f of fs) {
     assert.doesNotMatch(f.link, /@?thunderbird\.cafe/);
     assert.deepEqual(readForLink(f.link), { ok: true, kind: 'tile', actor: T, collection: 'ing.dasl.masl', rkey: '3n3vbeimuc2ai' }, f.id);
   }
+  assert.ok(!fs.some((f) => /webtil\.es/.test(f.link)), 'webtil.es’s tile page is gone (Dec 24)');
+  assert.equal(readForLink(`https://webtil.es/browser/#url=${TILE}`).actor, T, '...but its old links are still read');
   assert.deepEqual(fs.filter((f) => !f.open).map((f) => f.id), ['address']);
   assert.deepEqual(ids(linkFormats(r, { did: T, plays: false })), ['pdsls', 'taproot', 'address'], 'a tile Raku can’t run');
 });

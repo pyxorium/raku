@@ -4,7 +4,9 @@
 // Paste an address in any form Raku reads; out come the links that fit it, Raku's first every time (owner). A private
 // tile or world (at:space/…) gets only the apps that read spaces: Raku, PDSls and Taproot (both tried with a real private
 // tile, Dec 24: signed out they ask you to sign in; signed in as someone added, they show it). lexicographer.space has no
-// sign-in, and webtil.es and appmosphe.re show no sign of reading spaces, so they're left out. A link adds nobody to a space.
+// sign-in, and appmosphe.re shows no sign of reading spaces, so they're left out. A link adds nobody to a space.
+// webtil.es isn't offered (owner, Dec 24): its /browser/ page, which opened a tile from its address, is gone. Its old links
+// are still read when pasted, since the tile's address is inside them.
 
 import { COLLECTION, PRIVATE_WORLDS, RECORD_APPS, WORLDS, explorerLink } from './config.js';
 import { parseTarget, linkAtUri, opensHere, shareLink } from './address.js';
@@ -19,7 +21,7 @@ export const LINK_WORDS = Object.freeze({
   format: 'Link for',
   looking: 'Looking for it…',
   empty: 'Paste a tile’s address first.',
-  notAddress: 'That isn’t an address this can turn into a link. Paste a tile’s at:// address, or a link to it from Raku, lexicographer.space, webtil.es, appmosphe.re, PDSls or Taproot.',
+  notAddress: 'That isn’t an address this can turn into a link. Paste a tile’s at:// address, or a link to it from Raku, lexicographer.space, appmosphe.re, PDSls or Taproot.',
   account: 'That’s an account, not a tile. Paste the address of one of its tiles.',
   collection: 'That’s a whole list of records, not one of them. Paste the address of a single tile.',
   space: 'That’s a private space, not something in it. Paste the address of the tile inside it.',
@@ -81,7 +83,6 @@ export function linkFormats(r, { did = null, plays = true } = {}) {
   if (raku) out.push({ id: 'raku', name: 'Raku', link: shareLink(uri), open: 'raku' });
   if (r.kind === 'tile' && plays) {
     out.push({ id: 'viewer', name: 'lexicographer.space', link: `https://lexicographer.space/@${did}/${r.rkey}`, open: 'outside' },
-      { id: 'webtiles', name: 'webtil.es', link: `https://webtil.es/browser/#url=${uri}`, open: 'outside' },
       { id: 'appmosphere', name: 'appmosphe.re', link: `https://appmosphe.re/@${did}/${r.rkey}`, open: 'outside' });
   }
   for (const a of RECORD_APPS) out.push({ id: a.id, name: a.name, link: explorerLink(a, uri), open: 'outside' });
