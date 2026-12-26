@@ -637,6 +637,21 @@ export const PUB_SEARCH = Object.freeze({
   // Search, round 2 (Dec 21 2026): dates (pub search's since, keyword mode only), days back for each.
   ranges: Object.freeze({ week: 7, month: 31, year: 366 }),
   rangeNames: Object.freeze({ '': 'Any time', week: 'Past week', month: 'Past month', year: 'Past year' }),
+  // The search help card (claude/search-help-card-build-prompt.md, Dec 26 2026): what the "?" beside the search box shows.
+  // Each row: what to type (code) or the control to press (name), then the words. pub search's syntax as its code reads it
+  // (backend/src/server/search.zig, Dec 23 2026); add a row, and shorten notYet, when pub search gains something.
+  help: Object.freeze({
+    title: 'Searching standard.site posts',
+    rows: Object.freeze([
+      { code: 'tiles games', text: 'Either word. The last word is prefix-searched (truncated) if it\u2019s three letters or more. Quote a word to match it exactly.' },
+      { code: '"web tiles"', text: 'Exact phrase: those words side by side, in that order.' },
+      { code: '"tiles" "leaflet"', text: 'Both words. Quoted words are required, so quotes are how to say AND.' },
+      { code: '@handle tiles', text: 'Only that person\u2019s posts.' },
+      { name: 'The date row', text: 'Past week, month or year narrows by date.' },
+      { name: 'Tagged webtiles', text: 'Posts tagged webtiles (a hint, not proof a tile is inside).' },
+    ].map(Object.freeze)),
+    notYet: 'Not yet: AND, NOT, title-only or sorting by date. Quotes, dates and tags search by the words themselves, not their meaning. Tile search: plain words only.',
+  }),
 });
 // "Start tiles in articles" (claude/webquilt-view-patch-plan.md, SV7): tiles in articles (posts made of tiles, such as
 // webquilt posts) that only draw themselves start by themselves, without a card. On unless turned off, remembered in

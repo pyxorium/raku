@@ -344,6 +344,20 @@ test('keyword mode when a tag, a date or a quote needs it; hybrid otherwise', ()
   assert.equal(pubMode({ tag: 'webtiles' }), 'keyword');
 });
 
+test('the search help card: its title, six rows as data, what is not there yet; and the search box names standard.site', () => {
+  const { title, rows, notYet } = PUB_SEARCH.help;
+  assert.equal(title, 'Searching standard.site posts');
+  assert.deepEqual(rows.map((r) => r.code || r.name), ['tiles games', '"web tiles"', '"tiles" "leaflet"', '@handle tiles', 'The date row', 'Tagged webtiles']);
+  for (const r of rows) assert.ok(r.text && !r.code !== !r.name, 'each row has its words, and either code or a name');
+  assert.match(rows[0].text, /prefix-searched \(truncated\) if it\u2019s three letters or more/);
+  assert.match(notYet, /^Not yet: AND, NOT, title-only or sorting by date\./);
+  // the examples do what the card says: quotes mean keyword mode, bare words don't
+  assert.deepEqual(rows.filter((r) => r.code).map((r) => pubMode({ text: r.code })), ['hybrid', 'keyword', 'keyword', 'hybrid']);
+  const src = readFileSync(new URL('../src/discover.js', import.meta.url), 'utf8');
+  assert.ok(src.includes("placeholder: 'Search tiles and standard.site posts'"));
+  assert.ok(!src.includes('Search tiles and posts'));
+});
+
 test('pub search is asked with the author, the date and the mode', async () => {
   await searchPubs('@zat.dev up', { fetchImpl: answer(PUBS.none) });
   assert.deepEqual(Object.fromEntries(new URL(answer.last).searchParams), { q: 'up', mode: 'hybrid', author: 'zat.dev', format: 'v2', limit: '20' });

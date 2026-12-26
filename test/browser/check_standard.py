@@ -10,7 +10,8 @@
 # link's card. Search: the Tiles / Posts switch (remembered), the counts, the empty side pointing across, pub search's
 # posts as article rows (the publication left out), More, the platform filter and "Tagged webtiles", a row opening the
 # post in the reader, a site learned from the results opening a pasted link; round 2: the date row (since, keyword
-# mode, its note), Newest first, an @handle as an author chip, a quoted phrase; the light look and a phone. Tiles don't
+# mode, its note), Newest first, an @handle as an author chip, a quoted phrase; the search help card (Dec 26 2026: the
+# "?" left of the magnifier, Escape, a click outside, the focus, its rows, its link); the light look and a phone. Tiles don't
 # run here (screens only); "Start tiles in articles" is off here, so a view tile shows its card.
 #
 # Usage: python3 test/browser/check_standard.py <work folder>
@@ -338,7 +339,7 @@ try:
         sent = parse_qs(urlparse([c for c in calls if 'api.pub-search.waow.tech' in c][-1]).query)
         check('...sent as the author filter, the words without it', sent.get('author') == ['paperpilot.dev'] and sent.get('q') == ['webtiles'], str(sent))
         page.click(f'{F} .dv-chip-author')
-        check('...taking the chip off searches the words alone', wait_for(lambda: not page.is_visible(f'{F} .dv-chip-author') and page.evaluate(f"document.querySelectorAll('{rows}').length") == 5, 10))
+        check('...taking the chip off searches the words alone', wait_for(lambda: not page.is_visible(f'{F} .dv-chip-author') and page.evaluate(f"document.querySelectorAll('{rows}').length") in (5, 6), 10))   # (6 when More loads by itself)
         go('"web tiles"')
         check('a quoted phrase: keyword mode, said under the filters', wait_for(lambda: page.is_visible(f'{F} .dv-post-note') and 'quoted phrase' in page.inner_text(f'{F} .dv-post-note'), 10)
               and parse_qs(urlparse([c for c in calls if 'api.pub-search.waow.tech' in c][-1]).query).get('mode') == ['keyword'])
@@ -351,6 +352,47 @@ try:
         check('a post row opens the post in Raku\'s reader', wait_for(lambda: page.input_value('.addr') == gallery['uri'] and page.inner_text(f'{F} .wq-title') == 'A Live Gallery of Every Web Tile', 15), page.input_value('.addr'))
         go('https://paperpilot.dev/garden/webtiles')
         check('a site learned from the results: its pasted link opens the post', wait_for(lambda: page.input_value('.addr') == paper['uri'] and page.is_visible(f'{F} .wq-text'), 15), page.input_value('.addr'))
+
+        # 7b. the search help card
+        go('webtiles')
+        wait_for(lambda: page.evaluate(f"document.querySelectorAll('{rows}').length") >= 5, 10)
+        hb, hc = f'{F} .dv-help-btn', f'{F} .dv-help'
+        focus_in = lambda sel: page.evaluate("s => !!document.activeElement && !!document.activeElement.closest(s)", sel)
+        check('the search box says "Search tiles and standard.site posts"', page.get_attribute(f'{F} .dv-q', 'placeholder') == 'Search tiles and standard.site posts')
+        bx, gx, qx = (page.eval_on_selector(s, 'e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.width, r.height]; }') for s in (hb, f'{F} .dv-go', f'{F} .dv-q'))
+        check('a round "?", named Search help, between the box and the magnifier', page.text_content(hb) == '?' and page.get_attribute(hb, 'aria-label') == 'Search help' and qx[1] <= bx[0] and bx[1] <= gx[0] and bx[2] == bx[3], str((qx, bx, gx)))
+        check('...the card closed until asked', not page.is_visible(hc) and page.get_attribute(hb, 'aria-expanded') == 'false')
+        n1 = len([c for c in calls if 'pub-search' in c])
+        page.click(hb)
+        check('...a click opens it, the focus inside', page.is_visible(hc) and page.get_attribute(hb, 'aria-expanded') == 'true' and focus_in('.dv-help'))
+        check('...its title and six rows', page.text_content(f'{hc} h2') == 'Searching standard.site posts'
+              and page.evaluate(f"[...document.querySelectorAll('{hc} dt')].map(e => e.textContent).join('|')") == 'tiles games|"web tiles"|"tiles" "leaflet"|@handle tiles|The date row|Tagged webtiles')
+        check('...what isn\'t there yet, at the bottom', 'Not yet: AND, NOT' in page.text_content(hc))
+        on_top = f"(() => {{ const r = document.querySelector('{hc}').getBoundingClientRect(); return [.1, .5, .9].every(k => document.elementFromPoint(r.left + r.width / 2, r.top + r.height * k)?.closest('.dv-help')); }})()"
+        check('...over the results, nothing showing through', page.evaluate(on_top))
+        page.screenshot(path=str(OUT / 'std-help-dark.png'))
+        page.keyboard.press('Escape')
+        check('...Escape closes it, the focus back on the "?"', not page.is_visible(hc) and focus_in('.dv-help-btn') and page.input_value(f'{F} .dv-q') == 'webtiles')
+        page.click(hb); page.click(hb)
+        check('...the "?" again closes it', not page.is_visible(hc) and focus_in('.dv-help-btn'))
+        page.click(hb); page.keyboard.press('Shift+Tab'); page.keyboard.press('Shift+Tab'); page.keyboard.press('Shift+Tab')
+        in_box = focus_in('.dv-q'); page.keyboard.press('Escape')
+        check('...Escape from the search box closes it without emptying the box', in_box and not page.is_visible(hc) and page.input_value(f'{F} .dv-q') == 'webtiles', f'in the box: {in_box}')
+        page.click(hb); page.mouse.click(4, page.viewport_size['height'] - 4)
+        check('...a click outside closes it, the focus back on the "?"', not page.is_visible(hc) and focus_in('.dv-help-btn'))
+        page.click(hb); page.click(f'{F} .dv-q')
+        check('...a click in the search box closes it and stays in the box', not page.is_visible(hc) and focus_in('.dv-q'))
+        page.click(hb); page.click(f'{hc} .linkish')
+        check('...pub search opens through the link message', wait_for(lambda: page.is_visible('.link-msg'), 5) and 'pub-search.waow.tech' in page.inner_text('.link-msg'))
+        page.keyboard.press('Escape')
+        check('...Escape closes the link message first, the card still open', wait_for(lambda: not page.is_visible('.link-msg'), 3) and page.is_visible(hc))
+        page.keyboard.press('Escape')
+        check('...then the card', not page.is_visible(hc))
+        page.click(f'{F} .dv-help-more')
+        check('..."Search help" under the posts opens it too, in view', page.is_visible(hc) and focus_in('.dv-help')
+              and wait_for(lambda: page.evaluate(f"(() => {{ const t = document.querySelector('{hc} h2').getBoundingClientRect(); return t.top >= 0 && t.bottom <= innerHeight; }})()"), 3))
+        page.keyboard.press('Escape')
+        check('...nothing more was asked of pub search', len([c for c in calls if 'pub-search' in c]) == n1)
 
         # 8. an empty side points across
         go('quilting')
@@ -366,6 +408,23 @@ try:
         check('no errors on the page', not errs, str(errs))
         ctx.close()
 
+        # 8b. a small phone: the whole placeholder; the card, taller than the screen, opens without scrolling the box away
+        c = new_ctx(viewport={'width': 360, 'height': 640}, is_mobile=True, has_touch=True); pg = c.new_page()
+        pg.goto(RAKU + '#t=' + quote('raku:search/webtiles', safe='') + '&a=0')
+        wait_for(lambda: pg.is_visible(f'{F} .dv-help-btn'), 15)
+        fits = pg.evaluate(f"(() => {{ const i = document.querySelector('{F} .dv-q'), s = getComputedStyle(i), x = document.createElement('canvas').getContext('2d'); x.font = getComputedStyle(i, '::placeholder').fontSize + ' ' + s.fontFamily; return [x.measureText(i.placeholder).width, i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)]; }})()")
+        check('a small phone (360 wide): the box\'s words fit', fits[0] <= fits[1], str(fits))
+        inview = lambda: pg.evaluate(f"(() => {{ const r = document.querySelector('{F} .dv-help-btn').getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.dv-help-btn'); }})()")
+        pg.tap(f'{F} .dv-help-btn')
+        check('...the card opens under the box, the "?" still in view', pg.is_visible(f'{F} .dv-help') and inview())
+        pg.screenshot(path=str(OUT / 'std-help-small-phone.png'))
+        pg.tap(f'{F} .dv-help-btn')
+        pg.evaluate("localStorage.setItem('raku-search-side', 'posts')"); pg.reload()
+        wait_for(lambda: pg.evaluate(f"document.querySelectorAll('{F} .ps-row').length") >= 5, 15)
+        pg.tap(f'{F} .dv-help-more')
+        check('...opened from under the posts: the page comes up to the box', wait_for(lambda: pg.is_visible(f'{F} .dv-help') and inview(), 3))
+        c.close()
+
         # 9. the light look, a phone
         for name, kw in [('light', {'color_scheme': 'light'}), ('phone', {'viewport': {'width': 390, 'height': 844}, 'is_mobile': True, 'has_touch': True})]:
             c = new_ctx(**kw); pg = c.new_page()
@@ -380,6 +439,13 @@ try:
             pg.screenshot(path=str(OUT / f'std-search-{name}.png'), full_page=False)
             wide2 = pg.evaluate(f"document.querySelector('{F} .dv-centre').scrollWidth <= document.querySelector('{F} .dv-centre').clientWidth + 1")
             check(f'the {name} look: search\'s Posts side, nothing wider than its column', ok2 and wide2)
+            (pg.tap if name == 'phone' else pg.click)(f'{F} .dv-help-btn')
+            wide3 = pg.evaluate(f"(() => {{ const c = document.querySelector('{F} .dv-help'), r = c.getBoundingClientRect(); return !c.hidden && c.scrollWidth <= c.clientWidth && r.left >= 0 && r.right <= innerWidth; }})()")
+            pg.screenshot(path=str(OUT / f'std-help-{name}.png'), full_page=False)
+            check(f'the {name} look: the search help card fits', wide3)
+            (pg.touchscreen.tap(195, 110) if name == 'phone' else pg.mouse.click(4, 780))   # (bare page: above the box on a phone)
+            check(f'the {name} look: a {"tap" if name == "phone" else "click"} outside closes it', wait_for(lambda: not pg.is_visible(f'{F} .dv-help'), 3))
+            pg.fill(f'{F} .dv-q', ''); pg.screenshot(path=str(OUT / f'std-box-{name}.png'), full_page=False)
             c.close()
         b.close()
 finally:

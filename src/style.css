@@ -1495,10 +1495,29 @@ a { color: var(--glaze-light); }
 .dv-src.on { background: var(--clay); color: var(--text); border-color: var(--edge-strong); box-shadow: inset 3px 0 0 var(--glaze); }
 .dv-src.on .icon { color: var(--glaze); }
 .dv-src-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dv-search { display: flex; gap: 8px; margin: 0 0 18px; }
+.dv-search { position: relative; display: flex; align-items: center; gap: 8px; margin: 0 0 18px; scroll-margin-top: 24px; }
 .dv-q { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: 9px; background: var(--well); color: var(--text); border: 1px solid var(--line); font: inherit; }
 .dv-q:focus { outline: none; border-color: var(--glaze); box-shadow: 0 0 0 2px rgba(var(--glaze-rgb),.25); }
 .dv-go { width: 44px; height: 40px; display: grid; place-items: center; border-radius: 9px; border: 1px solid var(--glaze-btn); background: var(--glaze-btn); color: var(--glaze-ink); cursor: pointer; }
+/* The search help card (Dec 26 2026): a round "?" left of the magnifier, the card under the box, over the page. */
+.dv-q::placeholder { color: var(--faint); text-overflow: ellipsis; }
+.dv-q:placeholder-shown::-webkit-search-cancel-button { display: none; }   /* (its room, kept while the box is empty, cut the words short) */
+.dv-help-btn { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted);
+  font: inherit; font-size: 15px; font-weight: 650; line-height: 1; cursor: pointer; }
+.dv-help-btn:hover, .dv-help-btn[aria-expanded="true"] { color: var(--text); border-color: var(--glaze); }
+.dv-help { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 3; padding: 16px 18px 14px; border-radius: 12px;
+  background: var(--raised); color: var(--text); border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(var(--shadow-rgb),.55); font-size: 14px; line-height: 1.5; }
+.dv-help[hidden] { display: none; }
+.dv-help:focus { outline: none; }
+.dv-help h2 { margin: 0 0 10px; font-size: 16px; font-weight: 650; color: var(--glaze-light); }
+.dv-help dl { margin: 0 0 12px; }
+.dv-help-row { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 2px 14px; padding: 7px 0; border-top: 1px solid var(--edge); }
+.dv-help dt { font-weight: 600; }
+.dv-help dd { margin: 0; color: var(--muted); }
+.dv-help code { padding: 2px 6px; border-radius: 5px; background: var(--well); color: var(--ink-soft); font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
+.dv-help-foot { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+.dv-help-foot:last-child { margin: 0; }
+.dv-help-foot .linkish { font-size: inherit; }
 .dv-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 12px; }
 .dv-head h1 { margin: 0; font-size: 24px; font-weight: 650; color: var(--glaze-light); overflow-wrap: anywhere; }
 .dv-head .sub { flex-basis: 100%; order: 3; margin: 0; color: var(--muted); font-size: 13.5px; }
@@ -1591,12 +1610,20 @@ a { color: var(--glaze-light); }
 }
 @media (max-width: 640px) {
   .discover { display: block; padding: 0 12px 32px; }
-  .dv-left { position: sticky; top: 0; z-index: 2; margin: 0 -12px 12px; padding: 8px 12px; background: var(--stage); border-bottom: 1px solid var(--edge-faint); }
+  .dv-left { position: sticky; top: 0; z-index: 4; margin: 0 -12px 12px; padding: 8px 12px; background: var(--stage); border-bottom: 1px solid var(--edge-faint); }
   .dv-sources { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
   .dv-src { flex: none; min-height: 38px; padding: 6px 14px; border-radius: 999px; border-color: var(--edge); font-size: 14px; gap: 8px; }
   .dv-src-label { display: inline; }
   .dv-src.on { box-shadow: none; border-color: var(--glaze); background: rgba(var(--glaze-rgb),.14); }
   .dv-centre .cards { grid-template-columns: 1fr; }
+  .dv-search { gap: 6px; scroll-margin-top: 68px; }
+  .dv-q { padding: 0 10px; }
+  .dv-q::placeholder { font-size: 13px; }
+  .dv-help { padding: 14px 14px 12px; }
+  .dv-help-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 380px) { .dv-q::placeholder { font-size: 12px; } }
+@media (max-width: 640px) {
   .dv-head h1 { font-size: 21px; }
 }
 

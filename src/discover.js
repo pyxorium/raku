@@ -226,19 +226,21 @@ export function drawDiscover(ctx, { source = null, query = '' } = {}) {
   drawChrome();
 
   // ---- the search box (top of the centre) and the sources (left) ----
-  const box = h('input', { type: 'search', name: 'q', class: 'dv-q', placeholder: 'Search tiles and posts', 'aria-label': 'Search for tiles and posts', autocomplete: 'off', spellcheck: 'false', maxlength: '200' });
+  const box = h('input', { type: 'search', name: 'q', class: 'dv-q', placeholder: 'Search tiles and standard.site posts', 'aria-label': 'Search tiles and standard.site posts', autocomplete: 'off', spellcheck: 'false', maxlength: '200' });
   box.value = current === 'search' ? query : '';
   // An emptied box leaves search (Q99): Discover's first source, and "Search results" gone from the sources.
   const leave = () => {
     discover.lastQuery = null;
     tabs.go(tab.id, current === 'search' ? DISCOVER_URI : uriFor(current));
   };
+  const help = searchHelp(ctx);
+  ctx.searchHelp = help;   // the line under the posts found opens it too
   const form = h('form', { class: 'dv-search', role: 'search', onsubmit: (ev) => {
     ev.preventDefault();
     const q = box.value.trim();
     if (q) tabs.go(tab.id, searchUri(q));
     else if (discover.lastQuery) leave();
-  } }, box, h('button', { type: 'submit', class: 'dv-go', title: 'Search', 'aria-label': 'Search' }, icon('search', 18)));
+  } }, box, help.button, h('button', { type: 'submit', class: 'dv-go', title: 'Search', 'aria-label': 'Search' }, icon('search', 18)), help.card);
   // the box's own × (a search box's clear button) empties it: leave search too
   box.addEventListener('search', () => { if (!box.value.trim() && discover.lastQuery) leave(); });
   const srcButton = (s, extra = '') => h('button', {
@@ -273,6 +275,60 @@ export function drawDiscover(ctx, { source = null, query = '' } = {}) {
     h('p', {}, 'Nothing on this page runs until you ask: a tile starts when you open its card or press Play here, or, if you turn on Autoplay, when its post has been on screen a moment.'),
     h('p', {}, 'In articles (posts made of tiles), a tile that only draws itself starts as you scroll to it, unless you turn off \u201cStart tiles in articles\u201d in the account menu.'),
     h('p', {}, h('button', { type: 'button', class: 'linkish', onclick: () => tabs.go(tab.id, ABOUT_URI) }, 'About Raku \u2192'))));
+}
+
+// ---------- the search help card (Dec 26 2026, claude/search-help-card-build-prompt.md) ----------
+// The round "?" left of the magnifier opens a small card under the box: how to search posts (config.js PUB_SEARCH.help).
+// Escape, the "?" again, or a click or tap anywhere else closes it. The focus goes into the card, and back to the "?"
+// on closing, unless the click that closed it put the focus somewhere of its own (the search box, say).
+let helpCards = 0;   // each Discover tab has its own card, so its own id
+function searchHelp({ linkMessage }) {
+  const id = `dv-help-${++helpCards}`;
+  const { title, rows, notYet } = PUB_SEARCH.help;
+  const card = h('div', { class: 'dv-help', id, role: 'dialog', 'aria-labelledby': `${id}-title`, tabindex: '-1', hidden: true },
+    h('h2', { id: `${id}-title` }, title),
+    h('dl', {}, rows.map((r) => h('div', { class: 'dv-help-row' }, h('dt', {}, r.code ? h('code', {}, r.code) : r.name), h('dd', {}, r.text)))),
+    h('p', { class: 'dv-help-foot' }, notYet),
+    h('p', { class: 'dv-help-foot' }, 'Posts searched with ',
+      h('button', { type: 'button', class: 'linkish', onclick: () => linkMessage.show({ url: PUB_SEARCH.site, from: 'Search help.' }) }, `${PUB_SEARCH.name} \u2197`)));
+  const button = h('button', { type: 'button', class: 'dv-help-btn', title: 'Search help', 'aria-label': 'Search help', 'aria-haspopup': 'dialog',
+    'aria-expanded': 'false', 'aria-controls': id, onclick: () => (card.hidden ? open() : close(true)) }, '?');
+  // A click in the link message (opened from the card, drawn over it) isn't a click outside the card.
+  // (pointerdown, as the account menu: a tap on bare page isn't always a click on a phone.)
+  const onDown = (e) => { if (!card.isConnected) unlisten(); else if (!card.contains(e.target) && !button.contains(e.target) && !e.target.closest?.('.link-msg')) close(false); };
+  // Escape closes the link message first when it's open (it marks the key as handled); in the search box it would also empty the box.
+  const onKey = (e) => {
+    if (!card.isConnected) { unlisten(); return; }
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    close(true);
+  };
+  const unlisten = () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('keydown', onKey); };
+  function open() {
+    card.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey);
+    // The box stays in view (a card taller than a small phone must not scroll it away); opened from under the posts, the page comes up to it.
+    card.focus({ preventScroll: true });
+    button.parentElement.scrollIntoView({ block: 'nearest' });
+  }
+  const toButton = () => { if (button.isConnected && button.offsetParent) button.focus({ preventScroll: true }); };
+  function close(refocus) {
+    card.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    unlisten();
+    if (refocus) { toButton(); return; }
+    // A press outside: once it's over, back to the "?" unless the press gave the focus to something (a scroll doesn't count).
+    const over = (e) => {
+      document.removeEventListener('pointerup', over, true);
+      document.removeEventListener('pointercancel', over, true);
+      if (e.type === 'pointerup' && (!document.activeElement || document.activeElement === document.body)) toButton();
+    };
+    document.addEventListener('pointerup', over, true);
+    document.addEventListener('pointercancel', over, true);
+  }
+  return { button, card, open };
 }
 
 // ---------- Following ----------
@@ -1312,7 +1368,8 @@ function drawPostResults(ctx, into, query, onCount) {
   const more = h('button', { type: 'button', class: 'more ps-more', hidden: true }, 'More posts');
   const foot = h('p', { class: 'dv-foot' }, 'Posts searched with ',
     h('a', { href: PUB_SEARCH.site, target: '_blank', rel: 'noopener noreferrer', referrerpolicy: 'no-referrer' }, `${PUB_SEARCH.name} ↗`),
-    '. Only the words you searched for (and the filters you chose) were sent. Words match any of them; "quotes" match exactly; @handle picks an author.');
+    '. Only the words you searched for (and the filters you chose) were sent. ',
+    h('button', { type: 'button', class: 'linkish dv-help-more', onclick: () => ctx.searchHelp.open() }, 'Search help'));
   into.append(bar, dates, note, status, list, more, foot);
   let job = 0;
   let next = null;

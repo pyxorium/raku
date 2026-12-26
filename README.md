@@ -973,6 +973,12 @@ posts into the nodes `src/quilt-page.js` already draws, finds posts from web lin
   (`PUB_SEARCH.ranges`). A date, a quote or a tag means keyword mode (the only one that reads them), and a quiet line
   says so. "Newest first" re-orders only the posts loaded so far (pub search has no date sort; its tooltip says so).
   No AND or NOT: pub search doesn't offer them. Filters don't change the count on the switch.
+- **Search help (Dec 26 2026):** the box says "Search tiles and standard.site posts" ("posts" alone reads as Bluesky
+  posts, and Raku has tile posts). A round "?" left of the magnifier opens a card, "Searching standard.site posts": what
+  to type and what it does, what pub search can't do yet, and its credit (through the link message). The rows are data
+  (`PUB_SEARCH.help` in `src/config.js`): change them there when pub search gains something. Quoted words are required,
+  so `"tiles" "leaflet"` is how to say AND. Escape, the "?" again or a click outside closes it; "Search help" under the
+  posts found opens it too.
 - **About page:** pub search and "A site whose post link you paste" added to who Raku talks to.
 - **Checks:** `test/standard.test.mjs` (from real records, `test/fixtures/standard`); `test/browser/check_standard.py`.
 
