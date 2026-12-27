@@ -258,6 +258,7 @@ export async function makePublicCopy({ auth, did, entry, license, newKey, now = 
   const posterRef = posterBytes ? await auth.uploadBlob(did, posterBytes, 'image/jpeg') : null;
   const record = { ...value, $type: WORLDS.collection, world: fileRef, contentRights: { ...(value.contentRights || {}), license }, createdAt: now() };
   delete record.updatedAt;
+  delete record.home;                                       // (your home stays the private one: a copy is an ordinary world)
   if (posterRef && value.poster) record.poster = { ...value.poster, image: posterRef };
   else delete record.poster;
   if (!world.basedOn) delete record.basedOn;

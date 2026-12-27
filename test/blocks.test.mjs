@@ -31,7 +31,7 @@ test('the rest get no answer (world-saved is offered to the account by app.js; n
 });
 
 // ---- packs (Thunderbird Blocks round 8, B4: claude/classicube-round8-notes.md) ----
-import { packName, readPackChosen, createPackMemory } from '../src/blocks.js';
+import { packName, readPackChosen, createPackMemory, blocksGame } from '../src/blocks.js';
 
 const fakeStorage = () => { const m = new Map(); return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 
@@ -49,29 +49,50 @@ test('pack-chosen is read: a name, or null for a pack of the player\'s own; anyt
   assert.equal(answerBlocks({ kind: 'pack-chosen', pack: 'winter' }), null, 'no answer');
 });
 
-test('the chosen pack is kept in this browser and handed back in the welcome; a pack of their own forgets it', () => {
+test('the chosen pack is kept in this browser for each game, and handed back in the welcome; a pack of their own forgets it', () => {
   const s = fakeStorage();
   const mem = createPackMemory({ storage: s });
-  assert.equal(mem.get(), null, 'nothing chosen yet');
-  mem.set('winter');
-  assert.equal(s.m.get('raku-blocks-pack'), 'winter');
-  assert.equal(createPackMemory({ storage: s }).get(), 'winter', 'the next load reads it');
-  assert.deepEqual(answerBlocks({ kind: 'hello', v: 1 }, { pack: createPackMemory({ storage: s }).get() }),
+  assert.equal(mem.get('thunderbird'), null, 'nothing chosen yet');
+  mem.set('thunderbird', 'winter');
+  assert.equal(s.m.get('raku-blocks-pack-thunderbird'), 'winter');
+  assert.equal(createPackMemory({ storage: s }).get('thunderbird'), 'winter', 'the next load reads it');
+  assert.equal(mem.get('mandala'), null, 'another game keeps its own');
+  mem.set('dango', 'dango-mint'); mem.set('mandala', 'storybook');
+  assert.deepEqual(['thunderbird', 'mandala', 'dango'].map((g) => mem.get(g)), ['winter', 'storybook', 'dango-mint']);
+  assert.deepEqual(answerBlocks({ kind: 'hello', v: 1 }, { pack: mem.get('thunderbird') }),
     { action: BLOCKS_DOWN, payload: { kind: 'welcome', v: 1, host: 'raku', worlds: true, pack: 'winter' } });
-  mem.set(null);
-  assert.equal(s.m.has('raku-blocks-pack'), false);
-  assert.equal(mem.get(), null);
-  assert.equal(answerBlocks({ kind: 'hello' }, { pack: mem.get() }).payload.pack, undefined, 'no pack: the tile starts in its own default');
-  s.m.set('raku-blocks-pack', 'BAD value');
-  assert.equal(mem.get(), null, 'a spoiled value is no pack');
+  mem.set('thunderbird', null);
+  assert.equal(mem.get('thunderbird'), null);
+  assert.equal(mem.get('mandala'), 'storybook');
+  s.m.set('raku-blocks-pack-mandala', 'BAD value');
+  assert.equal(mem.get('mandala'), null, 'a spoiled value is no pack');
+});
+
+test('the one pack Raku kept for every game before: each game starts with it, until it has its own', () => {
+  const s = fakeStorage(); s.m.set('raku-blocks-pack', 'winter');
+  const mem = createPackMemory({ storage: s });
+  assert.deepEqual(['thunderbird', 'mandala', 'dango'].map((g) => mem.get(g)), ['winter', 'winter', 'winter']);
+  mem.set('mandala', 'mandala');
+  assert.deepEqual(['thunderbird', 'mandala', 'dango'].map((g) => mem.get(g)), ['winter', 'mandala', 'winter']);
+  mem.set('thunderbird', null);
+  assert.equal(createPackMemory({ storage: s }).get('thunderbird'), null, 'a pack of their own: the old one does not come back');
+  assert.equal(mem.get('dango'), 'winter');
+});
+
+test('which game a block tile is: from the files it ships, wherever it was published', () => {
+  const m = (...f) => ({ resources: Object.fromEntries(['/', '/ClassiCube.js', ...f].map((x) => [x, {}])) });
+  assert.equal(blocksGame(m('/dango-gen.js')), 'dango');
+  assert.equal(blocksGame(m('/mandala-gen.js')), 'mandala');
+  assert.equal(blocksGame(m('/static/soria-moria.cw.bin')), 'thunderbird');
+  for (const x of [null, {}, { resources: 'x' }, { resources: { '/': {} } }]) assert.equal(blocksGame(x), 'other');
 });
 
 test('a browser that keeps nothing (storage refused): remembered for this visit only', () => {
   const refusing = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); }, removeItem: () => { throw new Error('no'); } };
   const mem = createPackMemory({ storage: refusing });
-  mem.set('winter');
-  assert.equal(mem.get(), 'winter');
-  assert.equal(createPackMemory({ storage: null }).get(), null);
+  mem.set('dango', 'winter');
+  assert.equal(mem.get('dango'), 'winter'); assert.equal(mem.get('mandala'), null);
+  assert.equal(createPackMemory({ storage: null }).get('dango'), null);
 });
 
 test("the welcome with a world: the world's own pack beside the remembered one (the tile lets the world's win)", () => {

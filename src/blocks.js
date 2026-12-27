@@ -17,7 +17,7 @@
 // Since worlds as records (stage 3, Dec 2026) the welcome says worlds: true, and app.js offers each saved world to the
 // player's account (worlds.js, world-save-ui.js). Connections come later; until then net-* is quietly let go.
 // Packs (Thunderbird Blocks round 8, B4): a tile's own storage starts empty on every load in Raku, so Raku keeps the
-// pack the player chose last (createPackMemory, in this browser) and hands it back in the welcome.
+// pack the player chose last (createPackMemory, in this browser, one for each game) and hands it back in the welcome.
 //
 // No DOM here (tested in Node); app.js sends the answers.
 
@@ -58,6 +58,8 @@ export function welcomeMessage({ worlds = true, world = null, pack = null, playe
     if (world.arrive && world.arrive.box) payload.world.arrive = { box: world.arrive.box, axis: world.arrive.axis };
     // Dango Blocks stage 4 (DG18, DG80): the player's own saved home opens from above
     if (world.home === true) payload.world.home = true;
+    // (DG30: a saved home someone visits hangs its owner's room; your own, opened as one, hangs pet.picture)
+    if (world.picture && world.picture.bytes) payload.world.picture = world.picture;
   }
   if (packName(pack)) payload.pack = pack;
   if (pet) { payload.pet = pet; if (petOn === false) payload.petOn = false; }      // (companion.js: only Dango Blocks gets one)
@@ -72,18 +74,28 @@ export function readPackChosen(p) {
   return pack ? { pack } : null;
 }
 
-/** The pack the player chose last, in this browser (round 8, B4: per browser, not per account; one for every block
- *  tile, which ignores a name it doesn't have). A pack of their own (null) forgets it: the game's own default then. */
+/** Which of the games a block tile is, from the files it ships, so a tile republished at a new address is still the same
+ *  game: 'dango', 'mandala' or 'thunderbird'; 'other' for a block tile that is none of them. */
+export function blocksGame(manifest) {
+  const files = manifest && manifest.resources;
+  const has = (f) => !!files && typeof files === 'object' && Object.hasOwn(files, f);
+  if (has('/dango-gen.js')) return 'dango';
+  if (has('/mandala-gen.js')) return 'mandala';
+  return has('/ClassiCube.js') ? 'thunderbird' : 'other';
+}
+
+/** The pack the player chose last, in this browser (round 8, B4: per browser, not per account), one for each game (blocksGame;
+ *  the owner, Dec 27 2026). A game with none of its own yet has the one Raku kept for all of them before (a tile ignores a
+ *  name it doesn't have). A pack of their own (null) forgets it: the game's own default then, whatever was kept before. */
 export function createPackMemory({ storage = null, key = 'raku-blocks-pack' } = {}) {
-  let memory = null;                                        // this visit's, when the browser keeps nothing
+  const memory = new Map();                                 // this visit's, when the browser keeps nothing
+  const read = (k) => { try { const v = storage?.getItem(k); if (v != null) return v; } catch { /* fine */ } return memory.get(k) ?? null; };
   return {
-    get() {
-      try { const v = storage?.getItem(key); if (v != null) return packName(v); } catch { /* fine */ }
-      return memory;
-    },
-    set(pack) {
-      memory = packName(pack);
-      try { if (memory) storage?.setItem(key, memory); else storage?.removeItem(key); } catch { /* fine: this visit only */ }
+    get(game) { return packName(read(`${key}-${game}`) ?? read(key)); },
+    set(game, pack) {
+      const k = `${key}-${game}`, v = packName(pack) || '';
+      memory.set(k, v);
+      try { storage?.setItem(k, v); } catch { /* fine: this visit only */ }
     },
   };
 }

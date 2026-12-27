@@ -1693,18 +1693,38 @@ written down at the top of the tile's `build/page-dango/tile-host.src.js`; decis
 - **The pet:** the signed-in account's own `dev.arigonzalez.atmochi.pet/self` and `.room/self`, public records, read before the
   tile starts (it takes its welcome only in its first 0.6 s; `PET_TILE.waitMs` at most). "Character in tiles" set to Off means no
   pet: tiles then hear that no one is signed in. No pet, or signed out: the tile's own tea room. When something can't be read,
-  Raku says so. The picture of the pet's room isn't sent (Atmochi's maker is asked first).
+  Raku says so.
+- **"Character in tiles" Off says so** (Dec 27 2026): "popcorn tea stayed home: …" in Raku's own message line, above the game, until
+  closed or the setting changes. Not for an account with no pet, a pet switched off in the game, or a post that started by itself.
+- **The picture of the pet's room** (Dec 27 2026; Atmochi's maker said yes), for the frame in the house (`src/room-picture.js`):
+  `/banner.png` of the web tile Atmochi publishes from the account ("Share as a Web Tile"). No record points to that tile, so the
+  account's tiles are looked through for one with Atmochi's six files, a description naming atmochi.pet and a picture described as
+  "<the pet> in its room" (never its name alone). Its size, hash and type are checked, hidden accounts and tiles left out, and the
+  record is read afresh each time (only the room is hung, cut out of Atmochi's wide card: `PET_TILE.picture.room`), since Atmochi rewrites it whenever the room changes. Your own home gets your room; a saved home
+  you visit, by its address, a post or a gateway, gets its owner's (`hangRoom`, `roomFor`), read by the owner's DID alone, so nothing
+  says which world is open. It holds the tile up for at most `PET_TILE.picture.waitMs`; without one the tile hangs its own dango.
+  The published game forgets the picture of a visited home it starts in, so Raku sends that world once more (`fromBlocks`' hello);
+  not needed once the game is rebuilt.
 - **Signed in while it's open** (or another account, or "Character in tiles" turned on): when that account has a pet, a line over
   the tile offers to reload (`petLater`); never by itself, since unsaved building would go.
 - **"Pet: off"** in the game (`pet-switched`) is remembered in this browser (`raku-pet-off`).
 - **The saved home:** the first save of the pet's home writes `home: true` into the world's record (and into its entry in the
   private list). Opening the tile at its own address hands that world over; if several are marked, the one saved last. Saved
-  again it stays the home; "Save as a new world" and copies are ordinary worlds.
+  again it stays the home; "Save as a new world" and copies (Make public copy too) are ordinary worlds.
+- **Your home in My worlds** (Dec 27 2026; `src/world-home.js`): the world that opens says "Your home" (the same reading, `homesOf`),
+  public or private, on your own page only; your other worlds that began in Dango Blocks (their recipe says so) have "Make this my
+  home". It marks the new one first, dated to win, then takes the mark off the others; each record is read again just before it is
+  written, and nothing but the mark (and the new home's `updatedAt`) changes. If an old mark can't be taken off, Raku says which.
+  A world saved in place reads its own mark first (`homeNow`), so an old home still open somewhere doesn't take over again.
 - **Gateways:** from Dango Blocks into a Thunderbird Blocks or Mandala Blocks world, Raku stays in Dango Blocks
   (`PET_TILE.carries`, `staysInTile` in `src/app.js`), so the pet comes along. Such a world saved there keeps naming its own tile,
   until it holds a block only Dango Blocks has a picture for (`petTileRef` in `src/worlds.js`).
 - **Not in rooms yet:** a room's welcome carries no pet.
-- Tests: `test/companion.test.mjs`. Browser: `test/browser/check_companion.py` (`<work> <tiles-loading-server> <Thunderbird
+- **The pack of each game** (Dec 27 2026): Raku remembers the pack chosen last in Thunderbird Blocks, Mandala Blocks and Dango Blocks
+  apart (`createPackMemory`, `raku-blocks-pack-<game>`), rooms included; which game a tile is comes from the files it ships
+  (`blocksGame`), so a new address changes nothing. A game without its own yet has the one kept before for all of them
+  (`raku-blocks-pack`). A world's own pack still wins.
+- Tests: `test/companion.test.mjs`, `test/room-picture.test.mjs`, `test/world-home.test.mjs`, `test/blocks.test.mjs`. Browser: `test/browser/check_companion.py` (`<work> <tiles-loading-server> <Thunderbird
   Blocks tile> <Dango Blocks tile> <test-pets.js>`, the last from `C:\thunderbird-cafe\thunderbird-blocks\build\page-dango`; it
   holds Atmochi's art, so it's in no repo).
 

@@ -4,6 +4,9 @@
 // Open (Thunderbird Blocks with that world, in this tab; Back returns), Copy link, and for your own: Post (W6), Rename, Change licence
 // (locked for a copy of a CC BY-SA world), Delete (asked once more). Someone else's worlds: Open and Copy link only (W2:
 // opening is a visit; saving it makes your copy, if its licence allows). Saved worlds never appear in Discover (W6).
+// "Your home" (Dango Blocks, claude/dango-blocks-plan.md, DG97 to DG102): on your own page only, public and private alike, the
+// world Dango Blocks opens for you says so (ctx.homesOf, the same reading that opens it), and your other worlds that began
+// there have "Make this my home" (ctx.chooseHome, world-home.js).
 import { WORLDS, LIMITS, TAKEDOWNS_PAGE, PRIVATE_WORLDS, PRIVATE_TILES, WORLD_SCOPE } from './config.js';
 import { worldsPageUri, shareLink } from './address.js';
 import { NetError, fetchJson, fetchLimited } from './net.js';
@@ -17,6 +20,7 @@ import { readSpaceUri } from './spaces.js';
 import { placeTestTile, listSpaceTiles, PRIVATE_TILE_WORDS } from './private-tiles.js';
 import { newTid } from './tables/daisy-shared/tid.js';
 import { createShareBox } from './share-box.js';
+import { canBeHome, HOME_WORDS } from './world-home.js';
 
 const worldUri = (did, rkey) => `at://${did}/${WORLDS.collection}/${rkey}`;
 
@@ -93,6 +97,50 @@ export async function drawWorlds(ctx, actor) {
   if (sharedBox) drawShared(sharedBox);
 
   const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, label);
+
+  // ---- your home ----
+  // homes: the worlds marked, the one that opens first (null until read, or when they couldn't be: then nothing is said).
+  let homes = null;
+  let choosing = false;
+  const homeRows = new Map();         // a world's address → { title(), redraw(), changed(value, cid) }
+  const isHome = (uri) => !!homes && !!homes[0] && homes[0].uri === uri;
+  const homeMark = (uri) => (isHome(uri) ? h('span', { class: 'world-badge world-home' }, HOME_WORDS.mark) : null);
+  // (on the home itself only while another is marked too: pressing it again takes that mark off)
+  const homeButton = (uri, world, priv = false) => (homes && mineNow() && ctx.chooseHome && canBeHome(world) && (!isHome(uri) || homes.length > 1)
+    ? btn(HOME_WORDS.button, () => choose(uri, priv), 'world-make-home') : null);
+  // (a row drawn again for its mark keeps a form open in it, and the keys in it)
+  function keepingForm(extra, draw) {
+    const kept = [...extra.childNodes], at = document.activeElement;
+    draw();
+    extra.replaceChildren(...kept);
+    if (at && extra.contains(at)) at.focus();
+  }
+  let homesRead = 0;
+  async function readHomes() {
+    if (!mineNow() || !ctx.homesOf) return;
+    const mine = ++homesRead;
+    let got = null;
+    try { got = (await ctx.homesOf(did)).homes; } catch (err) { console.warn('[raku] which world is the home couldn’t be read', err); }
+    if (mine !== homesRead || !alive()) return;
+    homes = got;
+    for (const r of homeRows.values()) r.redraw();
+  }
+  async function choose(uri, priv) {
+    if (choosing) return;
+    choosing = true;
+    const title = homeRows.get(uri)?.title() || 'This world';
+    say('Changing your home…', { keep: true });
+    try {
+      const out = await ctx.chooseHome(did, { uri, ...(priv ? { private: true } : {}) });
+      if (alive()) for (const c of out.changed) homeRows.get(c.uri)?.changed(c.value, c.cid);
+      const old = out.left[0] && out.homes.find((x) => x.uri === out.left[0].uri);
+      say(old ? HOME_WORDS.left(title, old.title || 'another world') : HOME_WORDS.done(title), { keep: !!old });
+    } catch (err) {
+      say(err?.code === 'scope' || err?.status === 403 ? HOME_WORDS.scope : HOME_WORDS.failed(String(err?.message || 'try again').replace(/\.$/, '')));
+    } finally { choosing = false; }
+    if (alive()) await readHomes();
+  }
+
   function row(rec) {
     const rkey = rec.uri.split('/').pop();
     const uri = worldUri(did, rkey);
@@ -113,7 +161,7 @@ export async function drawWorlds(ctx, actor) {
       const cur = auth.current();
       try {
         await auth.putRecord(cur.did, { collection: WORLDS.collection, rkey, record: next });
-        value = next; if (redraw) draw(); say(done);
+        value = next; if (redraw) draw(); say(done); readHomes();
         return true;
       } catch (err) { say(err?.code === 'scope' ? 'Approve “Raku” again (the account menu: sign in again) to change your worlds.' : `Couldn't save the change: ${err?.message || 'try again'}.`); return false; }
     };
@@ -127,7 +175,7 @@ export async function drawWorlds(ctx, actor) {
         return;
       }
       const w = r.world;
-      words.replaceChildren(...[h('b', { class: 'world-title' }, w.title),
+      words.replaceChildren(...[h('b', { class: 'world-title' }, w.title, homeMark(uri)),
         h('span', { class: 'world-facts' }, [sizeLine(w.size), licenceName(w.license), dateLine(w.updatedAt || w.createdAt)].filter(Boolean).join(' · ')),
         // Mandala Blocks stage 4 (S4-4): how a rolled world started ("Rivers · 8 points · Desert stone · seed 4422")
         recipeLine(w.recipe) ? h('span', { class: 'world-facts world-recipe' }, recipeLine(w.recipe)) : null,
@@ -140,7 +188,7 @@ export async function drawWorlds(ctx, actor) {
       const gates = ctx.ways ? btn('Gateways', () => extra.replaceChildren(drawGateways({ did, handle, rkey, pds, auth, resolver, ways: ctx.ways, say,
         value: () => value, ownWorlds,
         saveWorld: async (next, words) => { if (!(await write(next, words, { redraw: false }))) throw new Error('not saved'); } }))) : null;
-      tools.replaceChildren(...[open, copy, ...(mineNow() ? [post, gates, btn('Rename', () => askRename()), btn('Change licence', () => askLicence()), btn('Delete', () => askDelete())] : [])].filter(Boolean));
+      tools.replaceChildren(...[open, homeButton(uri, w), copy, ...(mineNow() ? [post, gates, btn('Rename', () => askRename()), btn('Change licence', () => askLicence()), btn('Delete', () => askDelete())] : [])].filter(Boolean));
     }
     function askRename() {
       const w = read().world;
@@ -184,11 +232,14 @@ export async function drawWorlds(ctx, actor) {
           try {
             await auth.call(cur.did, 'com.atproto.repo.deleteRecord', { body: { repo: cur.did, collection: WORLDS.collection, rkey } });
             li.remove(); say(`Deleted “${t}”.`);
+            homeRows.delete(uri); readHomes();
             if (!list.children.length) empty.hidden = false;
           } catch (err) { say(`Couldn't delete it: ${err?.message || 'try again'}.`); }
         }, 'danger'), btn('Cancel', () => draw())));
     }
     draw();
+    homeRows.set(uri, { title: () => read().world?.title, changed: (next) => { value = next; },
+      redraw: () => keepingForm(extra, draw) });
     return li;
   }
 
@@ -268,10 +319,12 @@ export async function drawWorlds(ctx, actor) {
       const tools = h('div', { class: 'world-tools' });
       const extra = h('div', { class: 'world-extra' });
       const titleEl = h('span', {}, e.title);
+      const badge = h('span', { class: 'world-badge' }, 'Private');
+      const homeEl = h('span', {});
       const facts = h('span', { class: 'world-facts' }, dateLine(e.updatedAt || e.createdAt));
       const from = h('span', { class: 'world-facts world-from', hidden: true });
       const li = h('li', { class: 'world-row', 'data-skey': e.skey }, pic, h('div', { class: 'world-main' },
-        h('div', { class: 'world-words' }, h('b', { class: 'world-title' }, titleEl, ' ', h('span', { class: 'world-badge' }, 'Private')),
+        h('div', { class: 'world-words' }, h('b', { class: 'world-title' }, titleEl, ' ', badge, homeEl),
           facts, from), tools, extra));
       privatePosterUrl({ auth, did, entry: e }).then((u) => {
         if (!u) return;
@@ -303,12 +356,16 @@ export async function drawWorlds(ctx, actor) {
       const drawTools = () => {
         extra.replaceChildren();
         const mayPublish = !got || !basedOnPrivate(got.world.basedOn);
-        tools.replaceChildren(...[btn('Open', () => tabs.go(tab.id, e.uri), 'primary'),
+        homeEl.replaceChildren(...[homeMark(e.uri)].filter(Boolean));
+        tools.replaceChildren(...[btn('Open', () => tabs.go(tab.id, e.uri), 'primary'), got ? homeButton(e.uri, got.world, true) : null,
           btn('Share', () => extra.replaceChildren(shareBox(e, drawTools))), btn('Edit', askEdit),
           ctx.ways ? btn('Gateways', askGateways) : null,
           mayPublish ? btn('Make public copy', askPublicCopy) : null, btn('Delete', askDelete),
           lab ? (placed ? btn('Open test tile', () => tabs.go(tab.id, placed.uri), 'lab-tile') : btn('Add test tile', askTestTile, 'lab-tile')) : null].filter(Boolean));
       };
+      homeRows.set(e.uri, { title: () => e.title,
+        changed: (value, cid) => { e.updatedAt = value.updatedAt || e.updatedAt; const r = readWorldRecord(value); if (got && r.world) { got = { value, cid, world: r.world }; showFacts(); } },
+        redraw: () => keepingForm(extra, drawTools) });
       readIt().catch(() => {});
       if (lab) listSpaceTiles({ auth, did, target: e.target }).then((list) => { if (list.length && alive()) { placed = list[0]; drawTools(); } }).catch(() => {});
       // Add test tile (PW13): Two Tiles Talking's lower tile copied into this world's space (private-tiles.js
@@ -375,6 +432,7 @@ export async function drawWorlds(ctx, actor) {
               const out = await savePrivateWorldValue({ auth, did, entry: e, value: next });
               got = { ...got, value: out.record, cid: out.cid };
               say(words);
+              readHomes();
             } catch (err) {
               say(err?.code === 'scope' || err?.status === 403 ? 'Approve “Raku” again (the account menu: sign in again) to change your private worlds.' : `Couldn't save the change: ${err?.message || 'try again'}.`);
               throw err;
@@ -403,7 +461,7 @@ export async function drawWorlds(ctx, actor) {
             got = { value: out.record, cid: out.cid, world: { ...got.world, title: out.record.title, license: v, updatedAt: out.record.updatedAt } };
             e.title = out.record.title; e.updatedAt = out.record.updatedAt;
             titleEl.textContent = e.title;
-            showFacts(); drawTools();
+            showFacts(); drawTools(); readHomes();
             say(out.listed ? `Saved “${e.title}” (${licenceName(v)}).` : `Saved “${e.title}”, but your list of private worlds wasn’t updated: edit it again to fix that.`);
           } catch (err) {
             save.disabled = false;
@@ -462,6 +520,7 @@ export async function drawWorlds(ctx, actor) {
             try {
               await deletePrivateWorld({ auth, did, entry: e });
               li.remove(); say(`Deleted “${e.title}”.`);
+              homeRows.delete(e.uri); readHomes();
               if (!plist.children.length) box.replaceChildren();
             } catch (err) { say(`Couldn't delete it: ${err?.message || 'try again'}.`); }
           }, 'danger'), btn('Cancel', drawTools)));
@@ -524,5 +583,6 @@ export async function drawWorlds(ctx, actor) {
     }
   }
 
+  readHomes();
   await page();
 }

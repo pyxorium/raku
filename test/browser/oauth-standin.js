@@ -138,6 +138,8 @@ const client = {
     return new Promise(() => {});
   },
   async restore(did) {
+    // localStorage standin-slow: a sign-in that takes this many ms to come back, as a real one does
+    const slow = Number(localStorage.getItem('standin-slow')); if (slow) await new Promise((r) => { setTimeout(r, slow); });
     if (!read('standin-sessions', {})[did]) throw new Error('standin: no session');
     return session(did);
   },

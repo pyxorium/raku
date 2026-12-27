@@ -59,6 +59,7 @@ function setup({ accounts = [{ did: SAM, handle: 'sam.bsky.social' }], readable 
   const rb = createRoomBlocks({
     auth: { list: () => accounts, current: () => accounts[0] || null, coversSharing: () => coversSharing },
     packs: { get: () => null, set() {} },
+    gameOf: () => 'thunderbird',
     builders: createBuilderMemory({ storage }),
     h: el,
     openDialog: (host, o) => { const d = { body: { replaceChildren: (...k) => { d.kids = k; }, querySelector: () => ({ focus() {} }) }, kids: [], closed: false, close() { if (!d.closed) { d.closed = true; o.onClose?.(); } } }; dialogs.push(d); return d; },

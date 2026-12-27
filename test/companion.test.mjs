@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { isPetTile, petTileCarries, roomSlots, petMessage, findHome, createPetMemory, readPetSwitched, gatherCompanion, PET_NOTES } from '../src/companion.js';
+import { isPetTile, petTileCarries, roomSlots, petMessage, findHome, findHomes, createPetMemory, readPetSwitched, gatherCompanion, PET_NOTES } from '../src/companion.js';
 import { PET_TILE, WORLDS } from '../src/config.js';
 import { welcomeMessage, packName } from '../src/blocks.js';
 import { worldLoadMessage } from '../src/portals.js';
@@ -36,7 +36,7 @@ test("the room's places joined to the pet's inventory by id; anything that doesn
   assert.equal(roomSlots({ slots: Array(200).fill({ slot: 's', owned: 'a' }) }, inventory).length, 64);
 });
 
-test('the pet as the tile takes it; no picture of the room (DG17: Ari is asked first)', () => {
+test('the pet as the tile takes it, from its records alone (the picture of the room comes with gatherCompanion)', () => {
   const v = { name: 'popcorn tea', color: 'ink', hatchedAt: '2026-11-23T15:39:06.585Z', inventory: [], spriteSheet: { columns: 3, rows: 4, frameWidth: 24, frameHeight: 24, animationSpeed: 200, look: 'x' } };
   const m = petMessage(v, png(72, 96), null);
   assert.deepEqual({ ...m, sheet: { ...m.sheet, bytes: m.sheet.bytes.byteLength } }, { name: 'popcorn tea', color: 'ink', hatchedAt: '2026-11-23T15:39:06.585Z',
@@ -67,6 +67,36 @@ test('what the tile is handed: the pet and the home; plain notes when something 
   assert.equal((await gatherCompanion({ did: 'd', readPet: () => new Promise(() => {}), waitMs: 20 })).note, PET_NOTES.pet);
 });
 
+test('the picture of the room comes with the pet; without one, late or broken, the pet comes all the same and nothing is said', async () => {
+  const pet = { name: 'p' }, picture = { bytes: new ArrayBuffer(3) }, readPet = async () => pet;
+  const got = await gatherCompanion({ did: 'd', readPet, readPicture: async () => picture });
+  assert.deepEqual(got, { did: 'd', pet: { name: 'p', picture }, home: null, note: null });
+  assert.ok(!('picture' in pet), 'what was read is not changed');
+  const began = Date.now();
+  for (const readPicture of [async () => null, async () => { throw new Error('x'); }, () => { throw new Error('x'); }, () => new Promise(() => {})]) {
+    assert.deepEqual(await gatherCompanion({ did: 'd', readPet, readPicture, pictureMs: 20 }), { did: 'd', pet, home: null, note: null });
+  }
+  assert.ok(Date.now() - began < 1000, 'a picture that never comes holds the tile up only that long');
+  assert.equal((await gatherCompanion({ did: 'd', readPet: async () => null, readPicture: async () => picture })).pet, null, 'no pet: no picture either');
+  const t = Date.now();
+  assert.deepEqual(await gatherCompanion({ did: 'd', readPet, readPicture: () => new Promise(() => {}), waitMs: 30, pictureMs: 5000 }), { did: 'd', pet, home: null, note: null });
+  assert.ok(Date.now() - t < 1000, 'never past the pet’s own waitMs');
+});
+
+test('"Character in tiles" Off: the owner’s words, with the pet’s name', () => {
+  assert.equal(PET_NOTES.off('popcorn tea'), 'popcorn tea stayed home: “Character in tiles” is Off. To bring it along, choose Atmochi in the account menu.');
+  assert.match(PET_NOTES.off(null), /^Your pet stayed home/);
+});
+
+test('every world marked as home, the one that opens first (My worlds marks that one)', async () => {
+  const publicPage = async () => ({ records: [{ uri: 'a', value: { home: true, title: 'A', createdAt: '2026-12-01T00:00:00Z' } }, { uri: 'b', value: { title: 'B', createdAt: '2026-12-09T00:00:00Z' } }], cursor: null });
+  const privates = [{ uri: 'p', home: true, title: 'P', updatedAt: '2026-12-05T00:00:00Z' }];
+  const all = await findHomes({ publicPage, privates });
+  assert.deepEqual(all.map((x) => [x.uri, x.title, !!x.private]), [['p', 'P', true], ['a', 'A', false]]);
+  assert.deepEqual(await findHome({ publicPage, privates }), { uri: 'p', private: true });
+  assert.deepEqual(await findHomes({ publicPage: async () => ({ records: [], cursor: null }) }), []);
+});
+
 test("the pet's switch, in this browser (DG21)", () => {
   const kept = new Map(), storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
   const m = createPetMemory({ storage });
@@ -85,6 +115,13 @@ test('the welcome and world-load: pet, petOn only when off, home only when it is
   assert.ok(!('petOn' in q) && !('home' in q.world));
   assert.ok(!('pet' in welcomeMessage({ petOn: false }).payload) && !('petOn' in welcomeMessage({ petOn: false }).payload));
   assert.equal(worldLoadMessage({ ...world, home: true }).payload.home, true);
+  const picture = { bytes: new ArrayBuffer(1) };                // DG30: the room of whoever's home it is
+  assert.equal(welcomeMessage({ world: { ...world, picture } }).payload.world.picture, picture);
+  assert.equal(worldLoadMessage({ ...world, picture }).payload.picture, picture);
+  for (const none of [null, undefined, {}]) {
+    assert.ok(!('picture' in welcomeMessage({ world: { ...world, picture: none } }).payload.world));
+    assert.ok(!('picture' in worldLoadMessage({ ...world, picture: none }).payload));
+  }
   assert.ok(!('home' in worldLoadMessage(world).payload));
 });
 

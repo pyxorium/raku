@@ -2459,6 +2459,8 @@ button.way-door:hover, button.way-door:focus-visible { border-color: var(--glaze
 .world-member button { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .world-member-none { color: var(--muted); }
 .world-shared { margin-top: 8px; }
+/* your home in Dango Blocks: the same small badge as Private, in turquoise */
+.world-home { border-color: var(--glaze); color: var(--glaze-light); }
 .world-pic-note { display: grid; place-items: center; height: 100%; padding: 6px; color: var(--muted); font-size: 12.5px; text-align: center; }
 /* Round 9: a world's gateways in My worlds (gateway-pages.js) */
 .world-gates { margin-top: 8px; display: grid; gap: 6px; }

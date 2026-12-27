@@ -342,7 +342,7 @@ try:
         def game_pack(page):
             return tileframe(page).evaluate("""() => { try { const t = new TextDecoder().decode(CCFS.readFile('options.txt'));
               const l = t.split('\\n').find((x) => x.startsWith('defaulttexpack=')); return l ? l.slice(15).trim() : null; } catch (e) { return 'unreadable'; } }""")
-        remembered = lambda page: page.evaluate("localStorage.getItem('raku-blocks-pack')")
+        remembered = lambda page: page.evaluate("localStorage.getItem('raku-blocks-pack-thunderbird')")
         n = len(world_puts())
         ctx, page, errs = new_page(seed([T], RAKU_GRANT + ' blob:application/gzip blob:image/jpeg atproto'))   # (signed in with both: the stand-in reads the plain permissions)
         start(page)
@@ -364,7 +364,7 @@ try:
         time.sleep(2)
         check('...in Winter: the welcome handed back the pack chosen last', game_pack(page) == 'Winter.zip', str(game_pack(page)))
         tileframe(page).evaluate("() => Module.tilePackChosen('my-own-pack.zip')")
-        check('a pack of the player\'s own (pack-chosen null): forgotten', wait_for(lambda: remembered(page) is None, 5), str(remembered(page)))
+        check('a pack of the player\'s own (pack-chosen null): forgotten', wait_for(lambda: remembered(page) == '', 5), str(remembered(page)))
         check('none of it on the Messages pill', not page.is_visible('.pane.front .panel-pill'))
         check('no errors on the page', not errs, str(errs)[:300])
         ctx.close(); b.close()

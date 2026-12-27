@@ -84,7 +84,7 @@ import { createGameSaver } from './game-save-ui.js';
 import { createWorldSaver } from './world-save-ui.js';
 import { readWorldSaved, readWorldRecord, worldFileName, tooBigWords } from './worlds.js';
 import { loadPrivateWorld, PrivateWorldError, PRIVATE_WORDS, friendCalls, rememberSharedWorld, readPrivateWorldUri, listPrivateWorlds,
-  listSharedWorlds, listWorldMembers, addWorldMembers, removeWorldMember, onMemberRemoved } from './private-worlds.js';
+  listSharedWorlds, readOwnPrivateWorld, listWorldMembers, addWorldMembers, removeWorldMember, onMemberRemoved } from './private-worlds.js';
 import { signpostCalls, tripTo, keptArrival } from './private-gateways.js';
 import { readPrivateTile, spaceTileLoader, privateTileIcon, PrivateTileError, PRIVATE_TILE_WORDS, SAVE_TILE_WORDS, savedFromOf, rememberSharedTile,
   savePrivateTile, publicOverlap, fileUploads, cleanSavedFrom } from './private-tiles.js';
@@ -92,15 +92,17 @@ import { newTid as newWorldKey } from './tables/daisy-shared/tid.js';
 import { SignInNeeded } from './auth.js';
 import { GAME_SAVES, GAME_SAVE_LIMITS, SPRITE_GAMES, WORLDS, WORLD_TRIP, WORLD_SCOPE, WORLD_SCREEN } from './config.js';
 import { buildSpecks, screenPack } from './world-screen.js';
-import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, createBuilderMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
+import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, blocksGame, createBuilderMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
 import { drawWorlds, listWorlds } from './world-pages.js';
 import { createRoomBlocks } from './room-blocks.js';
-import { isPetTile, petTileCarries, readPet, findHome, createPetMemory, readPetSwitched, gatherCompanion } from './companion.js';
+import { isPetTile, petTileCarries, readPet, findHomes, createPetMemory, readPetSwitched, gatherCompanion, PET_NOTES } from './companion.js';
+import { createRoomPictures, inTime } from './room-picture.js';
+import { makeHome } from './world-home.js';
 const LIVE_UP_ACTION = 'tiles-protocol-up-live-payload';
 import { readCw, findGateways, readGatewayList, readNamedGateways, nameGateways, gatewayAt, gateSignpostKey, readGatewayEntered,
   noteMessage, stepOutMessage, worldLoadMessage, NOTES } from './portals.js';
 import { readSpriteGameMessage, statusMessage as spriteStatusMessage, spriteMessage, hostMessage, playerMessage, playerKey, createCharacters, createCharacterChoice, createCharacterNotes, peekPet, createAnswerBudget, answerHello, answerRequest } from './sprite-games.js';
-import { petPicture } from './pet-sheet.js';
+import { petPicture, cutPicture } from './pet-sheet.js';
 import { recognizePlayer, createPlayerCheck, playedBy, badgeWords } from './known-players.js';
 
 export function mountRaku(root, { mothership, resolver, moderation, files, shelf, auth, storage = null, session = null, returned = null, keepForReturn = () => {}, loc = globalThis.location, hist = globalThis.history, tableDeps = {}, install = null,
@@ -243,7 +245,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // Compendium or the account's own record (SG1), or the account's Atmochi pet, its sheet made ready here (pet-sheet.js).
   // notes: what was last found for each account's choice, for the menu's line (AS3).
   const character = createCharacterChoice({ storage });
-  const packs = createPackMemory({ storage });   // the block pack chosen last, in this browser (Thunderbird Blocks round 8, B4)
+  const packs = createPackMemory({ storage });   // the block pack chosen last in each game, in this browser (Thunderbird Blocks round 8, B4)
+  const roomPictures = createRoomPictures({ resolver, moderation, cut: cutPicture });   // an Atmochi pet's room, for Dango Blocks' frame (DG23, DG30)
   const petOn = createPetMemory({ storage });    // "Pet: on" / "Pet: off" in Dango Blocks, in this browser (DG21)
   const builders = createBuilderMemory({ storage });   // the Builder picked last, in this browser (building together, BT12, BT22)
   const characterNotes = createCharacterNotes();
@@ -534,6 +537,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (p.gameSave) { p.gameSave.saver.dispose(); p.gameSave = null; }
     if (p.worldSave) { p.worldSave.saver.dispose(); p.worldSave = null; }
     p.worldOpen = null;
+    p.blocksGame = null;               // which block game it is (blocks.js), for its own pack
     p.petTile = false; p.companion = null; p.petAsked = undefined;      // Dango Blocks: the pet and the saved home it was handed (companion.js)
     p.gateList = null; p.gatesAhead = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null; p.saveAndGo = null;
     p.onlyReady = null;
@@ -638,6 +642,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // the Wheel (Dec 15 2026): Raku's kept files (a tile open in a tab is copied from memory), where its sheet goes,
       // and keeping the open tabs over a sign-in in this tab
       files, host: () => stage, keepForReturn: (info) => keep(info),
+      homesOf, chooseHome,             // My worlds: which world is your home, and choosing another
       alive: () => mine === p.attempt,
       status: (kind, text, ...actions) => status(p, kind, text, ...actions),
       hideStatus: () => hideStatus(p),
@@ -766,7 +771,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     // (it takes its welcome only in its first 0.6 s)
     if (isPetTile(did, d.manifest)) {
       status(p, 'loading', 'Finding your pet…');
-      const companion = await companionFor({ world });
+      const [companion] = await Promise.all([companionFor({ world }), hangRoom(world)]);
       if (!alive()) return;
       p.petTile = true;
       p.companion = companion;
@@ -794,6 +799,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     p.worldOpen = worldOpen;                           // (a world the tab opened, handed to the tile in its welcome)
     p.spaceTile = spaceTile;                           // (part E1: a private tile, its files from its space)
     p.petTile = petTile; p.companion = companion;
+    p.blocksGame = blocksGame(d.manifest);
     if (screen) { p.screen = screen; p.el.append(screen.el); }
     // What "Save this tile as a file" saves (part 2a): this tile, at the version read (an ordinary tile only: tables,
     // renderer tiles and the rooms house open elsewhere and never reach here).
@@ -1377,7 +1383,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     onState('starting');
     const start = () => runInPost(pane, pane.trail.here, { first: true });
     if (isPetTile(did, d.manifest)) {                 // (Dango Blocks: as in a tab, openTile)
-      companionFor({ world }).then((c) => {
+      Promise.all([companionFor({ world }), hangRoom(world)]).then(([c]) => {
         if (playing !== pane) return;
         pane.petTile = true; pane.companion = c;
         if (c && c.home) pane.worldOpen = c.home;
@@ -2116,7 +2122,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       if (!staysInTile(p, runningTile(p), loaded.tileUri)) throw new Error('another tile');
       if (!door) { sc.nameEl.textContent = loaded.title; sc.byEl.textContent = loaded.info.handle && loaded.info.handle !== did ? `by @${loaded.info.handle}` : ''; }
       worldPoster(p, did, loaded.pds, loaded.info.poster);
-      const a = await arrivalIn(loaded.info, (arrival && arrival.entrance) || (door && door.entrance) || null);
+      const [a] = await Promise.all([arrivalIn(loaded.info, (arrival && arrival.entrance) || (door && door.entrance) || null), p.petTile ? hangRoom(loaded.info) : null]);
       if (!live()) return;
       const info = { ...loaded.info, ...a };
       p.worldOpen = info;
@@ -2134,7 +2140,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         }).catch(() => {});
       }
       drawChrome();
-      sendGame(p, worldLoadMessage({ name: info.name, bytes: info.bytes, pack: info.pack, uri: info.uri, arrive: info.arrive, home: opensAsHome(p, info) }));
+      sendGame(p, worldLoadMessage({ name: info.name, bytes: info.bytes, pack: info.pack, uri: info.uri, arrive: info.arrive, home: opensAsHome(p, info), picture: roomFor(p, info) }));
       setTimeout(() => { if (p.screen === sc) revealScreen(p, 0); }, WORLD_TRIP.loadMs);
     } catch {
       if (!live()) return;
@@ -2789,10 +2795,20 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // Building together (stage 3, claude/blocks-multiplayer-plan.md): a Blocks tile opened in a room talks to Raku through the
   // room page (room-tab.js, rooms-lab's tileTalk); room-blocks.js answers it with the same pieces a tab uses.
   let roomBlocks = null;
+  const roomGames = new Map();
   function roomBlocksNow() {
     if (!roomBlocks) {
       roomBlocks = createRoomBlocks({
         auth, packs, builders, h, openDialog,
+        // (a room says only a tile's address: its record says which game it is; kept for the visit)
+        gameOf: (uri) => {
+          if (roomGames.has(uri)) return roomGames.get(uri);
+          const t = parseAtUri(uri);
+          if (!t) return 'other';
+          const keep = (rec) => { const g = blocksGame(rec.value.tile); roomGames.set(uri, g); return g; };
+          const kept = resolver.keptTileRecord(t.did, t.rkey);
+          return kept ? keep(kept) : resolver.tileRecord(t.did, t.rkey).then(keep);
+        },
         makeSaver: ({ host, tileRef, onSaved }) => createWorldSaver({ auth, host, tileRef, onPost: (w) => postBox.openForWorld(w), onSaved }),
         openGate: () => createOpenGate({ gapMs: WORLDS.openGapMs }),
         loadWorld: (did, rkey) => loadWorld(did, rkey),
@@ -2851,8 +2867,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       const tileRef = () => { const t = runningTile(pane); return t ? { uri: `at://${t.did}/ing.dasl.masl/${t.rkey}`, cid: t.cid } : null; };
       pane.worldSave = { attempt: pane.attempt, gate: createOpenGate({ gapMs: WORLDS.openGapMs }),
         saver: pane.post
-          ? createWorldSaver({ auth, host: stage, wide: true, tileRef, onPost: (w) => postBox.openForWorld(w), beforeOpen: () => { leaveFullscreen(); }, onClosed: () => { if (playing === pane) focusPost(pane); }, privateOn, petHome: () => petHomeOf(pane), indexKnown: privateIndexKnown })
-          : createWorldSaver({ auth, host: pane.el, tileRef, onPost: (w) => postBox.openForWorld(w), onSaved: (info) => worldSavedHere(pane, info), privateOn, petHome: () => petHomeOf(pane), indexKnown: privateIndexKnown }) };
+          ? createWorldSaver({ auth, host: stage, wide: true, tileRef, onPost: (w) => postBox.openForWorld(w), beforeOpen: () => { leaveFullscreen(); }, onClosed: () => { if (playing === pane) focusPost(pane); }, privateOn, petHome: () => petHomeOf(pane), homeNow, indexKnown: privateIndexKnown })
+          : createWorldSaver({ auth, host: pane.el, tileRef, onPost: (w) => postBox.openForWorld(w), onSaved: (info) => worldSavedHere(pane, info), privateOn, petHome: () => petHomeOf(pane), homeNow, indexKnown: privateIndexKnown }) };
     }
     return pane.worldSave;
   }
@@ -2880,15 +2896,39 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   async function companionFor({ world = null } = {}) {
     const a = auth.current();
     if (!a || !character.isOn(a.did)) return null;
-    return gatherCompanion({ did: a.did, readPet: () => readPet({ resolver, did: a.did }), readHome: world ? null : () => savedHome(a) });
+    return gatherCompanion({ did: a.did, readPet: () => readPet({ resolver, did: a.did }), readHome: world ? null : () => savedHome(a), readPicture: () => roomPictures.of(a.did) });
   }
-  async function savedHome(a) {
+  // DG30: a world that is somebody's home gets the picture of that person's room with it (info.picture), if it comes in time.
+  async function hangRoom(info) {
+    if (info && info.home) info.picture = await inTime(roomPictures.of(info.did));
+  }
+  // (your own home, opened as one, hangs the picture that came with the pet)
+  const roomFor = (pane, w) => (w && w.home && !opensAsHome(pane, w) ? w.picture || null : null);
+  // The worlds marked as an account's home, the one that opens first: what Dango Blocks opens and what My worlds marks both
+  // come from here, so they agree. → { homes, privates }
+  async function homesOf(did) {
     // (just after Raku loads the sign-in isn't ready yet, and a home saved privately would be missed)
     await auth.whenReady();
-    await auth.restore(a.did);
-    const { pds } = await resolver.account(a.did);
-    const privates = auth.coversPrivateWorlds(a.did) ? await listPrivateWorlds({ auth, did: a.did }) : [];
-    const found = await findHome({ publicPage: (cursor) => listWorlds({ pds, did: a.did, cursor }), privates });
+    await auth.restore(did);
+    const { pds } = await resolver.account(did);
+    const privates = auth.coversPrivateWorlds(did) ? await listPrivateWorlds({ auth, did }) : [];
+    return { homes: await findHomes({ publicPage: (cursor) => listWorlds({ pds, did, cursor }), privates }), privates };
+  }
+  // "Make this my home" in My worlds (world-home.js). The tabs with one of these worlds open hear of it, so saving the old
+  // home there again doesn't make it the home once more.
+  async function chooseHome(did, target) {
+    const { homes, privates } = await homesOf(did);
+    const out = await makeHome({ auth, did, target, homes, privates, readPublic: (uri) => resolver.record(did, WORLDS.collection, uri.split('/').pop()) });
+    for (const pane of runningPanes()) {
+      for (const c of out.changed) {
+        if (pane.worldOpen && pane.worldOpen.uri === c.uri) pane.worldOpen.home = c.value.home === true;
+        pane.worldSave?.saver.homeChanged(c.uri, c.value.home === true);
+      }
+    }
+    return { ...out, homes };
+  }
+  async function savedHome(a) {
+    const { homes: [found] } = await homesOf(a.did);
     if (!found) return null;
     const info = found.private
       ? (await loadPrivateWorld({ auth, did: a.did, handle: a.handle, target: readPrivateWorldUri(found.uri) })).info
@@ -2932,11 +2972,43 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   }
   auth.onChange(petLater);
   character.onChange(petLater);
+  // "Character in tiles" set to Off keeps the pet at home, which looks broken unless it is said (the owner, Dec 27): in Raku's own
+  // line, above the game, so it covers nothing. Only for an account that has a pet, and not when the pet was switched off in
+  // the game, nor for a post that started by itself (Autoplay). It goes once the setting or the account changes.
+  let offLine = null;                // { did, text }
+  function sayStayedHome(pane) {
+    const a = auth.current();
+    if (!a || character.isOn(a.did) || !petOn.on || pane.quiet) return;
+    const mine = pane.attempt;
+    peekPet({ resolver, did: a.did }).then((pet) => {
+      if (!pet || pane.attempt !== mine || !pane.frame || auth.current()?.did !== a.did || character.isOn(a.did)) return;
+      offLine = { did: a.did, text: PET_NOTES.off(pet.name) };
+      say(offLine.text, { keep: true });
+    }).catch(() => {});
+  }
+  const offLineGoes = () => {
+    // (a sign-in says it is ready, or restored, some time after the page has loaded: nothing has changed then)
+    const a = auth.current();
+    if (!offLine || (a && a.did === offLine.did && !character.isOn(a.did))) return;
+    if (noteLine.querySelector('.note-text')?.textContent === offLine.text) say('');
+    offLine = null;
+  };
+  auth.onChange(offLineGoes);
+  character.onChange(offLineGoes);
+  // Is this world of yours marked as your home now? before: as world-save-ui.js keeps a world saved earlier.
+  async function homeNow(before) {
+    const { value } = before.private
+      ? await readOwnPrivateWorld({ auth, did: before.did, entry: { target: readPrivateWorldUri(before.uri) } })
+      : await resolver.record(before.did, WORLDS.collection, before.rkey);
+    return value.home === true;
+  }
   // Whose pet's home a save in this pane may be (world-save-ui.js), or null in any other tile.
   const petHomeOf = (pane) => (pane.petTile ? { did: pane.companion ? pane.companion.did : null } : null);
   // Is this world the player's own saved home, opened as one (from above, DG80)? Not when they come through a gateway:
   // they step out of it.
   const opensAsHome = (pane, w) => !!(w && w.home && !w.arrive && pane.companion && pane.companion.pet && w.did === pane.companion.did);
+  // Which block game runs in this pane (a post's: the place it is at now), for the pack kept for it.
+  const gameOf = (pane) => (pane.post ? blocksGame(pane.trail.here.d.manifest) : pane.blocksGame || 'other');
   function fromBlocks(pane, msg) {
     if (msg.kind === 'gateways') {
       // Round 9: the world's gateways as the tile found them (after every world opens); the first also says the game
@@ -2963,7 +3035,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (msg.kind === 'pack-chosen') {
       // Round 8 (B4): the player picked a pack in the game; kept in this browser for the next load (null forgets it).
       const chosen = readPackChosen(msg);
-      if (chosen) packs.set(chosen.pack);
+      if (chosen) packs.set(gameOf(pane), chosen.pack);
       return;
     }
     if (msg.kind === 'pet-switched') {
@@ -2976,14 +3048,20 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // or a copy, W2). Round 8 (B4): with the pack chosen last, and the world's own pack, which wins.
       const w = pane.worldOpen || null;
       const c = pane.companion || null;
-      sendGame(pane, welcomeMessage({ world: w ? { name: w.name, bytes: w.bytes, pack: w.pack, uri: w.uri, arrive: w.arrive, home: opensAsHome(pane, w) } : null, pack: packs.get(),
+      sendGame(pane, welcomeMessage({ world: w ? { name: w.name, bytes: w.bytes, pack: w.pack, uri: w.uri, arrive: w.arrive, home: opensAsHome(pane, w), picture: roomFor(pane, w) } : null, pack: packs.get(gameOf(pane)),
         pet: c ? c.pet : null, petOn: petOn.on }));
       if (c && c.note) { say(c.note, { keep: true }); c.note = null; }     // (Raku's own line: the view from above hides the game's chat)
+      // (the published game lets go of a visited home's picture when that is the world it starts in, but keeps it for a world sent
+      // after: so it is sent once more, and the game opens it again as soon as it is up. Not needed once the game is rebuilt:
+      // claude/dango-blocks-plan.md, DG104)
+      const theirRoom = pane.petTile ? roomFor(pane, w) : null;
+      if (theirRoom) sendGame(pane, worldLoadMessage({ name: w.name, bytes: w.bytes, pack: w.pack, uri: w.uri, arrive: w.arrive, picture: theirRoom }));
+      if (pane.petTile && !c) sayStayedHome(pane);
       if (w && w.closed) pane.pendingNote = NOTES.closed;
       if (w) worldSaverFor(pane).saver.opened(w);
       return;
     }
-    const reply = answerBlocks(msg, { pack: packs.get() });
+    const reply = answerBlocks(msg, { pack: packs.get(gameOf(pane)) });
     if (reply) sendGame(pane, reply);
   }
 

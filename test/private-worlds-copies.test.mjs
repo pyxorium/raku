@@ -86,6 +86,12 @@ test('Make public copy: the licence chosen on the confirm step; a basedOn naming
   assert.equal(auth.puts[0].record.contentRights.license, SA);
 });
 
+test('Make public copy of your home in Dango Blocks: an ordinary world, so your home stays the private one', async () => {
+  const { auth, entry } = await setup({ value: { home: true } });
+  await makePublicCopy({ auth, did: ME, entry, license: BY, newKey: () => 'k' });
+  assert.ok(!('home' in auth.puts[0].record));
+});
+
 test('Make public copy is refused for a world based on someone else’s private world (“only they can make it public”), before anything is uploaded', async () => {
   const theirs = `at:space/${FRIEND}/${W}/3n4theirs0001/${FRIEND}/cafe.thunderbird.blocks.world/3n4theirs0002`;
   const { auth, entry } = await setup({ value: { basedOn: { uri: theirs, cid: 'bafyreitheirs' } } });

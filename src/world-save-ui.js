@@ -36,6 +36,8 @@
 //     tile rolled marks its record (home: true), only in the account whose pet it is, and saving it again keeps the mark.
 //     Save as a new world makes an ordinary world: the home stays the one it was. In Dango Blocks a save in place names the
 //     tile petTileRef says.
+//     homeChanged(): another world was made the home in My worlds while this one is open; and since that may have happened in
+//     another window or on another device, a save in place reads the record's own mark first (homeNow).
 //   - MT6: a save in place keeps naming the tile the world was made in when another tile saves it (keptTile).
 // host: where the sheet goes (a tab's pane); wide: over Raku's whole window (a tile playing in a post).
 import { WORLDS, WORLD_SCOPE, SIGNIN_PROMISE, PRIVATE_WORLDS, recordLink } from './config.js';
@@ -54,7 +56,7 @@ export const SESSION_PUBLIC_ONLY = 'To keep a world private, save it privately o
 
 export function createWorldSaver({ auth, host, wide = false, storage = globalThis.localStorage, tileRef = () => null, onPost = null,
   beforeOpen = () => {}, onClosed = () => {}, onSaved = () => {}, newKey = () => newTid(), now = () => new Date().toISOString(), makeUrl = (b) => URL.createObjectURL(b),
-  privateOn = () => false, roomSession = () => false, petHome = () => null, indexKnown = new Set() }) {
+  privateOn = () => false, roomSession = () => false, petHome = () => null, homeNow = null, indexKnown = new Set() }) {
   const licences = createLicenceMemory(storage);
   // This visit's saved worlds, by the game's file name: { rkey, uri, cid, createdAt, title, license } (W5: saving the same
   // world again updates its record).
@@ -228,6 +230,13 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     : mode.kind === 'new' && !!w.home && petHome()?.did === account.did);
   const tileFor = async (before, w) => (petHome() ? petTileRef(before, tileRef(), w.bytes) : keptTile(before, tileRef()));
 
+  // Is the world a save in place replaces still the home (or has it become one)? Its record says; when it can't be read, what was
+  // known when it was opened. Dango Blocks only.
+  async function stillHome(before) {
+    if (!homeNow || !petHome()) return !!before.home;
+    try { return await homeNow(before); } catch { return !!before.home; }
+  }
+
   function noCopy(mode) {
     const f = mode.from;
     const why = offeredLicence(f.license)
@@ -338,7 +347,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     const basedOn = mode.kind === 'copy' ? { uri: mode.from.uri, cid: mode.from.cid } : mine ? mine.basedOn || null : null;
     const lock = mode.kind === 'copy' ? mode.rule.lock : mine ? mine.lock || null : null;
     // S4-3: the tile's recipe when it sends one, otherwise the record's own (saved again, saved as a new world, a copy)
-    const home = isHome(mode, account, w, asNew);
+    let home = isHome(mode, account, w, asNew);
     const recipe = w.recipe || (mine ? mine.recipe || null : mode.kind === 'copy' ? mode.from.recipe || null : null);
     setBusy(true);
     status.textContent = 'Uploading the world…';
@@ -347,6 +356,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       let posterRef = null;
       if (w.poster) { if (job === j) status.textContent = 'Uploading the picture…'; posterRef = await auth.uploadBlob(account.did, w.poster.bytes, 'image/jpeg'); }
       if (job === j) status.textContent = 'Saving…';
+      if (before) home = await stillHome(before);
       const stamp = now();
       // round 9 (G2): the gateways named, keeping the names they had when this world was saved before (a copy or a new
       // world starts its own: gate-1 … in the shared order)
@@ -415,10 +425,11 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     } else if (!(auth.coversWorlds(account.did) && auth.coversUploads(account.did))) return null;
     const world = await auth.uploadBlob(account.did, w.bytes, 'application/gzip');
     const posterRef = w.poster ? await auth.uploadBlob(account.did, w.poster.bytes, 'image/jpeg') : null;
+    const home = await stillHome(before);
     const stamp = now();
     const gates = nameGateways(w.gateways || [], before.gates || undefined);
     const record = worldRecord({ title: before.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: before.license,
-      tile: await tileFor(before, w), basedOn: before.basedOn || null, pack: w.pack, gates, recipe: w.recipe || before.recipe || null, home: !!before.home, createdAt: before.createdAt || stamp, updatedAt: stamp });
+      tile: await tileFor(before, w), basedOn: before.basedOn || null, pack: w.pack, gates, recipe: w.recipe || before.recipe || null, home, createdAt: before.createdAt || stamp, updatedAt: stamp });
     let uri, cid;
     if (before.private) {
       ({ uri, cid } = await savePrivately({ auth, did: account.did, record, newKey, indexKnown,
@@ -426,7 +437,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     } else ({ uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey: before.rkey, record }));
     saved.set(w.name, { rkey: before.rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: before.license, did: account.did,
       basedOn: before.basedOn || null, lock: before.lock || null, gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null,
-      private: !!before.private, skey: before.skey || null, tileRef: record.tile || null, home: !!before.home });
+      private: !!before.private, skey: before.skey || null, tileRef: record.tile || null, home });
     told(w, account, saved.get(w.name), record);
     return { uri, cid };
   }
@@ -447,6 +458,11 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     saveQuietly,
     /** The world this tab opened (step 4), so saving it knows whose it is and what its licence allows. */
     opened(info) { origin = info || null; },
+    /** The home was changed in My worlds: whether the world at this address is it now. */
+    homeChanged(uri, home) {
+      if (origin && origin.uri === uri) origin.home = home;
+      for (const s of saved.values()) if (s.uri === uri) s.home = home;
+    },
     /** What this visit saved, by the game's file name (W5). */
     savedWorld: (name) => saved.get(name) || null,
     /** The tile went (closed, reloaded): the sheet goes too. */

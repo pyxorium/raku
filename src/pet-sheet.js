@@ -50,3 +50,15 @@ export async function petPicture(bytes, layout = {}, { scale = SPRITE_GAMES.pet.
     bmp.close?.();
   }
 }
+
+/** A part of a picture as a new PNG, pixel for pixel: the room out of Atmochi's card (room-picture.js). box: { x, y, width, height }. */
+export async function cutPicture(bytes, { x, y, width, height }) {
+  const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+  try {
+    const out = canvasOf(width, height);
+    out.getContext('2d').drawImage(bmp, x, y, width, height, 0, 0, width, height);
+    return new Uint8Array(await (await pngOf(out)).arrayBuffer());
+  } finally {
+    bmp.close?.();
+  }
+}

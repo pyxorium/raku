@@ -724,6 +724,13 @@ export const PET_TILE = Object.freeze({
   blocks: Object.freeze({ from: 100, to: 255 }),
   room: Object.freeze({ collection: 'dev.arigonzalez.atmochi.room', rkey: 'self' }),
   slotsMax: 64, homePages: 20, waitMs: 15000, offKey: 'raku-pet-off',
+  // the picture of a pet's room (room-picture.js): the files of the tile Atmochi publishes, the picture among them; waitMs: how
+  // long it may keep the tile from starting once everything else is ready (the game's own limits: 4 MB, 4096 a side)
+  picture: Object.freeze({ files: Object.freeze(['/', '/tile.js', '/tile.css', '/style.css', '/icon.png', '/banner.png']), path: '/banner.png',
+    // where the room is in Atmochi's card (the room on the left, the pet's name on the right; measured on two, Dec 27 2026), inside
+    // its white edge: 4 by 3, as the frame. A card of another size is hung whole.
+    card: Object.freeze({ width: 1200, height: 630 }), room: Object.freeze({ x: 70, y: 105, width: 560, height: 420 }),
+    pages: 10, maxBytes: 1024 * 1024, maxSide: 4096, fetchMs: 10000, waitMs: 4000 }),
 });
 // Where a block world's gateway leads (round 9, G4, G5): an ordinary signpost (the ways lexicon, from maze-tiles), written in
 // the world author's own account from My worlds' "Leads to…"; in the "Raku" set since round 9.

@@ -13,6 +13,14 @@
 #   - someone else's home, visited: not opened as yours, and a copy isn't a home; an unreadable pet: Raku says so;
 #   - Play here in a post: the pet too;
 #   - another account chosen while the tile is open: its pet offered, with Reload.
+# Round 2 (Dec 27 2026):
+#   - the picture of the pet's room, from the tile Atmochi publishes: in your own home, in someone else's (their room), through
+#     a gateway; none: our own dango, and a picture that can't be had never keeps the game from starting;
+#   - "Character in tiles" Off: the line, in Raku's own message line and not over the game; none for an account with no pet or a
+#     pet switched off in the game; gone once the setting changes;
+#   - My worlds: the home marked, public and private, and "Make this my home"; Dango Blocks then opens that world; a visitor
+#     sees none of it;
+#   - the pack remembered for each game.
 #
 # Usage: python3 test/browser/check_companion.py <work folder> <tiles-loading-server folder> <Thunderbird Blocks tile folder>
 #          <Dango Blocks tile folder> <test-pets.js>
@@ -63,7 +71,8 @@ DB_REF = {'uri': f'at://{T}/{TILE}/{DB_RKEY}', 'cid': DB_CID}
 
 # ---- the stand-in account server (as check_world_open.py's) ----
 stored = {}
-uploads, puts, deletes, listed = [], [], [], []
+uploads, puts, deletes, listed, asked = [], [], [], [], []
+spaces = {}                     # an account's private spaces: address -> { (collection, key): record }
 def sniff(b):
     if b[:2] == b'\x1f\x8b': return 'application/gzip'
     if b[:3] == b'\xff\xd8\xff': return 'image/jpeg'
@@ -161,6 +170,20 @@ def route(r):
         return js({'version': 1, 'salt': 'lexicographer.space hide list v1', 'accounts': [], 'tiles': []})
     if u.hostname == 'pds.fakepds.net':
         did = q.get('standin_did'); scope = q.get('standin_scope', '')
+        if '/com.atproto.space.' in u.path:
+            m = u.path.rsplit('.', 1)[1]; body = json.loads(r.request.post_data or '{}') if m in ('putRecord', 'createSpace') else {}
+            if m == 'createSpace': return js({'error': 'SpaceAlreadyExists', 'message': 'there'}, 400)
+            if m == 'putRecord':
+                spaces.setdefault(body['space'], {})[(body['collection'], body['rkey'])] = body['record']
+                return js({'uri': f"{body['space']}/{did}/{body['collection']}/{body['rkey']}", 'cid': 'bafyreispacewritten'})
+            here = spaces.get(q.get('space'), {})
+            if m == 'listRecords': return js({'records': [{'collection': c, 'rkey': k, 'cid': 'bafyreispace', 'value': v} for (c, k), v in here.items() if c == q.get('collection')]})
+            if m == 'getRecord':
+                v = here.get((q.get('collection'), q.get('rkey')))
+                return js({'uri': 'x', 'cid': 'bafyreispace', 'value': v}) if v else js({'error': 'RecordNotFound'}, 400)
+            if m == 'getBlob':
+                got = stored.get((did, q.get('cid')))
+                return r.fulfill(status=200, headers=cors, body=got[1]) if got else js({'error': 'BlobNotFound'}, 400)
         if u.path.endswith('uploadBlob'):
             data = r.request.post_data_buffer or b''
             mime = sniff(data) or 'application/octet-stream'
@@ -173,11 +196,13 @@ def route(r):
             puts.append({'did': did, 'scope': scope, 'body': body})
             if f'collection={body.get("collection")}' not in scope and f'repo:{body.get("collection")}' not in scope:
                 return js({'error': 'ScopeMissingError', 'message': 'Missing required scope'}, 403)
+            now = records.get((body['repo'], body['collection'], body['rkey']))
+            if body.get('swapRecord') and (now or [None])[0] != body['swapRecord']: return js({'error': 'InvalidSwap', 'message': 'changed'}, 400)
             for ref in blob_refs(body.get('record')):
                 got = stored.get((did, ref['ref']['$link']))
                 if not got: return js({'error': 'BlobNotFound', 'message': 'Could not find blob'}, 400)
                 if got[0] != ref.get('mimeType'): return js({'error': 'InvalidMimeType', 'message': 'Referenced Mimetype does not match stored blob'}, 400)
-            cid = 'bafyreiwritten' + body['rkey'][-6:] + 'aaaaaaaaaaaaaaaaaaaa'
+            cid = 'bafyreiwritten' + body['rkey'][-6:] + format(len(puts), '04d').translate(str.maketrans('0189', 'wxyz')) + 'aaaaaaaaaaaaaaaa'
             records[(body['repo'], body['collection'], body['rkey'])] = (cid, body['record'])
             return js({'uri': f"at://{body['repo']}/{body['collection']}/{body['rkey']}", 'cid': cid})
         if u.path.endswith('getLatestCommit'): return js({'cid': 'bafyreicommit', 'rev': '3n2juc3idnk2c'})
@@ -189,6 +214,7 @@ def route(r):
             if not got: return js({'error': 'RecordNotFound'}, 400)
             return js({'uri': f"at://{key[0]}/{key[1]}/{key[2]}", 'cid': got[0], 'value': got[1]})
         if u.path.endswith('getBlob'):
+            asked.append((q.get('did'), q.get('cid')))
             bb = blobs.get((q.get('did'), q.get('cid'))) or (stored.get((q.get('did'), q.get('cid'))) or (None, None))[1]
             if bb is None: return r.fulfill(status=404, headers=cors, body='')
             return r.fulfill(status=200, headers={**cors, 'content-type': 'application/octet-stream'}, body=bb)
@@ -414,6 +440,123 @@ try:
         page.screenshot(path=str(W / 'companion-hint.png'))
         page.click('.pane.front .pet-hint button.primary')
         check('...Reload: the pet and its home', wait_for(lambda: pet() and pet()['has'] and state().get('home') == 'Home of popcorn tea.cw', 90) and not page.query_selector('.pet-hint'), f'{pet()} {state()}')
+
+        # ================ round 2 ================
+        # ---- the picture of the pet's room ----
+        def room_png(rgb):
+            import zlib
+            def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+            return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1200, 630, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b''.join(b'\0' + (bytes((255, 255, 0)) * 1200 if y < 105 or y >= 525 else bytes((255, 255, 0)) * 70 + bytes(rgb) * 560 + bytes((255, 255, 0)) * 570) for y in range(630)))) + chunk(b'IEND', b'')
+        def atmochi(did, name, rgb):
+            files = {f: {'src': blob(did, f'{name}{f}'.encode())} for f in ['/', '/tile.js', '/tile.css', '/style.css', '/icon.png']}
+            files['/banner.png'] = {'src': blob(did, room_png(rgb), 'image/png')}
+            records[(did, TILE, '3mzyatmochitile')] = ('bafyreiatmochi', {'$type': TILE, 'createdAt': '2026-12-26T19:54:40.796Z', 'tile': {'name': f'{name} the blob', 'short_name': name,
+                'description': f'An Atmochi: a virtual pet. Tap {name} to say hi, or visit its room at atmochi.pet.', 'screenshots': [{'src': '/banner.png', 'label': f'{name} in its room'}], 'resources': files}})
+            return files['/banner.png']['src']['ref']['$link']
+        MINE = atmochi(T, 'popcorn tea', (200, 40, 40)); THEIRS = atmochi(P, 'Genmaicha', (40, 40, 200))
+        own_home = lambda: pet() and pet()['has'] and state().get('home') == 'Home of popcorn tea.cw'
+        switch(T); asked.clear(); fresh(DB_URI)
+        check('your own home hangs the picture of your room', wait_for(lambda: own_home() and state().get('picture') == 'room', 90) and (T, MINE) in asked and (P, THEIRS) not in asked, f'{state()} {asked[-4:]}')
+        time.sleep(3); tileframe().evaluate('Module.tileRoll.walkIn()'); time.sleep(4.5)
+        page.screenshot(path=str(W / 'round2-own-room.png'))
+        # stand before the frame: the room from edge to edge, none of the card round it (yellow here)
+        tileframe().evaluate('Module._Tile_TestMove(96.5, 24, 95.6, 0, 0)'); time.sleep(1.5); page.screenshot(path=str(W / 'round2-frame.png'))
+        seen = page.evaluate("""async (b64) => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])); const c = new OffscreenCanvas(i.width, i.height), g = c.getContext('2d');
+          g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, i.width, i.height).data; let red = 0, yellow = 0; for (let k = 0; k < d.length; k += 4) { if (d[k] > 150 && d[k + 1] < 70 && d[k + 2] < 70) red++; if (d[k] > 200 && d[k + 1] > 200 && d[k + 2] < 60) yellow++; } return { red, yellow }; }""", base64.b64encode(page.screenshot()).decode())
+        check('...the whole room in the frame, and only the room', seen['red'] > 20000 and seen['yellow'] == 0, str(seen))
+        asked.clear(); fresh(f'at://{P}/{WORLD}/3n4theirhomea')
+        check("someone else's home hangs THEIR room, your pet along", wait_for(lambda: world_size() == [192, 64, 192] and pet() and pet()['name'] == 'popcorn tea' and state().get('picture') == 'room', 90) and (P, THEIRS) in asked, f'{state()} {asked[-4:]}')
+        time.sleep(2.5); page.screenshot(path=str(W / 'round2-their-room.png'))
+        n = len(world_puts()); save_in_game()
+        check('...and saving there is still a copy of theirs', saved_sheet('Save a copy of “Their home”'), sheet_text()[:200]); close_sheet()
+        records[(T, SIGN, '3n4gatehallaa.gate-1')] = ('bafyreisignpostaaaaaaaaaaaaab', {'$type': SIGN, 'to': [{'world': f'at://{P}/{WORLD}/3n4theirhomea'}], 'updatedAt': '2026-12-27T09:00:00.000Z'})
+        fresh(HALL.replace(T, T_H)); wait_for(lambda: world_size() == [48, 32, 48] and pet() and pet()['has'], 90); time.sleep(4)
+        check('a world that is no home: no room picture', state().get('picture') == 'dango', str(state()))
+        asked.clear(); enter()
+        check('...through a gateway into their home: their room', wait_for(lambda: world_size() == [192, 64, 192] and state().get('picture') == 'room', 60) and (P, THEIRS) in asked, f'{world_size()} {state()}')
+        gone = records.pop((P, TILE, '3mzyatmochitile'))
+        fresh(f'at://{P}/{WORLD}/3n4theirhomea')
+        check('no published tile: our own dango hangs there', wait_for(lambda: world_size() == [192, 64, 192] and pet() and pet()['has'], 90) and state().get('picture') == 'dango', str(state()))
+        records[(P, TILE, '3mzyatmochitile')] = gone; kept_blob = blobs.pop((T, MINE)); fresh(DB_URI)
+        check("a picture that can't be had: the home opens all the same, with the dango, and nothing is said", wait_for(own_home, 90) and state().get('picture') == 'dango' and not page.is_visible('.note'), str(state()))
+        blobs[(T, MINE)] = kept_blob
+
+        # ---- "Character in tiles" Off ----
+        LINE = 'popcorn tea stayed home: “Character in tiles” is Off. To bring it along, choose Atmochi in the account menu.'
+        choose_character = lambda v: page.evaluate(f"localStorage.setItem('raku-character-choice', JSON.stringify({json.dumps({T: v, N: v} if v else {})}))")
+        note = lambda: page.inner_text('.note .note-text') if page.is_visible('.note .note-text') else ''
+        # (a real sign-in is ready some time after the page: found by the owner, Dec 27, the line went as it came)
+        page.evaluate("localStorage.setItem('standin-slow', '9000')"); choose_character('off'); fresh(DB_URI)
+        check('"Character in tiles" Off: Raku says why no pet came, and where to turn it on', wait_for(TEA, 90) and wait_for(lambda: note() == LINE, 10), note())
+        over = page.evaluate("() => { const a = document.querySelector('.note').getBoundingClientRect(), b = document.querySelector('.pane.front').getBoundingClientRect(); return a.bottom > b.top + 0.5 && a.top < b.bottom; }")
+        check('...above the game, covering none of it (Walk in)', over is False, str(over))
+        page.screenshot(path=str(W / 'round2-off-line.png'))
+        time.sleep(11); check('...it stays until closed, also once the sign-in is ready', note() == LINE, note()); page.evaluate("localStorage.removeItem('standin-slow')")
+        page.click(ACCT); time.sleep(0.4); page.click('.acct-character .rk-seg-btn:text-is("Atmochi")'); time.sleep(0.5)
+        check('...Atmochi chosen: the line goes, and the pet is offered with Reload', note() == '' and wait_for(lambda: page.query_selector('.pane.front .pet-hint'), 15), note())
+        choose_character('off'); page.evaluate("localStorage.setItem('raku-pet-off', '1')"); fresh(DB_URI); wait_for(TEA, 90); time.sleep(2)
+        check('...the pet switched off in the game: no line', note() == '', note())
+        page.evaluate("localStorage.removeItem('raku-pet-off')"); switch(N); fresh(DB_URI); wait_for(TEA, 90); time.sleep(2)
+        check('...an account with no pet: no line', note() == '', note())
+        choose_character(None); switch(T)
+
+        # ---- your home in My worlds ----
+        SPACE = (' space:cafe.thunderbird.blocks.privateWorld?authority=self&collection=*&action=read&action=create&action=update&action=delete&manage=create&manage=update&manage=delete'
+                 ' space:cafe.thunderbird.blocks.worldIndex?authority=self&skey=self&collection=*&action=read&action=create&action=update&action=delete&manage=create&manage=delete')
+        page.evaluate("([did, s]) => { const all = JSON.parse(localStorage.getItem('standin-sessions')) || {}; all[did] = { scope: s }; localStorage.setItem('standin-sessions', JSON.stringify(all)); }", [T, RAKU_GRANT + ' atproto' + UPLOADS + SPACE])
+        PW = 'cafe.thunderbird.blocks.privateWorld'; IDX = f'at:space/{T}/cafe.thunderbird.blocks.worldIndex/self'; REF = 'cafe.thunderbird.blocks.worldRef'
+        base = json.loads(json.dumps(records[(T, WORLD, home_key)][1])); base.pop('home', None)
+        records[(T, WORLD, '3n4secondhome')] = ('bafyreisecondhomeaaaaaaaaaaaa', {**base, 'title': 'Blossom hill', 'createdAt': '2026-12-20T09:00:00.000Z', 'updatedAt': '2026-12-20T09:00:00.000Z'})
+        COVE = f'at:space/{T}/{PW}/3n4coveskeyaa/{T}/{WORLD}/3n4coverkeyaa'
+        spaces[f'at:space/{T}/{PW}/3n4coveskeyaa'] = {(WORLD, '3n4coverkeyaa'): {**base, 'title': 'Quiet cove', 'createdAt': '2026-12-21T09:00:00.000Z'}}
+        spaces[IDX] = {(REF, '3n4coveskeyaa'): {'$type': REF, 'world': COVE, 'title': 'Quiet cove', 'createdAt': '2026-12-21T09:00:00.000Z'}}
+        homes_now = lambda: sorted([k for (d, c, k), v in records.items() if d == T and c == WORLD and v[1].get('home') is True] + [k for sp in spaces.values() for (c, k), v in sp.items() if v.get('home') is True])
+        wrow = lambda k: f'.pane.front .world-row[data-rkey="{k}"]'; prow = '.pane.front .world-row[data-skey="3n4coveskeyaa"]'
+        marks = lambda: page.evaluate("[...document.querySelectorAll('.pane.front .world-home')].map((e) => e.closest('.world-row').dataset.rkey || e.closest('.world-row').dataset.skey)")
+        has_button = lambda sel: page.query_selector(f'{sel} .world-make-home') is not None
+        fresh('raku:worlds/thunderbird.cafe')
+        check('My worlds marks the home', wait_for(lambda: marks() == [home_key], 20) and page.inner_text(f'{wrow(home_key)} .world-home') == 'Your home', str(marks()))
+        check('..."Make this my home" on your other Dango worlds, public and private; not on the home, nor a Thunderbird Blocks world',
+              wait_for(lambda: has_button(prow), 10) and has_button(wrow('3n4secondhome')) and not has_button(wrow(home_key)) and not has_button(wrow('3n4plainhilaa')))
+        page.screenshot(path=str(W / 'round2-my-worlds.png'))
+        page.click(f'{wrow("3n4secondhome")} .world-tools button:text-is("Rename")'); page.fill(f'{wrow("3n4secondhome")} input.rk-world-title', 'Blossom hill two')
+        page.click(f'{wrow("3n4secondhome")} .world-make-home')
+        check('chosen: the mark moves and Raku says so', wait_for(lambda: marks() == ['3n4secondhome'], 15) and '“Blossom hill” is your home now. Dango Blocks opens there next time.' in page.inner_text('.note'), f'{marks()} {page.inner_text(".note")}')
+        check('...the records agree: one home', homes_now() == ['3n4secondhome'] and records[(T, WORLD, home_key)][1]['title'] == 'Home of popcorn tea', str(homes_now()))
+        check('...a title being typed in the row is still there', page.input_value(f'{wrow("3n4secondhome")} input.rk-world-title') == 'Blossom hill two')
+        page.click(f'{wrow(home_key)} .world-tools button:text-is("Rename")'); page.click(f'{wrow(home_key)} .world-edit button.primary'); time.sleep(1.5)
+        check('...the old home renamed later: still not the home', homes_now() == ['3n4secondhome'] and marks() == ['3n4secondhome'], f'{homes_now()} {marks()}')
+        fresh(DB_URI)
+        check('...and Dango Blocks opens the new one', wait_for(lambda: state().get('home') == 'Blossom hill.cw' and state().get('atHome'), 90), str(state()))
+        fresh('raku:worlds/thunderbird.cafe'); wait_for(lambda: has_button(prow), 20); page.click(f'{prow} .world-make-home')
+        check('a private world chosen: marked in its own space and in the list, the public mark gone', wait_for(lambda: marks() == ['3n4coveskeyaa'], 15) and homes_now() == ['3n4coverkeyaa', '3n4coveskeyaa'], f'{marks()} {homes_now()}')
+        check('...no public record names it', 'at:space' not in json.dumps([v[1] for k, v in records.items()]))
+        fresh(DB_URI)
+        check('...and Dango Blocks opens it', wait_for(lambda: state().get('home') == 'Quiet cove.cw' and state().get('atHome'), 90), str(state()))
+        records[(T, WORLD, '3n4secondhome')][1].update(home=True, updatedAt='2026-12-22T09:00:00.000Z')
+        fresh('raku:worlds/thunderbird.cafe')
+        check('two marked: only the one that opens says so, and both can be put right', wait_for(lambda: marks() == ['3n4coveskeyaa'] and has_button(prow) and has_button(wrow('3n4secondhome')), 20), str(marks()))
+        page.click(f'{prow} .world-make-home'); wait_for(lambda: homes_now() == ['3n4coverkeyaa', '3n4coveskeyaa'], 10)
+        check('...pressed again on the home: the left-over mark goes', homes_now() == ['3n4coverkeyaa', '3n4coveskeyaa'] and wait_for(lambda: not has_button(prow), 5), str(homes_now()))
+        page.click(f'{wrow("3n4secondhome")} .world-make-home'); wait_for(lambda: marks() == ['3n4secondhome'], 15)
+        check('...back to a public one: no mark left in the private world', homes_now() == ['3n4secondhome'], str(homes_now()))
+        fresh('raku:worlds/pyxorium.com'); wait_for(lambda: page.is_visible(wrow('3n4theirhomea')), 20); time.sleep(1.5)
+        check("someone else's worlds: neither the mark nor the button", marks() == [] and not page.query_selector('.pane.front .world-make-home'))
+
+        # ---- the pack of each game ----
+        packs_kept = lambda: page.evaluate("Object.fromEntries(['', '-dango', '-thunderbird', '-mandala'].map((k) => [k, localStorage.getItem('raku-blocks-pack' + k)]))")
+        def options_pack():
+            f = tileframe()
+            return f.evaluate("(() => { try { const l = new TextDecoder().decode(CCFS.readFile('options.txt')).split('\\n').find((x) => x.startsWith('defaulttexpack=')); return l ? l.slice(15).trim() : null; } catch (e) { return 'unreadable'; } })()") if f else None
+        page.evaluate("for (const k of Object.keys(localStorage)) if (k.startsWith('raku-blocks-pack')) localStorage.removeItem(k); localStorage.setItem('raku-blocks-pack', 'winter')")
+        TB_URI = f'at://{T_H}/{TILE}/{TB_RKEY}'
+        fresh(TB_URI)
+        check('the pack Raku remembered before: Thunderbird Blocks starts in it', wait_for(lambda: options_pack() == 'Winter.zip', 90), str(options_pack()))
+        fresh(DB_URI); wait_for(lambda: state().get('atHome'), 90); time.sleep(2)
+        tileframe().evaluate("Module.tilePackChosen('Mandala.zip')"); time.sleep(0.6)
+        check('a pack picked in Dango Blocks is kept for Dango Blocks alone', packs_kept() == {'': 'winter', '-dango': 'mandala', '-thunderbird': None, '-mandala': None}, str(packs_kept()))
+        fresh(TB_URI)
+        check('...Thunderbird Blocks is still in Winter', wait_for(lambda: options_pack() == 'Winter.zip', 90), str(options_pack()))
         check('no errors on the page', not errs, str(errs)[:400])
         b.close()
 finally:

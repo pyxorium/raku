@@ -67,11 +67,13 @@ function listNames(names) {
 }
 // the room's people as handles: "@sam.bsky.social" (signed in) → "sam.bsky.social"
 const handleOfPerson = (p) => String((p && p.name) || '').replace(/^@/, '').replace(/ ✓$/, '').trim();
+const GAME_WAIT_MS = 400;           // (a tile's game looked up inside the 0.6 s it waits for its welcome)
 // a private world's space, from its address (at:space/{authority}/{type}/{skey}/…)
 const spaceOf = (uri) => String(uri).split('/').slice(0, 4).join('/');
 
 /**
- * deps: { auth, packs, builders, h, openDialog, makeSaver({ host, tileRef, onSaved, privateOn, roomSession }) → saver,
+ * deps: { auth, packs, builders, gameOf(uri) → a block tile's game (blocks.js blocksGame) or a promise of it,
+ *   h, openDialog, makeSaver({ host, tileRef, onSaved, privateOn, roomSession }) → saver,
  *   openGate() → gate, loadWorld(did, rkey) → { info, title }, loadPrivate(uri) → info (private; throws Error('private')
  *   when no sign-in here can open it), isHidden(did) → Promise<bool>, lookUp(did, key) → signpost view,
  *   privateLookUp(info, key) → signpost view (a private world's own space), arrivalIn(info, entrance) → { arrive, closed },
@@ -532,12 +534,16 @@ export function createRoomBlocks(deps) {
       if (k === 'hello') {
         st.inSession = false; st.worldOpen = null; st.session = null;   // (a new page in the tile's frame: Soria Moria again)
         st.keepsGate = helloKeepsGate(payload);
-        send(st, welcomeMessage({ pack: packs.get(), player: roomPlayer(me(st)), builder: builders.get() }));
+        // (which game it is, for its own pack: usually known already; else its record is read, and the tile waits only 0.6 s)
+        const welcome = (game) => send(st, welcomeMessage({ pack: game ? packs.get(game) : null, player: roomPlayer(me(st)), builder: builders.get() }));
+        const game = deps.gameOf(tile.uri);
+        if (typeof game === 'string') welcome(game);
+        else Promise.race([Promise.resolve(game).catch(() => null), new Promise((ok) => { setTimeout(() => ok(null), GAME_WAIT_MS); })]).then(welcome);
         drawLine(st);
         return;
       }
       if (k === 'builder-picked') { const b = readBuilderPicked(payload); if (b) builders.set(b); return; }
-      if (k === 'pack-chosen') { const c = readPackChosen(payload); if (c) packs.set(c.pack); return; }
+      if (k === 'pack-chosen') { const c = readPackChosen(payload); if (c) Promise.resolve(deps.gameOf(tile.uri)).then((game) => packs.set(game, c.pack), () => {}); return; }
       if (k === 'session-state') { const on = readSessionState(payload); if (on !== null && on !== st.inSession) { st.inSession = on; if (on) st.dialog?.close(); drawLine(st); } return; }
       if (k === 'session-info') { const s = readSessionInfo(payload); if (s) sessionInfo(st, s); return; }
       if (k === 'may-join') { const u = st.keepsGate ? readMayJoin(payload) : null; if (u) mayJoin(st, u); return; }

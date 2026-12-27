@@ -53,7 +53,7 @@ const WORLDS = {
 };
 function el(tag, attrs, ...kids) { return { tag, attrs: attrs || {}, kids: kids.flat().filter((k) => k != null), querySelector: () => null, addEventListener() {} }; }
 const text = (n) => (typeof n === 'string' ? n : n && n.kids ? n.kids.map(text).join('') : '');
-function setup({ accounts = [{ did: SAM, handle: 'sam.bsky.social' }], signposts = {}, people = [{ name: '@sam.bsky.social', verified: true, me: true }] } = {}) {
+function setup({ accounts = [{ did: SAM, handle: 'sam.bsky.social' }], signposts = {}, people = [{ name: '@sam.bsky.social', verified: true, me: true }], packs = null, gameOf = null } = {}) {
   const sent = [], extras = [], tabs = [], dialogs = [], saverCalls = [];
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
@@ -67,7 +67,8 @@ function setup({ accounts = [{ did: SAM, handle: 'sam.bsky.social' }], signposts
   };
   const rb = createRoomBlocks({
     auth: { list: () => accounts, current: () => accounts[0] || null },
-    packs: { get: () => 'storybook', set() {} },
+    packs: packs || { get: () => 'storybook', set() {} },
+    gameOf: gameOf || (() => 'thunderbird'),
     builders: createBuilderMemory({ storage }),
     h: el,
     openDialog: (host, o) => { const d = { body: { replaceChildren: (...k) => { d.kids = k; }, querySelector: () => ({ focus() {} }) }, closed: false, close() { if (!d.closed) { d.closed = true; o.onClose?.(); } } }; dialogs.push(d); return d; },
@@ -205,4 +206,18 @@ test('world-fetch: the world for this copy; an all-rights-reserved world whose o
   u.say({ kind: 'world-fetch', uri: 'at://did:plc:none/cafe.thunderbird.blocks.world/gone' });
   await tick(); await tick();
   assert.deepEqual(u.sent.at(-1).payload, { kind: 'world-fetch-failed', uri: 'at://did:plc:none/cafe.thunderbird.blocks.world/gone' });
+});
+
+test('the pack remembered for the game this tile is: known at once, or read from its record; too slow: the game’s own default', async () => {
+  const kept = [], packs = { get: (g) => ({ mandala: 'mandala', dango: 'dango-mint' })[g] || null, set: (g, p) => kept.push([g, p]) };
+  const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  const run = async (gameOf, ms) => { const t = setup({ packs, gameOf }); t.say({ kind: 'hello', v: 1 }); await wait(ms); return { t, w: t.sent[0] && t.sent[0].payload }; };
+  assert.equal((await run(() => 'mandala', 0)).w.pack, 'mandala');
+  const late = await run(() => new Promise((r) => setTimeout(() => r('dango'), 30)), 60);
+  assert.equal(late.w.pack, 'dango-mint');
+  late.t.say({ kind: 'pack-chosen', pack: 'winter' }); await wait(50);
+  assert.deepEqual(kept, [['dango', 'winter']]);
+  assert.equal((await run(async () => { throw new Error('x'); }, 5)).w.pack, undefined);
+  const never = await run(() => new Promise(() => {}), 450);
+  assert.ok(never.w && !('pack' in never.w), 'welcomed inside the 0.6 s all the same');
 });

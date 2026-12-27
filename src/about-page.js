@@ -14,7 +14,7 @@ const outLink = (href, text) => h('a', { href, target: '_blank', rel: 'noopener 
 
 /** Who Raku talks to, and why: [who, what]. */
 export const TALKS_TO = Object.freeze([
-  ["Each tile's own account", "The tile itself, its pictures, the newest tiles of accounts on your shelf, tile posts, hearts and comments on them, votes in polls in articles, and posts you open (their text and pictures). Fetched from the author's own server."],
+  ["Each tile's own account", "The tile itself, its pictures, the newest tiles of accounts on your shelf, tile posts, hearts and comments on them, votes in polls in articles, and posts you open (their text and pictures). In Dango Blocks: your Atmochi pet and its room, and a picture of the room of whoever’s home you visit. Fetched from the author's own server."],
   ["Bluesky's public servers", 'Moderation labels on accounts, Tile news posts and the Bluesky posts an article embeds, profile pictures, finding accounts by handle, and which accounts have tile posts, hearts, comments and votes (its relay). When you pick a list for a game’s scores (“In port”): your lists, and who is on the one you picked.'],
   ['The servers of people on a list you pick', 'Only for a game with “In port” (Ship, Captain, and Crew), once you’ve picked a list: each person’s saved games of that game, read when you open it. Their servers see a request from your browser, as with any public record.'],
   ['plc.directory', "Finding which server holds an account's data, and, for a signed video, which keys its signer's account listed and when."],
