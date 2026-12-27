@@ -43,7 +43,7 @@ export function packName(v) {
  *  round 8: with the pack the world names), and the pack the player chose last (round 8, B4). In a room (building
  *  together, BT6, BT22): the player's name as the room shows it, shortened (roomPlayer), whether it's a signed-in
  *  handle (white) or typed (grey), and the Builder they picked last in this browser. */
-export function welcomeMessage({ worlds = true, world = null, pack = null, player = null, builder = null } = {}) {
+export function welcomeMessage({ worlds = true, world = null, pack = null, player = null, builder = null, pet = null, petOn = true } = {}) {
   const payload = { kind: 'welcome', v: 1, host: 'raku', worlds: !!worlds };
   if (player && typeof player.username === 'string' && player.username) {
     payload.username = player.username;
@@ -56,8 +56,11 @@ export function welcomeMessage({ worlds = true, world = null, pack = null, playe
     // round 9: the world's address (a record) and the gateway a traveller arrives through ({ box, axis })
     if (typeof world.uri === 'string') payload.world.uri = world.uri;
     if (world.arrive && world.arrive.box) payload.world.arrive = { box: world.arrive.box, axis: world.arrive.axis };
+    // Dango Blocks stage 4 (DG18, DG80): the player's own saved home opens from above
+    if (world.home === true) payload.world.home = true;
   }
   if (packName(pack)) payload.pack = pack;
+  if (pet) { payload.pet = pet; if (petOn === false) payload.petOn = false; }      // (companion.js: only Dango Blocks gets one)
   return { action: BLOCKS_DOWN, payload };
 }
 

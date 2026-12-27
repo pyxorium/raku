@@ -2,9 +2,9 @@
 // block-building tile hands it (world-saved), the licences on offer, the record it writes
 // (cafe.thunderbird.blocks.world, published from thunderbird.cafe), and the upload permission it asks for only when a
 // world is first saved (W10). No DOM here (tested in Node); world-save-ui.js draws the sheet, app.js wires it to tiles.
-import { WORLDS } from './config.js';
+import { WORLDS, PET_TILE } from './config.js';
 import { packName } from './blocks.js';
-import { readGatewayList } from './portals.js';
+import { readGatewayList, readCw } from './portals.js';
 
 const LICENCE = 'place.stream.metadata.contentRights#';
 /** The licences Raku offers (W3), in the order shown, each with its one line. */
@@ -41,6 +41,7 @@ const whole = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
  * The poster is optional (the tile leaves it out when no frame came in time); a poster that isn't a small JPEG is dropped.
  * pack (round 8): the pack the world was saved in, as the tile names it; null when it names none (a pack of the player's own).
  * recipe (Mandala Blocks stage 4): where a world the tile rolled came from (readRecipe), or null.
+ * home (Dango Blocks stage 4, DG18): the tile says it is the player's pet's home.
  */
 export function readWorldSaved(p, limits = WORLDS) {
   if (!p || p.kind !== 'world-saved') return { error: 'not world-saved' };
@@ -63,7 +64,7 @@ export function readWorldSaved(p, limits = WORLDS) {
   // round 9: the world's gateways as the tile found them when it saved ([{ box, axis }]; Raku names them when it writes)
   // Mandala Blocks stage 4 (S4-3): the recipe of a world the tile rolled itself, or null (a world it was handed, or one
   // whose recipe fails readRecipe: the world still saves)
-  return { world: { name, bytes, size, blocks, poster, pack: packName(p.pack), gateways: readGatewayList(p.gateways), recipe: readRecipe(p.recipe) } };
+  return { world: { name, bytes, size, blocks, poster, pack: packName(p.pack), gateways: readGatewayList(p.gateways), recipe: readRecipe(p.recipe), home: p.home === true } };
 }
 
 // ---------- recipes (Mandala Blocks stage 4, claude/mandala-blocks-notes.md, S4-1, S4-3, S4-4) ----------
@@ -96,13 +97,21 @@ export function readRecipe(r, lim = RECIPE_LIMITS) {
   }
   return out;
 }
-// The words for the generators Raku knows (S4-4): Mandala Blocks' version 1, as its New world screen says them
-// (mandala.js CHOICES; test/fixtures/mandala-v1-titles.json holds its own title() for every choice, and the tests compare).
+// The words for the generators Raku knows (S4-4): Mandala Blocks' and Dango Blocks' version 1, as their New world screens
+// say them (mandala.js and dango.js CHOICES; test/fixtures/mandala-v1-titles.json and dango-v1-titles.json hold their own
+// title() for every choice, and the tests compare). A line has the words in this order.
 const RECIPE_WORDS = Object.freeze({
   mandala: Object.freeze({
     1: Object.freeze({
       family: Object.freeze({ terraces: 'Terraces', garden: 'Petal garden', amphitheatre: 'Amphitheatre', starfort: 'Star fort', lotus: 'Lotus pond', rivers: 'Rivers' }),
+      points: (v) => (Number.isInteger(v) ? `${v} points` : String(v)),
       palette: Object.freeze({ desert: 'Desert stone', jade: 'Jade', snow: 'Snow', sunset: 'Sunset' }),
+    }),
+  }),
+  dango: Object.freeze({
+    1: Object.freeze({
+      land: Object.freeze({ meadow: 'Meadow', woods: 'Woods', cove: 'Cove' }),
+      colour: Object.freeze({ dango: 'Dango', lavender: 'Lavender', mint: 'Mint', peach: 'Peach', sky: 'Sky', butter: 'Butter', rose: 'Rose', ink: 'Ink' }),
     }),
   }),
 });
@@ -116,9 +125,8 @@ export function recipeLine(recipe) {
   const words = Object.hasOwn(RECIPE_WORDS, r.generator) ? RECIPE_WORDS[r.generator][r.version] : null;
   if (!words) return [`Rolled by ${r.generator} v${r.version}`, seed].filter(Boolean).join(' · ');
   const c = r.choices || {};
-  const say = (table, v) => (v === undefined ? '' : Object.hasOwn(table, v) ? table[v] : String(v));
-  const points = c.points === undefined ? '' : Number.isInteger(c.points) ? `${c.points} points` : String(c.points);
-  const line = [say(words.family, c.family), points, say(words.palette, c.palette), seed].filter(Boolean).join(' · ');
+  const say = (table, v) => (v === undefined ? '' : typeof table === 'function' ? table(v) : Object.hasOwn(table, v) ? table[v] : String(v));
+  const line = [...Object.keys(words).map((k) => say(words[k], c[k])), seed].filter(Boolean).join(' · ');
   return line || `Rolled by ${r.generator} v${r.version}`;
 }
 
@@ -163,7 +171,20 @@ export function tooBigWords(r, limits = WORLDS) {
 export function keptTile(before, running) {
   return before && before.tileRef && running && before.tileRef.uri !== running.uri ? before.tileRef : running;
 }
-export function worldRecord({ title, world, poster = null, posterSize = null, size, license, tile = null, basedOn = null, pack = null, gates = null, recipe = null, createdAt, updatedAt = null }) {
+/** Dango Blocks stage 4: the tile a save made in Dango Blocks names. As keptTile, but Dango Blocks itself for the pet's
+ *  home, and for another tile's world once it holds blocks only Dango Blocks has pictures for (its furniture, its lands:
+ *  PET_TILE.blocks), which would show wrongly in the tile it came from. bytes: the .cw file. */
+export async function petTileRef(before, running, bytes) {
+  const kept = keptTile(before, running);
+  if (kept === running) return running;
+  if (before.home) return running;
+  const cw = await readCw(bytes);
+  if (!cw) return kept;
+  const { from, to } = PET_TILE.blocks;
+  for (let i = 0; i < cw.blocks.length; i++) if (cw.blocks[i] >= from && cw.blocks[i] <= to && !(cw.blocks2 && cw.blocks2[i])) return running;
+  return kept;
+}
+export function worldRecord({ title, world, poster = null, posterSize = null, size, license, tile = null, basedOn = null, pack = null, gates = null, recipe = null, home = false, createdAt, updatedAt = null }) {
   const r = { $type: WORLDS.collection, title: cleanTitle(title), world, size: { x: size.x, y: size.y, z: size.z }, contentRights: { license } };
   if (poster && posterSize) r.poster = { image: poster, aspectRatio: { width: posterSize.width, height: posterSize.height }, alt: `A view in the block world “${r.title}”.` };
   if (tile) r.tile = { uri: tile.uri, cid: tile.cid };
@@ -176,6 +197,7 @@ export function worldRecord({ title, world, poster = null, posterSize = null, si
   }
   const rc = readRecipe(recipe);
   if (rc) r.recipe = rc;
+  if (home === true) r.home = true;                         // Dango Blocks stage 4 (DG18): the builder's pet's home
   r.createdAt = createdAt;
   if (updatedAt) r.updatedAt = updatedAt;
   return r;
@@ -245,7 +267,7 @@ export function readWorldRecord(v, limits = WORLDS) {
   const license = v.contentRights && typeof v.contentRights.license === 'string' ? v.contentRights.license : '';
   const pack = v.pack && v.pack.$type === `${WORLDS.collection}#builtInPack` ? packName(v.pack.name) : null;
   return { world: { title: cleanTitle(v.title) || 'Untitled world', size, blocks, license, file: { cid, size: fileSize }, poster: pc, tile, tileRef, basedOn, pack,
-    recipe: readRecipe(v.recipe), createdAt: typeof v.createdAt === 'string' ? v.createdAt : null, updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : null } };
+    recipe: readRecipe(v.recipe), home: v.home === true, createdAt: typeof v.createdAt === 'string' ? v.createdAt : null, updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : null } };
 }
 
 /** The name the game gives an opened world's file (and offers when it's saved again): its title, in the letters the

@@ -257,7 +257,7 @@ async function petRecord({ resolver, did, fetchImpl, limits }) {
 }
 
 /**
- * An account's own Atmochi pet → { bytes (its sheet, as stored), layout, name } | null (no pet, or a pet with no sheet
+ * An account's own Atmochi pet → { bytes (its sheet, as stored), layout, name, value (its record) } | null (no pet, or a pet with no sheet
  * yet). The picture is checked against its record's CID, as an rpg.actor character's is.
  */
 export async function ownPet({ resolver, did, fetchImpl = globalThis.fetch, limits = SPRITE_GAMES }) {
@@ -270,7 +270,7 @@ export async function ownPet({ resolver, did, fetchImpl = globalThis.fetch, limi
   if ((await rawCid(got.bytes)) !== cid) throw new NetError('changed', "Your pet's picture didn't match its record.");
   const g = v.spriteSheet;
   const layout = { columns: g.columns, rows: g.rows, frameWidth: g.frameWidth, frameHeight: g.frameHeight };
-  return { bytes: got.bytes, layout, name: petName(v) };
+  return { bytes: got.bytes, layout, name: petName(v), value: v };
 }
 
 /** Whether an account has an Atmochi pet, and its name, from its record alone (the menu's line, AS3). */

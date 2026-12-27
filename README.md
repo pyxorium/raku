@@ -1680,6 +1680,32 @@ values. Decisions: `claude/mandala-blocks-notes.md`, "Stage 4" (S4-1 to S4-6).
   repo's). Browser: `test/browser/check_world_recipes.py` (`<work> <tiles-loading-server> <Thunderbird Blocks tile
   folder> <Mandala Blocks tile folder> <blocks-tiles mandala folder>`: the real Mandala Blocks in Raku).
 
+## A pet that comes along (Dec 2026): Dango Blocks
+
+Dango Blocks (pyxorium/blocks-tiles, `tiles/dango`) is a block tile where your own Atmochi pet walks with you in a small
+world rolled from it. The tile draws everything; Raku reads the pet and hands it over (`src/companion.js`; the messages are
+written down at the top of the tile's `build/page-dango/tile-host.src.js`; decisions: the project's
+`claude/dango-blocks-plan.md`, DG4 to DG6, DG18 to DG21, DG42).
+
+- **Which tile:** one that ships `/dango-gen.js` and was published by an account in `PET_TILE.accounts` (thunderbird.cafe, or
+  colorado.atprotocol.space for test copies). The same files published by anyone else get no pet, so they never learn who is
+  signed in. A republish or a test copy needs no change here.
+- **The pet:** the signed-in account's own `dev.arigonzalez.atmochi.pet/self` and `.room/self`, public records, read before the
+  tile starts (it takes its welcome only in its first 0.6 s; `PET_TILE.waitMs` at most). "Character in tiles" set to Off means no
+  pet: tiles then hear that no one is signed in. No pet, or signed out: the tile's own tea room. When something can't be read,
+  Raku says so. The picture of the pet's room isn't sent (Atmochi's maker is asked first).
+- **"Pet: off"** in the game (`pet-switched`) is remembered in this browser (`raku-pet-off`).
+- **The saved home:** the first save of the pet's home writes `home: true` into the world's record (and into its entry in the
+  private list). Opening the tile at its own address hands that world over; if several are marked, the one saved last. Saved
+  again it stays the home; "Save as a new world" and copies are ordinary worlds.
+- **Gateways:** from Dango Blocks into a Thunderbird Blocks or Mandala Blocks world, Raku stays in Dango Blocks
+  (`PET_TILE.carries`, `staysInTile` in `src/app.js`), so the pet comes along. Such a world saved there keeps naming its own tile,
+  until it holds a block only Dango Blocks has a picture for (`petTileRef` in `src/worlds.js`).
+- **Not in rooms yet:** a room's welcome carries no pet.
+- Tests: `test/companion.test.mjs`. Browser: `test/browser/check_companion.py` (`<work> <tiles-loading-server> <Thunderbird
+  Blocks tile> <Dango Blocks tile> <test-pets.js>`, the last from `C:\thunderbird-cafe\thunderbird-blocks\build\page-dango`; it
+  holds Atmochi's art, so it's in no repo).
+
 ## Building together in a room (Dec 2026): Thunderbird Blocks, stage 3
 
 Thunderbird Blocks' version 8 builds together in a room (`claude/blocks-multiplayer-plan.md`, BT1 to BT28): copies of

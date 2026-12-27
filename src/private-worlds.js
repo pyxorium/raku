@@ -36,6 +36,7 @@ export function worldRefRecord({ uri, record, createdAt, updatedAt = null }) {
   const r = { $type: PRIVATE_WORLDS.ref, world: uri, title: record.title };
   if (record.poster) r.poster = record.poster;
   if (record.tile) r.tile = { uri: record.tile.uri, cid: record.tile.cid };
+  if (record.home === true) r.home = true;
   r.createdAt = createdAt;
   if (updatedAt) r.updatedAt = updatedAt;
   return r;
@@ -134,7 +135,7 @@ export async function loadPrivateWorld({ auth, did, handle = null, target, onTit
   return { title: w.title, tileUri: w.tile || WORLDS.tile,
     info: { uri: target.uri, cid: rec.cid, did: builder, rkey: target.rkey, name: worldFileName(w.title), title: w.title, license: w.license,
       handle: own ? handle || did : builderHandle || builder, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: bytes.slice().buffer,
-      gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe, tileRef: w.tileRef || null, private: true, skey: target.skey,
+      gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe, home: w.home, tileRef: w.tileRef || null, private: true, skey: target.skey,
       ...(own ? {} : { sharedWith: did }) } };
 }
 
@@ -157,7 +158,7 @@ export async function listPrivateWorlds({ auth, did, pages = 5 }) {
       const t = v && readPrivateWorldUri(v.world);
       if (!t || t.authority !== did || t.skey !== rec.rkey || typeof v.title !== 'string') continue;
       const pc = v.poster && v.poster.image && v.poster.image.ref && typeof v.poster.image.ref.$link === 'string' ? v.poster.image.ref.$link : null;
-      out.push({ skey: rec.rkey, uri: v.world, title: v.title.slice(0, 300), poster: pc, createdAt: v.createdAt || null, updatedAt: v.updatedAt || null,
+      out.push({ skey: rec.rkey, uri: v.world, title: v.title.slice(0, 300), poster: pc, createdAt: v.createdAt || null, updatedAt: v.updatedAt || null, home: v.home === true,
         target: { ok: true, kind: 'private-world', authority: t.authority, skey: t.skey, rkey: t.rkey, space: t.space, uri: v.world } });
     }
     cursor = got && typeof got.cursor === 'string' && got.cursor ? got.cursor : null;

@@ -268,7 +268,7 @@ try:
         check('saved in the game: Raku\'s sheet, a new world', wait_for(lambda: 'Save this world to @thunderbird.cafe?' in sheet_text(), 20), sheet_text()[:200])
         check('...titled from the game\'s file name (the recipe in words)', page.input_value(f'{SHEET} input.rk-world-title').startswith('Rivers - 8 points - Desert stone - seed 4422'),
               page.input_value(f'{SHEET} input.rk-world-title'))
-        page.click(f'{SHEET} .rk-world-licence-row:nth-of-type(1) input'); time.sleep(0.2)
+        page.click(f'{SHEET} .rk-world-licences:not(.rk-world-who) .rk-world-licence-row:nth-of-type(1) input'); time.sleep(0.2)
         n = len(world_puts())
         page.click(f'{SHEET} .actions button.primary')
         check('...saved: one record', wait_for(lambda: len(world_puts()) == n + 1 and 'World saved' in sheet_text(), 30), sheet_text()[:200])
@@ -333,7 +333,7 @@ try:
         save_in_game()
         check('...saved: a new world of your own, not a copy of theirs', wait_for(lambda: 'Save this world to @thunderbird.cafe?' in sheet_text(), 20)
               and 'Based on' not in sheet_text(), sheet_text()[:300])
-        if page.is_visible(f'{SHEET} .rk-world-licences'): page.click(f'{SHEET} .rk-world-licence-row:nth-of-type(1) input'); time.sleep(0.2)
+        if page.is_visible(f'{SHEET} .rk-world-licences:not(.rk-world-who)'): page.click(f'{SHEET} .rk-world-licences:not(.rk-world-who) .rk-world-licence-row:nth-of-type(1) input'); time.sleep(0.2)
         n = len(world_puts())
         page.click(f'{SHEET} .actions button.primary')
         check('...its record: the new recipe, no basedOn', wait_for(lambda: len(world_puts()) == n + 1, 30)

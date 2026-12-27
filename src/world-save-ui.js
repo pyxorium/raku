@@ -32,6 +32,10 @@
 //     private world saves back into its space ("Who can see it: Only you and people you add"), a friend's copy stays
 //     private, and anything else saves for Everyone, a world never saved with "To keep a world private, save it privately
 //     on your own first, then build together." (a session is private from its start or never).
+//   - the pet's home (Dango Blocks stage 4, claude/dango-blocks-plan.md, DG18; petHome()): the first save of a home the
+//     tile rolled marks its record (home: true), only in the account whose pet it is, and saving it again keeps the mark.
+//     Save as a new world makes an ordinary world: the home stays the one it was. In Dango Blocks a save in place names the
+//     tile petTileRef says.
 //   - MT6: a save in place keeps naming the tile the world was made in when another tile saves it (keptTile).
 // host: where the sheet goes (a tab's pane); wide: over Raku's whole window (a tile playing in a post).
 import { WORLDS, WORLD_SCOPE, SIGNIN_PROMISE, PRIVATE_WORLDS, recordLink } from './config.js';
@@ -40,7 +44,7 @@ import { SignInNeeded } from './auth.js';
 import { h } from './cards.js';
 import { openDialog, signInForm, blockedBox } from './signin-ui.js';
 import { newTid } from './tables/daisy-shared/tid.js';
-import { LICENCES, offeredLicence, licenceName, titleFromName, cleanTitle, sizeLine, bytesLine, tooBigWords, worldRecord, createLicenceMemory, copyRule, keptTile } from './worlds.js';
+import { LICENCES, offeredLicence, licenceName, titleFromName, cleanTitle, sizeLine, bytesLine, tooBigWords, worldRecord, createLicenceMemory, copyRule, keptTile, petTileRef } from './worlds.js';
 import { nameGateways } from './portals.js';
 import { GATES_UNLINKED } from './private-gateways.js';
 
@@ -50,7 +54,7 @@ export const SESSION_PUBLIC_ONLY = 'To keep a world private, save it privately o
 
 export function createWorldSaver({ auth, host, wide = false, storage = globalThis.localStorage, tileRef = () => null, onPost = null,
   beforeOpen = () => {}, onClosed = () => {}, onSaved = () => {}, newKey = () => newTid(), now = () => new Date().toISOString(), makeUrl = (b) => URL.createObjectURL(b),
-  privateOn = () => false, roomSession = () => false, indexKnown = new Set() }) {
+  privateOn = () => false, roomSession = () => false, petHome = () => null, indexKnown = new Set() }) {
   const licences = createLicenceMemory(storage);
   // This visit's saved worlds, by the game's file name: { rkey, uri, cid, createdAt, title, license } (W5: saving the same
   // world again updates its record).
@@ -75,7 +79,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       const lock = origin.basedOn && origin.license === SA ? SA : null;      // (a copy of a CC BY-SA world stays CC BY-SA)
       return { kind: 'mine', before: { rkey: origin.rkey, uri: origin.uri, cid: origin.cid, createdAt: origin.createdAt, title: origin.title,
         license: origin.license, did: origin.did, basedOn: origin.basedOn, lock, gates: origin.gates || null, recipe: origin.recipe || null,
-        private: !!origin.private, skey: origin.skey || null, tileRef: origin.tileRef || null } };
+        private: !!origin.private, skey: origin.skey || null, tileRef: origin.tileRef || null, home: !!origin.home } };
     }
     // A friend's private world (part D1): read-only (PW1), so a Save is their own copy, where its licence allows; always
     // private (fromPrivate).
@@ -219,6 +223,11 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     return job && job.who === 'private';
   };
 
+  // petHome(): { did } of the account whose pet Dango Blocks was handed in this tab, or null (every other tile).
+  const isHome = (mode, account, w, asNew = false) => (mode.kind === 'mine' ? !asNew && !!mode.before.home
+    : mode.kind === 'new' && !!w.home && petHome()?.did === account.did);
+  const tileFor = async (before, w) => (petHome() ? petTileRef(before, tileRef(), w.bytes) : keptTile(before, tileRef()));
+
   function noCopy(mode) {
     const f = mode.from;
     const why = offeredLicence(f.license)
@@ -297,6 +306,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       licencePart(account, refresh, mode),
       priv ? h('p', { class: 'small rk-world-public' }, 'Only you can open it for now; it’s listed in My worlds, under Private. The licence says what people you add may do with a copy.')
         : h('p', { class: 'small rk-world-public' }, 'Saved worlds are public: anyone with the link can open one and look around. “All rights reserved” asks Raku not to save copies for others; it’s a request Raku honours, not a lock.'),
+      isHome(mode, account, j.world, changed) ? h('p', { class: 'small rk-world-home' }, 'This is your pet’s home: next time it opens as you save it here.') : null,
       before && !changed ? h('p', { class: 'small' }, 'Save updates the world you saved earlier in this visit; Save as a new world keeps that one and adds another.') : null,
       canWrite ? null : needsPrivate ? h('p', { class: 'rk-ask' }, 'Saving privately needs Raku’s newer permission (private worlds). Your account server asks in a small window.')
         : h('p', { class: 'rk-ask' }, 'Saving worlds needs one more permission: uploading the world’s file and its picture. Your account server asks in a small window.'),
@@ -328,6 +338,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     const basedOn = mode.kind === 'copy' ? { uri: mode.from.uri, cid: mode.from.cid } : mine ? mine.basedOn || null : null;
     const lock = mode.kind === 'copy' ? mode.rule.lock : mine ? mine.lock || null : null;
     // S4-3: the tile's recipe when it sends one, otherwise the record's own (saved again, saved as a new world, a copy)
+    const home = isHome(mode, account, w, asNew);
     const recipe = w.recipe || (mine ? mine.recipe || null : mode.kind === 'copy' ? mode.from.recipe || null : null);
     setBusy(true);
     status.textContent = 'Uploading the world…';
@@ -341,7 +352,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       // world starts its own: gate-1 … in the shared order)
       const gates = nameGateways(w.gateways || [], before && before.gates ? before.gates : undefined);
       const record = worldRecord({ title: j.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: j.license,
-        tile: keptTile(before, tileRef()), basedOn, pack: w.pack, gates, recipe, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
+        tile: await tileFor(before, w), basedOn, pack: w.pack, gates, recipe, home, createdAt: before ? before.createdAt || stamp : stamp, updatedAt: before ? stamp : null });
       const priv = goesPrivate(mode, asNew);
       // (a world from someone's private world never goes into a public record: its at:space/… address would say a
       // private world exists, and only its builder may make it public)
@@ -362,7 +373,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
       }
       if (!lock) licences.set(account.did, j.license);
       saved.set(w.name, { rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: j.license, did: account.did, basedOn, lock,
-        gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null, private: priv, skey, tileRef: record.tile || null });
+        gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null, private: priv, skey, tileRef: record.tile || null, home });
       told(w, account, saved.get(w.name), record);
       if (job !== j || !dialog || dialog.closed) return;
       j.busy = false;
@@ -407,7 +418,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     const stamp = now();
     const gates = nameGateways(w.gateways || [], before.gates || undefined);
     const record = worldRecord({ title: before.title, world, poster: posterRef, posterSize: w.poster, size: w.size, license: before.license,
-      tile: keptTile(before, tileRef()), basedOn: before.basedOn || null, pack: w.pack, gates, recipe: w.recipe || before.recipe || null, createdAt: before.createdAt || stamp, updatedAt: stamp });
+      tile: await tileFor(before, w), basedOn: before.basedOn || null, pack: w.pack, gates, recipe: w.recipe || before.recipe || null, home: !!before.home, createdAt: before.createdAt || stamp, updatedAt: stamp });
     let uri, cid;
     if (before.private) {
       ({ uri, cid } = await savePrivately({ auth, did: account.did, record, newKey, indexKnown,
@@ -415,7 +426,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     } else ({ uri, cid } = await auth.putRecord(account.did, { collection: WORLDS.collection, rkey: before.rkey, record }));
     saved.set(w.name, { rkey: before.rkey, uri, cid, createdAt: record.createdAt, title: record.title, license: before.license, did: account.did,
       basedOn: before.basedOn || null, lock: before.lock || null, gates: { gateways: record.gateways, lastGateway: record.lastGateway, named: true }, recipe: record.recipe || null,
-      private: !!before.private, skey: before.skey || null, tileRef: record.tile || null });
+      private: !!before.private, skey: before.skey || null, tileRef: record.tile || null, home: !!before.home });
     told(w, account, saved.get(w.name), record);
     return { uri, cid };
   }
@@ -427,7 +438,7 @@ export function createWorldSaver({ auth, host, wide = false, storage = globalThi
     try {
       onSaved({ uri: s.uri, cid: s.cid, did: account.did, rkey: s.rkey, name: w.name, title: s.title, license: s.license,
         handle: account.handle || account.did, createdAt: s.createdAt, basedOn: s.basedOn || null, pack: w.pack || null, bytes,
-        gates: s.gates, poster: record.poster || null, recipe: s.recipe || null, private: !!s.private, skey: s.skey || null });
+        gates: s.gates, poster: record.poster || null, recipe: s.recipe || null, private: !!s.private, skey: s.skey || null, home: !!s.home, tileRef: s.tileRef || null });
     } catch (err) { console.warn('[raku] after saving a world', err); }
   }
 

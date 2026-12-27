@@ -11,7 +11,8 @@ import { WORLD_SCREEN } from './config.js';
 // ones that come and go). Each pack's still picture shows as many of the first as its pane_sparkles.
 export const STILL_SPECKS = Object.freeze([[13, 7], [6, 8], [12, 13], [5, 4], [8, 9], [4, 6], [13, 11], [12, 8]]);
 export const EXTRA_SPECKS = Object.freeze([[4, 9], [14, 14], [10, 2], [9, 8], [7, 6]]);
-export const PACK_SPECKS = Object.freeze({ storybook: 6, winter: 8, mandala: 5 });
+export const PACK_SPECKS = Object.freeze({ storybook: 6, winter: 8, mandala: 5,
+  'dango-dango': 8, 'dango-lavender': 8, 'dango-mint': 8, 'dango-peach': 8, 'dango-sky': 8, 'dango-butter': 8, 'dango-rose': 8, 'dango-ink': 8 });
 
 /** The pack whose colours a world's screen takes: one Raku knows by name, else Storybook's (TR2: a world naming no
  *  pack, a player's own pack, or one Raku doesn't know yet). */

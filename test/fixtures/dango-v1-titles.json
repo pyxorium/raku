@@ -1,0 +1,290 @@
+[
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 64,
+   "choices": {
+    "land": "meadow",
+    "colour": "dango"
+   }
+  },
+  "title": "Meadow · Dango · seed 64"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 65,
+   "choices": {
+    "land": "meadow",
+    "colour": "lavender"
+   }
+  },
+  "title": "Meadow · Lavender · seed 65"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 66,
+   "choices": {
+    "land": "meadow",
+    "colour": "mint"
+   }
+  },
+  "title": "Meadow · Mint · seed 66"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 67,
+   "choices": {
+    "land": "meadow",
+    "colour": "peach"
+   }
+  },
+  "title": "Meadow · Peach · seed 67"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 68,
+   "choices": {
+    "land": "meadow",
+    "colour": "sky"
+   }
+  },
+  "title": "Meadow · Sky · seed 68"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 69,
+   "choices": {
+    "land": "meadow",
+    "colour": "butter"
+   }
+  },
+  "title": "Meadow · Butter · seed 69"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 70,
+   "choices": {
+    "land": "meadow",
+    "colour": "rose"
+   }
+  },
+  "title": "Meadow · Rose · seed 70"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 71,
+   "choices": {
+    "land": "meadow",
+    "colour": "ink"
+   }
+  },
+  "title": "Meadow · Ink · seed 71"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 72,
+   "choices": {
+    "land": "woods",
+    "colour": "dango"
+   }
+  },
+  "title": "Woods · Dango · seed 72"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 73,
+   "choices": {
+    "land": "woods",
+    "colour": "lavender"
+   }
+  },
+  "title": "Woods · Lavender · seed 73"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 74,
+   "choices": {
+    "land": "woods",
+    "colour": "mint"
+   }
+  },
+  "title": "Woods · Mint · seed 74"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 75,
+   "choices": {
+    "land": "woods",
+    "colour": "peach"
+   }
+  },
+  "title": "Woods · Peach · seed 75"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 76,
+   "choices": {
+    "land": "woods",
+    "colour": "sky"
+   }
+  },
+  "title": "Woods · Sky · seed 76"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 77,
+   "choices": {
+    "land": "woods",
+    "colour": "butter"
+   }
+  },
+  "title": "Woods · Butter · seed 77"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 78,
+   "choices": {
+    "land": "woods",
+    "colour": "rose"
+   }
+  },
+  "title": "Woods · Rose · seed 78"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 79,
+   "choices": {
+    "land": "woods",
+    "colour": "ink"
+   }
+  },
+  "title": "Woods · Ink · seed 79"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 80,
+   "choices": {
+    "land": "cove",
+    "colour": "dango"
+   }
+  },
+  "title": "Cove · Dango · seed 80"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 81,
+   "choices": {
+    "land": "cove",
+    "colour": "lavender"
+   }
+  },
+  "title": "Cove · Lavender · seed 81"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 82,
+   "choices": {
+    "land": "cove",
+    "colour": "mint"
+   }
+  },
+  "title": "Cove · Mint · seed 82"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 83,
+   "choices": {
+    "land": "cove",
+    "colour": "peach"
+   }
+  },
+  "title": "Cove · Peach · seed 83"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 84,
+   "choices": {
+    "land": "cove",
+    "colour": "sky"
+   }
+  },
+  "title": "Cove · Sky · seed 84"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 85,
+   "choices": {
+    "land": "cove",
+    "colour": "butter"
+   }
+  },
+  "title": "Cove · Butter · seed 85"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 86,
+   "choices": {
+    "land": "cove",
+    "colour": "rose"
+   }
+  },
+  "title": "Cove · Rose · seed 86"
+ },
+ {
+  "recipe": {
+   "generator": "dango",
+   "version": 1,
+   "seed": 87,
+   "choices": {
+    "land": "cove",
+    "colour": "ink"
+   }
+  },
+  "title": "Cove · Ink · seed 87"
+ }
+]

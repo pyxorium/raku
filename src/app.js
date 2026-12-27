@@ -95,6 +95,7 @@ import { buildSpecks, screenPack } from './world-screen.js';
 import { readBlocksMessage, answerBlocks, welcomeMessage, readPackChosen, createPackMemory, createBuilderMemory, BLOCKS_DOWN as BLOCKS_DOWN_ACTION } from './blocks.js';
 import { drawWorlds, listWorlds } from './world-pages.js';
 import { createRoomBlocks } from './room-blocks.js';
+import { isPetTile, petTileCarries, readPet, findHome, createPetMemory, readPetSwitched, gatherCompanion } from './companion.js';
 const LIVE_UP_ACTION = 'tiles-protocol-up-live-payload';
 import { readCw, findGateways, readGatewayList, readNamedGateways, nameGateways, gatewayAt, gateSignpostKey, readGatewayEntered,
   noteMessage, stepOutMessage, worldLoadMessage, NOTES } from './portals.js';
@@ -175,7 +176,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       const pn = paneFor(tabs.active);
       const k = pn.keep;
       // a world's tab posts the world, not the tile playing it (round 9's rider: the first world post showed the tile's card)
-      const wo = pn.worldOpen && pn.worldOpen.uri ? pn.worldOpen : null;
+      const wo = pn.worldOpen && pn.worldOpen.uri && !pn.worldOpen.byTile ? pn.worldOpen : null;
       if (wo) postBox.openForWorld({ did: wo.did, rkey: wo.rkey });
       else if (k && k.kind === 'tile') postBox.openForTile({ did: k.did, rkey: k.rkey });
       else if (pn.record?.song) postBox.openForSong(pn.record.song);
@@ -243,6 +244,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // notes: what was last found for each account's choice, for the menu's line (AS3).
   const character = createCharacterChoice({ storage });
   const packs = createPackMemory({ storage });   // the block pack chosen last, in this browser (Thunderbird Blocks round 8, B4)
+  const petOn = createPetMemory({ storage });    // "Pet: on" / "Pet: off" in Dango Blocks, in this browser (DG21)
   const builders = createBuilderMemory({ storage });   // the Builder picked last, in this browser (building together, BT12, BT22)
   const characterNotes = createCharacterNotes();
   const characters = createCharacters({ resolver, petPicture });
@@ -532,6 +534,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (p.gameSave) { p.gameSave.saver.dispose(); p.gameSave = null; }
     if (p.worldSave) { p.worldSave.saver.dispose(); p.worldSave = null; }
     p.worldOpen = null;
+    p.petTile = false; p.companion = null;      // Dango Blocks: the pet and the saved home it was handed (companion.js)
     p.gateList = null; p.gatesAhead = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null; p.saveAndGo = null;
     p.onlyReady = null;
     p.stateHello = false;
@@ -759,6 +762,16 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     }
     const sizeKey = atUri(did, parsed.rkey);
     const check = { did, rkey: parsed.rkey, cid: record.cid };
+    // Dango Blocks (companion.js): the account's pet, and its saved home when no world was named, before the tile starts
+    // (it takes its welcome only in its first 0.6 s)
+    if (isPetTile(did, d.manifest)) {
+      status(p, 'loading', 'Finding your pet…');
+      const companion = await companionFor({ world });
+      if (!alive()) return;
+      p.petTile = true;
+      p.companion = companion;
+      if (companion && companion.home) p.worldOpen = companion.home;
+    }
     if (verdict === 'ask' && !largeOk.has(sizeKey)) {
       p.state = 'asking';
       status(p, 'ask', `This tile is large (${formatBytes(d.declaredBytes)}). Open anyway?`,
@@ -773,12 +786,14 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
   // is in, and a note if it has changed or been deleted since.
   function startTile(p, tab, uri, did, pds, d, check = null) {
     const keep = p.keep, screen = p.screen, arrival = p.arrival, worldOpen = p.worldOpen, spaceTile = p.spaceTile;
+    const petTile = p.petTile, companion = p.companion;
     p.screen = null;                                   // (kept: clearPane would let go of its picture)
     clearPane(p);
     p.keep = keep;
     p.arrival = arrival;
     p.worldOpen = worldOpen;                           // (a world the tab opened, handed to the tile in its welcome)
     p.spaceTile = spaceTile;                           // (part E1: a private tile, its files from its space)
+    p.petTile = petTile; p.companion = companion;
     if (screen) { p.screen = screen; p.el.append(screen.el); }
     // What "Save this tile as a file" saves (part 2a): this tile, at the version read (an ordinary tile only: tables,
     // renderer tiles and the rooms house open elsewhere and never reach here).
@@ -1360,7 +1375,15 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     postSlots.start(slot, () => endPost(pane));
     playing = pane;
     onState('starting');
-    runInPost(pane, pane.trail.here, { first: true });
+    const start = () => runInPost(pane, pane.trail.here, { first: true });
+    if (isPetTile(did, d.manifest)) {                 // (Dango Blocks: as in a tab, openTile)
+      companionFor({ world }).then((c) => {
+        if (playing !== pane) return;
+        pane.petTile = true; pane.companion = c;
+        if (c && c.home) pane.worldOpen = c.home;
+        start();
+      });
+    } else start();
     resolver.checkedHandle(did).then((hd) => { if (hd && pane.trail.length && pane.trail.here.did === did && !pane.trail.here.by) pane.trail.here.by = hd; }).catch(() => {});
     if (typeof IntersectionObserver === 'function') {
       pane.observer = new IntersectionObserver((entries) => {
@@ -2052,17 +2075,21 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (!run || !target.ok) return null;
     const st = stateAt(tab) || {};
     if (target.kind === 'way' && st.door && st.door.world && !p.freshWay) {
-      const t = parseAtUri(st.door.tile);
-      return t && t.did === run.did && t.rkey === run.rkey ? { door: st.door } : null;
+      return staysInTile(p, run, st.door.tile) ? { door: st.door } : null;
     }
     // (D2-6: a public world reached through a private world's gateway, its door kept beside its own address)
     if (target.kind === 'record' && target.collection === WORLDS.collection && tab.moved === 'go' && st.from && st.door && st.door.world === uri) {
-      const t = parseAtUri(st.door.tile);
-      return t && t.did === run.did && t.rkey === run.rkey ? { door: st.door } : null;
+      return staysInTile(p, run, st.door.tile) ? { door: st.door } : null;
     }
     // (a world's own address: only going Back or Forward along a trail; typed or opened afresh, it starts afresh)
     if (target.kind === 'record' && target.collection === WORLDS.collection && (tab.moved === 'back' || tab.moved === 'forward')) return { target };
     return null;
+  }
+  // Does a world naming this tile open in the tile running here? The same tile; or a Thunderbird Blocks or Mandala Blocks
+  // world reached from Dango Blocks, which carries their packs, so the pet comes along (DG20; the owner, Dec 26).
+  function staysInTile(p, run, tileUri) {
+    const t = parseAtUri(tileUri);
+    return !!run && !!t && ((t.did === run.did && t.rkey === run.rkey) || (!!p.petTile && petTileCarries(`at://${t.did}/ing.dasl.masl/${t.rkey}`)));
   }
   async function swapWorld(p, tab, uri, plan, arrival) {
     const token = Symbol('swap');
@@ -2086,8 +2113,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       // (Back and Forward: the specks and poster once the record is read, before the world's file, stage 6 TR3)
       const loaded = await loadWorld(did, rkey, { onRecord: (w) => { if (live()) recordLook(p, did, w); } });
       if (!live()) return;
-      const run = runningTile(p), t = parseAtUri(loaded.tileUri);
-      if (!run || !t || t.did !== run.did || t.rkey !== run.rkey) throw new Error('another tile');
+      if (!staysInTile(p, runningTile(p), loaded.tileUri)) throw new Error('another tile');
       if (!door) { sc.nameEl.textContent = loaded.title; sc.byEl.textContent = loaded.info.handle && loaded.info.handle !== did ? `by @${loaded.info.handle}` : ''; }
       worldPoster(p, did, loaded.pds, loaded.info.poster);
       const a = await arrivalIn(loaded.info, (arrival && arrival.entrance) || (door && door.entrance) || null);
@@ -2108,7 +2134,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
         }).catch(() => {});
       }
       drawChrome();
-      sendGame(p, worldLoadMessage({ name: info.name, bytes: info.bytes, pack: info.pack, uri: info.uri, arrive: info.arrive }));
+      sendGame(p, worldLoadMessage({ name: info.name, bytes: info.bytes, pack: info.pack, uri: info.uri, arrive: info.arrive, home: opensAsHome(p, info) }));
       setTimeout(() => { if (p.screen === sc) revealScreen(p, 0); }, WORLD_TRIP.loadMs);
     } catch {
       if (!live()) return;
@@ -2825,8 +2851,8 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       const tileRef = () => { const t = runningTile(pane); return t ? { uri: `at://${t.did}/ing.dasl.masl/${t.rkey}`, cid: t.cid } : null; };
       pane.worldSave = { attempt: pane.attempt, gate: createOpenGate({ gapMs: WORLDS.openGapMs }),
         saver: pane.post
-          ? createWorldSaver({ auth, host: stage, wide: true, tileRef, onPost: (w) => postBox.openForWorld(w), beforeOpen: () => { leaveFullscreen(); }, onClosed: () => { if (playing === pane) focusPost(pane); }, privateOn, indexKnown: privateIndexKnown })
-          : createWorldSaver({ auth, host: pane.el, tileRef, onPost: (w) => postBox.openForWorld(w), onSaved: (info) => worldSavedHere(pane, info), privateOn, indexKnown: privateIndexKnown }) };
+          ? createWorldSaver({ auth, host: stage, wide: true, tileRef, onPost: (w) => postBox.openForWorld(w), beforeOpen: () => { leaveFullscreen(); }, onClosed: () => { if (playing === pane) focusPost(pane); }, privateOn, petHome: () => petHomeOf(pane), indexKnown: privateIndexKnown })
+          : createWorldSaver({ auth, host: pane.el, tileRef, onPost: (w) => postBox.openForWorld(w), onSaved: (info) => worldSavedHere(pane, info), privateOn, petHome: () => petHomeOf(pane), indexKnown: privateIndexKnown }) };
     }
     return pane.worldSave;
   }
@@ -2848,6 +2874,29 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     tabs.replace(tab.id, info.uri);
     drawChrome();
   }
+  // Dango Blocks (companion.js): what it is handed for the account signed in now, or null (signed out, or "Character in
+  // tiles" set to Off, which promises that tiles hear no one is signed in). The saved home is looked for only when the tab
+  // names no world: among the public worlds, and the private ones where this sign-in reads them.
+  async function companionFor({ world = null } = {}) {
+    const a = auth.current();
+    if (!a || !character.isOn(a.did)) return null;
+    return gatherCompanion({ did: a.did, readPet: () => readPet({ resolver, did: a.did }), readHome: world ? null : () => savedHome(a) });
+  }
+  async function savedHome(a) {
+    const { pds } = await resolver.account(a.did);
+    const privates = auth.coversPrivateWorlds(a.did) ? await listPrivateWorlds({ auth, did: a.did }) : [];
+    const found = await findHome({ publicPage: (cursor) => listWorlds({ pds, did: a.did, cursor }), privates });
+    if (!found) return null;
+    const info = found.private
+      ? (await loadPrivateWorld({ auth, did: a.did, handle: a.handle, target: readPrivateWorldUri(found.uri) })).info
+      : (await loadWorld(a.did, found.uri.split('/').pop())).info;
+    return { ...info, byTile: true };             // (byTile: the tab is the tile's: its address, and Post posts the tile)
+  }
+  // Whose pet's home a save in this pane may be (world-save-ui.js), or null in any other tile.
+  const petHomeOf = (pane) => (pane.petTile ? { did: pane.companion ? pane.companion.did : null } : null);
+  // Is this world the player's own saved home, opened as one (from above, DG80)? Not when they come through a gateway:
+  // they step out of it.
+  const opensAsHome = (pane, w) => !!(w && w.home && !w.arrive && pane.companion && pane.companion.pet && w.did === pane.companion.did);
   function fromBlocks(pane, msg) {
     if (msg.kind === 'gateways') {
       // Round 9: the world's gateways as the tile found them (after every world opens); the first also says the game
@@ -2877,11 +2926,19 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       if (chosen) packs.set(chosen.pack);
       return;
     }
+    if (msg.kind === 'pet-switched') {
+      const on = readPetSwitched(msg);
+      if (on !== null && pane.petTile) petOn.set(on);
+      return;
+    }
     if (msg.kind === 'hello') {
       // A world the tab opened (step 4): handed over in the welcome, and the sheet told whose it is (saving it again,
       // or a copy, W2). Round 8 (B4): with the pack chosen last, and the world's own pack, which wins.
       const w = pane.worldOpen || null;
-      sendGame(pane, welcomeMessage({ world: w ? { name: w.name, bytes: w.bytes, pack: w.pack, uri: w.uri, arrive: w.arrive } : null, pack: packs.get() }));
+      const c = pane.companion || null;
+      sendGame(pane, welcomeMessage({ world: w ? { name: w.name, bytes: w.bytes, pack: w.pack, uri: w.uri, arrive: w.arrive, home: opensAsHome(pane, w) } : null, pack: packs.get(),
+        pet: c ? c.pet : null, petOn: petOn.on }));
+      if (c && c.note) { say(c.note, { keep: true }); c.note = null; }     // (Raku's own line: the view from above hides the game's chat)
       if (w && w.closed) pane.pendingNote = NOTES.closed;
       if (w) worldSaverFor(pane).saver.opened(w);
       return;
@@ -2915,7 +2972,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     return { title: w.title, tileUri: w.tile || WORLDS.tile, pds,
       info: { uri: `at://${did}/${WORLDS.collection}/${rkey}`, cid: rec.cid, did, rkey, name: worldFileName(w.title), title: w.title, license: w.license,
         handle: handle || did, createdAt: w.createdAt, basedOn: w.basedOn, pack: w.pack, bytes: got.bytes.slice().buffer,
-        gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe, tileRef: w.tileRef || null } };
+        gates: readNamedGateways(rec.value), poster: w.poster, recipe: w.recipe, home: w.home, tileRef: w.tileRef || null } };
   }
   // Round 9 (G3): where a traveller arriving through gateway `entrance` stands: that gateway's box in the world just
   // loaded (its record's names, or, for a world saved before round 9, its file's gateways numbered in the shared order).
@@ -3477,7 +3534,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     const k = p.keep;
     starBtn.hidden = !k;
     const song = p.record?.song;
-    const wo = p.worldOpen && p.worldOpen.uri ? p.worldOpen : null;
+    const wo = p.worldOpen && p.worldOpen.uri && !p.worldOpen.byTile ? p.worldOpen : null;
     postBtn.hidden = wo ? (!!wo.private || !canPostTile(wo.did, auth.list()))
       : !((k && k.kind === 'tile' && canPostTile(k.did, auth.list())) || (song && song.playable && canPostTile(song.did, auth.list())));
     const postWhat = wo ? 'this world' : song && !k ? (song.video ? 'this video' : 'this song') : 'this tile';

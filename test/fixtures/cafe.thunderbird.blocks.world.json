@@ -82,6 +82,10 @@
             "ref": "#recipe",
             "description": "For a world a tile rolled from a recipe (a generator, its version, a seed and choices): where the world came from, kept when it is built on, saved again or copied. Left out for worlds that weren't rolled. The file is always the exact world; the recipe only says how it started."
           },
+          "home": {
+            "type": "boolean",
+            "description": "True for the world its builder calls home (Dango Blocks: the home of their Atmochi pet): a host hands it to the tile when its builder opens the tile without naming a world. If several are marked, the one saved last. Left out by every other world, copies included."
+          },
           "createdAt": {
             "type": "string",
             "format": "datetime",
@@ -138,7 +142,15 @@
           "knownValues": [
             "storybook",
             "winter",
-            "mandala"
+            "mandala",
+            "dango-dango",
+            "dango-lavender",
+            "dango-mint",
+            "dango-peach",
+            "dango-sky",
+            "dango-butter",
+            "dango-rose",
+            "dango-ink"
           ]
         }
       }
@@ -157,7 +169,8 @@
           "maxLength": 64,
           "description": "The generator's name in lower case, as the tile names it.",
           "knownValues": [
-            "mandala"
+            "mandala",
+            "dango"
           ]
         },
         "version": {
@@ -174,7 +187,7 @@
         },
         "choices": {
           "type": "unknown",
-          "description": "The choices the world was rolled with, as an object: each generator names its own keys (mandala: family, points, palette). Values are short strings or whole numbers; hosts keep it small (Raku: at most 16 keys, keys up to 32 characters, strings up to 64)."
+          "description": "The choices the world was rolled with, as an object: each generator names its own keys (mandala: family, points, palette; dango: land, colour). Values are short strings or whole numbers; hosts keep it small (Raku: at most 16 keys, keys up to 32 characters, strings up to 64)."
         }
       }
     },

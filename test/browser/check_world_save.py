@@ -230,7 +230,7 @@ try:
         check('...and says why', 'needs one more permission' in txt)
         page.click(f'{SHEET} .actions button.primary'); time.sleep(0.5)
         check('saving without a licence asks for one first', 'Choose a licence.' in sheet_text(page) and not uploads)
-        page.click(f'{SHEET} .rk-world-licence-row:nth-of-type(2) input'); time.sleep(0.3)   # CC BY 4.0
+        page.click(f'{SHEET} .rk-world-licences:not(.rk-world-who) .rk-world-licence-row:nth-of-type(2) input'); time.sleep(0.3)   # CC BY 4.0
         page.fill(f'{SHEET} input.rk-world-title', 'Hilltop by the lake')
         page.click(f'{SHEET} .actions button.primary')
         check('approving in the small window, then: "World saved"', wait_for(lambda: 'World saved' in sheet_text(page), 20), sheet_text(page)[:200])
@@ -287,7 +287,7 @@ try:
         page.click(f'{SHEET} .rk-world-licence button.linkish'); time.sleep(0.3)
         radios = page.eval_on_selector_all(f'{SHEET} .rk-world-licences input[type=radio]', 'els => els.map((e) => e.checked)')
         check('Change shows the four again, the remembered one chosen', radios == [False, True, False, False], str(radios))
-        page.click(f'{SHEET} .rk-world-licence-row:nth-of-type(4) input'); time.sleep(0.3)  # all rights reserved
+        page.click(f'{SHEET} .rk-world-licences:not(.rk-world-who) .rk-world-licence-row:nth-of-type(4) input'); time.sleep(0.3)  # all rights reserved
         page.click(f'{SHEET} .actions button:text-is("Save as a new world")')
         check('Save as a new world: another record, its own key, the new licence', wait_for(lambda: len(world_puts()) == 3, 20)
               and world_puts()[2]['body']['rkey'] != world_puts()[0]['body']['rkey']
@@ -331,7 +331,7 @@ try:
               any(c.get('scope') == 'atproto include:cafe.thunderbird.authRaku blob:application/gzip blob:image/jpeg' for c in calls), str([c.get('scope') for c in calls])[:300])
         labels = page.eval_on_selector_all(f'{SHEET} .actions button', 'els => els.map((e) => e.textContent)')
         check('...and its button says Save to my account', labels[:1] == ['Save to my account'], str(labels))
-        page.click(f'{SHEET} .rk-world-licence-row:nth-of-type(1) input'); time.sleep(0.2)
+        page.click(f'{SHEET} .rk-world-licences:not(.rk-world-who) .rk-world-licence-row:nth-of-type(1) input'); time.sleep(0.2)
         page.click(f'{SHEET} .actions button.primary')
         check('...saved (CC0)', wait_for(lambda: 'World saved' in sheet_text(page), 20) and len(world_puts()) == n + 1
               and world_puts()[-1]['body']['record']['title'] == 'meadow' and world_puts()[-1]['body']['record']['contentRights']['license'].endswith('#cc0_1__0'))
@@ -352,7 +352,7 @@ try:
         check('picking Winter in the game: Raku keeps it in this browser', wait_for(lambda: remembered(page) == 'winter', 5), str(remembered(page)))
         save_in_game(page, 'snowfield')
         check('a world saved in Winter brings the sheet', wait_for(lambda: page.is_visible(SHEET), 15))
-        page.click(f'{SHEET} .rk-world-licence-row:nth-of-type(1) input'); time.sleep(0.2)
+        page.click(f'{SHEET} .rk-world-licences:not(.rk-world-who) .rk-world-licence-row:nth-of-type(1) input'); time.sleep(0.2)
         page.click(f'{SHEET} .actions button.primary')
         check('...saved', wait_for(lambda: 'World saved' in sheet_text(page), 20) and len(world_puts()) == n + 1, f'{len(world_puts()) - n} records; {sheet_text(page)[:160]}')
         rec = world_puts()[-1]['body']['record'] if len(world_puts()) > n else {}

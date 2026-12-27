@@ -712,6 +712,19 @@ export const WORLDS = Object.freeze({
   tile: 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3zem5m6qktq',
   fetchMs: 30000, pageSize: 50,
 });
+// Dango Blocks (claude/dango-blocks-plan.md, stage 4; companion.js): the block tile that is handed the signed-in account's own
+// Atmochi pet. Known by a file only it ships and by who published it (accounts: thunderbird.cafe, and
+// colorado.atprotocol.space for test copies). carries: the tiles whose worlds it plays too when a gateway leads there
+// from a Dango world, so the pet comes along (Thunderbird Blocks, Mandala Blocks). blocks: the numbers only Dango Blocks
+// has pictures for. waitMs: how long the pet and the saved home may keep the tile from starting.
+export const PET_TILE = Object.freeze({
+  accounts: Object.freeze(['did:plc:6vxjigxrqizmbo56gojxico3', 'did:plc:ro563p5faldqu44apudq44k4']),
+  file: '/dango-gen.js',
+  carries: Object.freeze(['at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n3zem5m6qktq', 'at://did:plc:6vxjigxrqizmbo56gojxico3/ing.dasl.masl/3n47l4ie3ksmy']),
+  blocks: Object.freeze({ from: 100, to: 255 }),
+  room: Object.freeze({ collection: 'dev.arigonzalez.atmochi.room', rkey: 'self' }),
+  slotsMax: 64, homePages: 20, waitMs: 15000, offKey: 'raku-pet-off',
+});
 // Where a block world's gateway leads (round 9, G4, G5): an ordinary signpost (the ways lexicon, from maze-tiles), written in
 // the world author's own account from My worlds' "Leads to…"; in the "Raku" set since round 9.
 export const GATEWAY_SIGNPOSTS = 'cafe.thunderbird.way.signpost';

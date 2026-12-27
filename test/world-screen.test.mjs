@@ -13,7 +13,11 @@ const app = file('src/app.js');
 test('the pane\'s specks: the places in the game\'s pane frames (make_anims.py, rng 33 and 105), and each pack\'s count', () => {
   assert.deepEqual(STILL_SPECKS.slice(0, 6), [[13, 7], [6, 8], [12, 13], [5, 4], [8, 9], [4, 6]]);
   assert.deepEqual(EXTRA_SPECKS, [[4, 9], [14, 14], [10, 2], [9, 8], [7, 6]]);
-  assert.deepEqual(PACK_SPECKS, { storybook: 6, winter: 8, mandala: 5 });
+  const { storybook, winter, mandala, ...dango } = PACK_SPECKS;
+  assert.deepEqual({ storybook, winter, mandala }, { storybook: 6, winter: 8, mandala: 5 });
+  // Dango Blocks' eight colours (make_dango.py: eight sparkles each), each with its own glow in style.css
+  assert.deepEqual(Object.keys(dango).sort(), ['butter', 'dango', 'ink', 'lavender', 'mint', 'peach', 'rose', 'sky'].map((c) => `dango-${c}`));
+  for (const k of Object.keys(dango)) { assert.equal(dango[k], 8); assert.match(css, new RegExp(`\\.way-pack-${k} \\{ --way-speck: #ffffff; --way-glow: #[0-9a-f]{6}; \\}`)); }
   for (const [x, y] of [...STILL_SPECKS, ...EXTRA_SPECKS]) assert.ok(x >= 1 && x <= 14 && y >= 1 && y <= 14, 'inside the pane (1 to 14)');
 });
 
