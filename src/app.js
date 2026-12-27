@@ -534,7 +534,7 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     if (p.gameSave) { p.gameSave.saver.dispose(); p.gameSave = null; }
     if (p.worldSave) { p.worldSave.saver.dispose(); p.worldSave = null; }
     p.worldOpen = null;
-    p.petTile = false; p.companion = null;      // Dango Blocks: the pet and the saved home it was handed (companion.js)
+    p.petTile = false; p.companion = null; p.petAsked = undefined;      // Dango Blocks: the pet and the saved home it was handed (companion.js)
     p.gateList = null; p.gatesAhead = null; p.gateBusy = false; p.blocksRunning = false; p.pendingNote = null; p.swapToken = null; p.saveAndGo = null;
     p.onlyReady = null;
     p.stateHello = false;
@@ -2883,6 +2883,9 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
     return gatherCompanion({ did: a.did, readPet: () => readPet({ resolver, did: a.did }), readHome: world ? null : () => savedHome(a) });
   }
   async function savedHome(a) {
+    // (just after Raku loads the sign-in isn't ready yet, and a home saved privately would be missed)
+    await auth.whenReady();
+    await auth.restore(a.did);
     const { pds } = await resolver.account(a.did);
     const privates = auth.coversPrivateWorlds(a.did) ? await listPrivateWorlds({ auth, did: a.did }) : [];
     const found = await findHome({ publicPage: (cursor) => listWorlds({ pds, did: a.did, cursor }), privates });
@@ -2892,6 +2895,43 @@ export function mountRaku(root, { mothership, resolver, moderation, files, shelf
       : (await loadWorld(a.did, found.uri.split('/').pop())).info;
     return { ...info, byTile: true };             // (byTile: the tab is the tile's: its address, and Post posts the tile)
   }
+  // Signed in, another account, or "Character in tiles" turned on while Dango Blocks is open: the tile takes its welcome only
+  // as it starts, so when that account has a pet, a line offers to reload (never by itself: what was built since the last
+  // save would go).
+  function petLater() {
+    const a = auth.current();
+    const want = a && character.isOn(a.did) ? a.did : null;
+    for (const pane of runningPanes()) {
+      if (!pane.petTile || !pane.frame) continue;
+      if (pane.petAsked === want) continue;
+      pane.petAsked = want;
+      pane.el.querySelector(':scope > .pet-hint')?.remove();
+      if (!want || (pane.companion && pane.companion.did === want)) continue;
+      const mine = pane.attempt;
+      peekPet({ resolver, did: want }).then((pet) => {
+        if (!pet || pane.petAsked !== want || pane.attempt !== mine || !pane.frame) return;
+        const hint = h('div', { class: 'table-hint record-hint pet-hint', role: 'status' },
+          h('span', {}, `${pet.name || 'Your pet'} can come along now. Save anything you’ve built first, then reload.`),
+          h('button', { type: 'button', class: 'primary', onclick: () => { hint.remove(); reloadWithPet(pane); } }, 'Reload'),
+          h('button', { type: 'button', class: 'table-hint-x', 'aria-label': 'Hide this note', onclick: () => hint.remove() }, icon('close', 14)));
+        pane.el.append(hint);
+      }).catch(() => {});
+    }
+  }
+  const runningPanes = () => [...panes.values(), ...(playing ? [playing] : [])];
+  function reloadWithPet(pane) {
+    if (!pane.post) { const tab = paneTab(pane); if (tab) reload(tab.id); return; }
+    pane.onState('starting');
+    const named = pane.worldOpen && !pane.worldOpen.byTile ? pane.worldOpen : null;
+    companionFor({ world: named }).then((c) => {
+      if (playing !== pane) return;
+      pane.companion = c; pane.petAsked = undefined;
+      pane.worldOpen = named || (c && c.home) || null;
+      runInPost(pane, pane.trail.here, { first: true });
+    });
+  }
+  auth.onChange(petLater);
+  character.onChange(petLater);
   // Whose pet's home a save in this pane may be (world-save-ui.js), or null in any other tile.
   const petHomeOf = (pane) => (pane.petTile ? { did: pane.companion ? pane.companion.did : null } : null);
   // Is this world the player's own saved home, opened as one (from above, DG80)? Not when they come through a gateway:

@@ -1245,6 +1245,8 @@ a { color: var(--glaze-light); }
 .tp-slot > .record-hint { bottom: 36px; width: max-content; max-width: calc(100% - 20px); border-radius: 18px; font-size: 12.5px; gap: 8px; padding: 6px 6px 6px 12px; z-index: 4; }
 .tp-slot > .record-hint button { padding: 5px 10px; }
 .tp-slot > .record-hint .table-hint-x { width: 26px; height: 26px; padding: 0; }
+/* Dango Blocks: "popcorn tea can come along now" near the top, clear of the game's own Walk in button at the bottom */
+.record-hint.pet-hint { top: 72px; bottom: auto; }
 
 @media (max-width: 760px) {
   .table-seats { grid-template-columns: 1fr; }

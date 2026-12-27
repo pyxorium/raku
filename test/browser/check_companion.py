@@ -11,7 +11,8 @@
 #     Thunderbird Blocks, until it holds a block only Dango Blocks has; opened at its own address it opens in its own tile;
 #   - no pet, "Character in tiles" Off, signed out, or the same files published by someone else: no pet;
 #   - someone else's home, visited: not opened as yours, and a copy isn't a home; an unreadable pet: Raku says so;
-#   - Play here in a post: the pet too.
+#   - Play here in a post: the pet too;
+#   - another account chosen while the tile is open: its pet offered, with Reload.
 #
 # Usage: python3 test/browser/check_companion.py <work folder> <tiles-loading-server folder> <Thunderbird Blocks tile folder>
 #          <Dango Blocks tile folder> <test-pets.js>
@@ -224,6 +225,7 @@ def seed(accounts, scope):
             f" localStorage.setItem('standin-sessions', {json.dumps(json.dumps({d: {'scope': scope} for d in accounts}))});"
             f" sessionStorage.setItem('seeded', '1'); }} }} catch {{}}")
 SHEET = '.pane.front .rk-world-dialog'
+ACCT = '.account-btn'
 DB_URI = f'at://{T_H}/{TILE}/{DB_RKEY}'
 
 try:
@@ -270,6 +272,8 @@ try:
             page.goto('about:blank'); page.goto(RAKU + '?loader=' + LOADER); page.wait_for_selector('.addr'); go(addr)
         def switch(did):
             page.evaluate(f"localStorage.setItem('raku-account', JSON.stringify({json.dumps(did)}))")
+        def switch_in_menu(handle):
+            page.click(ACCT); time.sleep(0.4); page.click(f'.acct-row:has-text("{handle}")'); time.sleep(0.4)
         def saved_sheet(words): return wait_for(lambda: words in sheet_text(), 25)
         def press(label): page.click(f'{SHEET} .actions button:text-is("{label}")')
         def pick_licence():
@@ -401,6 +405,15 @@ try:
         broken.clear()
         page.evaluate("localStorage.setItem('raku-account', 'null'); localStorage.setItem('raku-accounts', '[]')"); fresh(DB_URI)
         check('signed out: the tea room', wait_for(TEA, 90), f'{pet()} {state()}')
+        # ---- signed in while it's open ----
+        page.evaluate("""([list, did]) => { localStorage.setItem('raku-accounts', JSON.stringify(list)); localStorage.setItem('raku-account', JSON.stringify(did)); }""", [[{'did': N, 'handle': N_H}, {'did': T, 'handle': T_H}], N])
+        fresh(DB_URI); wait_for(TEA, 90); time.sleep(1)
+        check('an account with no pet: no line about one', not page.query_selector('.pet-hint'))
+        switch_in_menu(T_H)
+        check('another account chosen while the tile is open: its pet is offered, nothing reloaded by itself', wait_for(lambda: page.query_selector('.pane.front .pet-hint') and 'popcorn tea can come along now.' in page.inner_text('.pane.front .pet-hint'), 15) and TEA())
+        page.screenshot(path=str(W / 'companion-hint.png'))
+        page.click('.pane.front .pet-hint button.primary')
+        check('...Reload: the pet and its home', wait_for(lambda: pet() and pet()['has'] and state().get('home') == 'Home of popcorn tea.cw', 90) and not page.query_selector('.pet-hint'), f'{pet()} {state()}')
         check('no errors on the page', not errs, str(errs)[:400])
         b.close()
 finally:

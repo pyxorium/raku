@@ -1694,6 +1694,8 @@ written down at the top of the tile's `build/page-dango/tile-host.src.js`; decis
   tile starts (it takes its welcome only in its first 0.6 s; `PET_TILE.waitMs` at most). "Character in tiles" set to Off means no
   pet: tiles then hear that no one is signed in. No pet, or signed out: the tile's own tea room. When something can't be read,
   Raku says so. The picture of the pet's room isn't sent (Atmochi's maker is asked first).
+- **Signed in while it's open** (or another account, or "Character in tiles" turned on): when that account has a pet, a line over
+  the tile offers to reload (`petLater`); never by itself, since unsaved building would go.
 - **"Pet: off"** in the game (`pet-switched`) is remembered in this browser (`raku-pet-off`).
 - **The saved home:** the first save of the pet's home writes `home: true` into the world's record (and into its entry in the
   private list). Opening the tile at its own address hands that world over; if several are marked, the one saved last. Saved
